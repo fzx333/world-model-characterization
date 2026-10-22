@@ -1,0 +1,8 @@
+name: matrixgame
+adapter: matrixgame
+ckpt: data/checkpoints/matrix-game-2.0   # TODO
+dtype: bfloat16
+fps: 16              # TODO: confirm output fps
+compile: false
+native_window_latent_frames: 6
+supported_policies: [native, full, sink_window, attn_topk, view_overlap]

@@ -1,0 +1,13 @@
+# RQ3: where attention mass goes, and retention policies at a fixed budget.
+name: rq3_attention
+models: [lingbot]
+workloads: [revisit_scene_a]
+policies:
+  - full
+  - {name: sink_window, sink: 1, window: 8}
+  - {name: attn_topk, sink: 1, window: 4, k: 4}
+  - {name: view_overlap, sink: 1, window: 4, k: 4}
+seeds: [0]
+modes: [instrumented]
+options:
+  capture_attn_mass: true

@@ -1,0 +1,19 @@
+# Large / generated artifacts live on scratch (data/ and runs/ may be symlinks)
+/data
+/runs
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Cluster logs
+slurm-*.out
+logs/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store

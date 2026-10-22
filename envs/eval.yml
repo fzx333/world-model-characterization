@@ -1,0 +1,11 @@
+# Scoring + analysis env.
+# conda env create -f envs/eval.yml && conda activate wm-eval && pip install -e ".[analysis,dev]"
+name: wm-eval
+channels: [conda-forge]
+dependencies:
+  - python=3.10
+  - pip
+  - pip:
+      - -r ../third_party/WBench/requirements.txt   # TODO: check path after adding submodule
+      - lpips
+      - imageio[ffmpeg]

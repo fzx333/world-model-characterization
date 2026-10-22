@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "wmh"
+version = "0.1.0"
+description = "World-model harness: KV-cache profiling for interactive world models"
+requires-python = ">=3.10"
+# Kept minimal on purpose: this package is installed into every model env,
+# so it must not pin torch or anything a model repo also pins.
+dependencies = [
+    "numpy",
+    "pyyaml",
+]
+
+[project.optional-dependencies]
+analysis = ["pandas", "matplotlib"]
+dev = ["pytest"]
+
+[tool.setuptools.packages.find]
+include = ["wmh*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

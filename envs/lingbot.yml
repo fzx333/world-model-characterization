@@ -1,0 +1,9 @@
+# conda env create -f envs/lingbot.yml && conda activate wm-lingbot && pip install -e .
+name: wm-lingbot
+channels: [conda-forge]
+dependencies:
+  - python=3.10        # TODO: match upstream requirement
+  - pip
+  - pip:
+      - -r ../third_party/lingbot-world/requirements.txt   # TODO: check path after adding submodule
+      - imageio[ffmpeg]

@@ -1,0 +1,9 @@
+# conda env create -f envs/matrixgame.yml && conda activate wm-matrixgame && pip install -e .
+name: wm-matrixgame
+channels: [conda-forge]
+dependencies:
+  - python=3.10        # TODO: match upstream requirement
+  - pip
+  - pip:
+      - -r ../third_party/Matrix-Game/requirements.txt   # TODO: check path (Matrix-Game-2 subdir?)
+      - imageio[ffmpeg]

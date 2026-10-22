@@ -1,0 +1,8 @@
+name: hyworld
+adapter: hyworld
+ckpt: data/checkpoints/hy-world-1.5   # TODO
+dtype: bfloat16
+fps: 16              # TODO: confirm output fps
+compile: false
+chunk_frames: 16
+supported_policies: [native]   # built-in retrieval memory only

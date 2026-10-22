@@ -1,0 +1,7 @@
+name: lingbot
+adapter: lingbot
+ckpt: data/checkpoints/lingbot-world-fast   # TODO
+dtype: bfloat16
+fps: 16              # TODO: confirm output fps
+compile: false       # must be false in instrumented mode
+supported_policies: [native, full, sink_window, attn_topk, view_overlap]

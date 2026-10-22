@@ -1,0 +1,123 @@
+"""YAML configs and experiment-grid expansion.
+
+An experiment file names models, workloads, policies, seeds and modes; the
+grid is their cartesian product. Entries are either a name (resolved from
+`configs/<kind>/<name>.yaml`) or an inline dict. Inside a dict, any list value
+is a sweep axis, e.g. `{name: sink_window, sink: 1, window: [2, 4, 8]}`.
+"""
+
+from __future__ import annotations
+
+import itertools
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+import yaml
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+CONFIG_ROOT = PROJECT_ROOT / "configs"
+DATA_ROOT = PROJECT_ROOT / "data"
+
+MODES = ("clean", "instrumented")
+
+
+def workload_path(name: str) -> Path:
+    """Materialized workload JSON written by scripts/build_workloads.py."""
+    return DATA_ROOT / "workloads" / f"{name}.json"
+
+
+def load_yaml(path: str | Path) -> dict:
+    with open(path) as f:
+        return yaml.safe_load(f) or {}
+
+
+def resolve(kind: str, entry: str | dict) -> dict:
+    """Turn a name into the dict from configs/<kind>/<name>.yaml; dicts merge over a named base."""
+    if isinstance(entry, str):
+        return load_yaml(CONFIG_ROOT / kind / f"{entry}.yaml")
+    base = resolve(kind, entry["name"]) if (CONFIG_ROOT / kind / f"{entry['name']}.yaml").exists() else {}
+    return {**base, **entry}
+
+
+def expand_sweep(cfg: dict) -> list[dict]:
+    keys = [k for k, v in cfg.items() if isinstance(v, list)]
+    if not keys:
+        return [cfg]
+    out = []
+    for combo in itertools.product(*(cfg[k] for k in keys)):
+        out.append({**cfg, **dict(zip(keys, combo))})
+    return out
+
+
+def policy_tag(policy: dict) -> str:
+    """Directory-safe policy id, e.g. `sink_window-sink1-window8`."""
+    params = [f"{k}{v}" for k, v in sorted(policy.items()) if k != "name"]
+    return "-".join([policy["name"], *params])
+
+
+@dataclass(frozen=True)
+class RunSpec:
+    experiment: str
+    model: dict
+    workload: dict
+    policy: dict
+    seed: int
+    mode: str
+    output_root: str = "runs"
+    options: dict = field(default_factory=dict)   # experiment-wide, e.g. capture_attn_mass
+
+    @property
+    def model_name(self) -> str:
+        return self.model["name"]
+
+    @property
+    def workload_name(self) -> str:
+        return self.workload["name"]
+
+    @property
+    def policy_tag(self) -> str:
+        return policy_tag(self.policy)
+
+    @property
+    def run_id(self) -> str:
+        return "/".join([self.experiment, self.model_name, self.workload_name,
+                         self.policy_tag, f"{self.mode}-seed{self.seed}"])
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+def expand_experiment(path: str | Path) -> list[RunSpec]:
+    exp = load_yaml(path)
+    for mode in exp.get("modes", ["clean"]):
+        assert mode in MODES, f"unknown mode {mode!r}"
+
+    models = [resolve("models", m) for m in exp["models"]]
+    workloads = [resolve("workloads", w) for w in exp["workloads"]]
+    policies = [p for entry in exp["policies"] for p in expand_sweep(resolve("policies", entry))]
+
+    specs = []
+    for model, workload, policy, seed, mode in itertools.product(
+        models, workloads, policies, exp.get("seeds", [0]), exp.get("modes", ["clean"])
+    ):
+        # A model without an external cache hook (e.g. HY-World) only runs its native policy.
+        if policy["name"] not in model.get("supported_policies", [policy["name"]]):
+            continue
+        specs.append(RunSpec(exp["name"], model, workload, policy, seed, mode,
+                             exp.get("output_root", "runs"), exp.get("options", {})))
+    return specs
+
+
+def filter_specs(specs: list[RunSpec], filters: list[str]) -> list[RunSpec]:
+    """Keep specs matching every `key=value` (keys: model, workload, policy, mode, seed)."""
+    getters = {
+        "model": lambda s: s.model_name,
+        "workload": lambda s: s.workload_name,
+        "policy": lambda s: s.policy_tag,
+        "mode": lambda s: s.mode,
+        "seed": lambda s: str(s.seed),
+    }
+    for f in filters:
+        key, value = f.split("=", 1)
+        specs = [s for s in specs if getters[key](s) == value]
+    return specs

@@ -1,0 +1,7 @@
+# RQ1: how cost grows with interaction length, each model with its own cache design.
+name: rq1_scaling
+models: [lingbot, matrixgame, hyworld]
+workloads: [rq1_case_a_x300]
+policies: [native, full]   # `full` is skipped for models that only support native
+seeds: [0]
+modes: [clean, instrumented]

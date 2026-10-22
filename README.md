@@ -1,0 +1,79 @@
+# Characterizing KV-Cache Bottlenecks in Interactive World Models
+
+CS 6501 (AI Systems) course project — Zhenxing Fan, Yujie Zhang.
+
+A common profiling harness (`wmh`) that runs open-weight interactive world models
+on WBench-derived workloads and records per-chunk system cost (KV-cache bytes,
+peak memory, attention / denoise / cache-update / VAE time, FPS) alongside
+long-horizon consistency metrics.
+
+Models: LingBot-World-Fast (primary, configurable cache), Matrix-Game 2.0
+(short sliding window), HY-World 1.5 (retrieval-based memory).
+
+Design rationale, conventions and current status: [docs/design.md](docs/design.md).
+
+## Layout
+
+```
+wmh/                 harness package (installed into every model env)
+  core/              model-agnostic: adapter interface, runner loop, trace, timing, memory, attn hooks
+  adapters/          the ONLY model-specific code (one file per model)
+  policies/          cache retention policies: full, sink_window, (RQ3: attn_topk, view_overlap)
+  workloads/         canonical workload schema, WBench loader, builders (repeat / loop / out-and-back)
+  eval/              WBench metrics wrapper, revisit LPIPS (runs in the eval env)
+configs/             models/ workloads/ policies/ experiments/  (YAML)
+scripts/             run.py, evaluate.py, build_workloads.py, slurm/
+analysis/            trace + eval -> figures, one script per RQ
+envs/                one conda env file per model + eval env
+third_party/         upstream model repos + WBench as pinned git submodules
+patches/             minimal diffs against upstream (only if hooks are not enough)
+tests/
+data/  runs/         gitignored; symlink to scratch storage
+figures/  report/
+```
+
+## Pipeline
+
+```
+build_workloads.py  ->  data/workloads/*.json            (any env)
+run.py              ->  runs/<exp>/<model>/<workload>/<policy>/seed<k>/
+                          config.yaml meta.json trace.jsonl video.mp4 poses.npy DONE
+evaluate.py         ->  .../eval.json                     (eval env)
+analysis/rq*.py     ->  figures/                          (analysis env)
+```
+
+Generation, evaluation and plotting are separate stages so that re-scoring or
+re-plotting never requires regenerating video.
+
+## Setup
+
+```bash
+# 1. upstream code (see third_party/README.md for URLs)
+git submodule update --init --recursive
+
+# 2. one env per model, each with the harness installed editable
+conda env create -f envs/lingbot.yml
+conda activate wm-lingbot
+pip install -e .
+
+# 3. large storage on scratch
+ln -s /path/to/scratch/wm-data data
+ln -s /path/to/scratch/wm-runs runs
+```
+
+## Running
+
+```bash
+python scripts/run.py configs/experiments/rq1_scaling.yaml --dry-run       # list the grid
+python scripts/run.py configs/experiments/rq1_scaling.yaml --filter model=lingbot
+python scripts/run.py configs/experiments/rq2_sweep.yaml --index $SLURM_ARRAY_TASK_ID
+python scripts/evaluate.py runs/rq2
+```
+
+Runs with a `DONE` marker are skipped, so a preempted job grid can simply be resubmitted.
+
+## Measurement modes
+
+- `clean`: per-chunk timing only — use for FPS / latency numbers.
+- `instrumented`: attention hooks + per-phase CUDA events — use for attention share
+  and (RQ3) attention mass. Adds syncs; don't report its FPS.

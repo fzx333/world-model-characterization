@@ -1,0 +1,5 @@
+# Materialized by scripts/build_workloads.py into data/workloads/<name>.json
+name: rq1_case_a_x300
+builder: repeat
+base_case: TODO          # WBench case id
+n_chunks: 300

@@ -1,0 +1,10 @@
+# RQ2: cache budget vs revisit consistency (Pareto frontier).
+name: rq2_sweep
+models: [lingbot, matrixgame, hyworld]
+workloads: [revisit_scene_a]    # TODO: add ~20 loop cases + 5 revisit scenes
+policies:
+  - full
+  - native
+  - {name: sink_window, sink: 1, window: [2, 4, 8, 16, 32]}
+seeds: [0]
+modes: [clean]

@@ -1,0 +1,9 @@
+# conda env create -f envs/hyworld.yml && conda activate wm-hyworld && pip install -e .
+name: wm-hyworld
+channels: [conda-forge]
+dependencies:
+  - python=3.10        # TODO: match upstream requirement
+  - pip
+  - pip:
+      - -r ../third_party/HY-World/requirements.txt   # TODO: check path after adding submodule
+      - imageio[ffmpeg]

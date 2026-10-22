@@ -1,0 +1,37 @@
+"""Materialize workload configs into data/workloads/<name>.json.
+
+    python scripts/build_workloads.py                    # all configs/workloads/*.yaml
+    python scripts/build_workloads.py rq1_case_a_x300
+"""
+
+from __future__ import annotations
+
+import argparse
+
+from wmh.config import CONFIG_ROOT, load_yaml, workload_path
+from wmh.workloads.builders import BUILDERS
+from wmh.workloads.wbench_loader import load_case
+
+
+def build(cfg: dict) -> None:
+    base = load_case(cfg["base_case"])
+    params = {k: v for k, v in cfg.items() if k not in ("name", "builder", "base_case")}
+    workload = BUILDERS[cfg["builder"]](base, name=cfg["name"], **params)
+    out = workload_path(cfg["name"])
+    workload.save(out)
+    print(f"{cfg['name']}: {workload.num_chunks} chunks -> {out}")
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("names", nargs="*")
+    args = ap.parse_args()
+    paths = sorted((CONFIG_ROOT / "workloads").glob("*.yaml"))
+    if args.names:
+        paths = [p for p in paths if p.stem in args.names]
+    for p in paths:
+        build(load_yaml(p))
+
+
+if __name__ == "__main__":
+    main()
