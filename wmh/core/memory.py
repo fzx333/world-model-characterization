@@ -1,4 +1,8 @@
-"""GPU memory measurement helpers."""
+"""GPU memory measurement helpers.
+
+torch is imported lazily so `wmh` stays importable without it; without CUDA
+every snapshot is zero.
+"""
 
 from __future__ import annotations
 
@@ -12,15 +16,30 @@ class MemSnapshot:
     peak_bytes: int
 
 
+def _cuda():
+    try:
+        import torch
+    except ImportError:
+        return None
+    return torch.cuda if torch.cuda.is_available() else None
+
+
 def reset_peak() -> None:
     """Reset peak-memory stats so the next snapshot reports the peak of one chunk."""
-    # TODO: torch.cuda.reset_peak_memory_stats()
-    raise NotImplementedError
+    cuda = _cuda()
+    if cuda is not None:
+        cuda.reset_peak_memory_stats()
 
 
 def snapshot() -> MemSnapshot:
-    # TODO: torch.cuda.memory_allocated / memory_reserved / max_memory_allocated
-    raise NotImplementedError
+    cuda = _cuda()
+    if cuda is None:
+        return MemSnapshot(0, 0, 0)
+    return MemSnapshot(
+        alloc_bytes=cuda.memory_allocated(),
+        reserved_bytes=cuda.memory_reserved(),
+        peak_bytes=cuda.max_memory_allocated(),
+    )
 
 
 def tensor_bytes(tensors) -> int:

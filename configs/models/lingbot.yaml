@@ -1,7 +1,15 @@
 name: lingbot
 adapter: lingbot
-ckpt: data/checkpoints/lingbot-world-fast   # TODO
+# T5 / VAE / tokenizer from robbyant/lingbot-world-base-cam, DiT from robbyant/lingbot-world-fast
+# in <ckpt>/lingbot_world_fast/. Upstream infers camera control from "cam" in this path.
+ckpt: data/checkpoints/lingbot-world-base-cam
 dtype: bfloat16
-fps: 16              # TODO: confirm output fps
+fps: 16                                # upstream sample_fps
+size: "480*832"                        # max pixel area; aspect ratio follows the init image
+shift: 10.0                            # upstream cfg.sample_shift, as passed by generate_fast.py
+timesteps_index: [0, 179, 358, 679]    # 4-step distilled schedule (upstream default)
+# fx fy cx cy at 480x832 for canonical-action workloads (90° horizontal FOV; upstream
+# example 03 is 415.5 / 415.7 / 415.8 / 239.8). Ignored when the workload has meta.camera_dir.
+intrinsics: [416.0, 416.0, 416.0, 240.0]
 compile: false       # must be false in instrumented mode
 supported_policies: [native, full, sink_window, attn_topk, view_overlap]

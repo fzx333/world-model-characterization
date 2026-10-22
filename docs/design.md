@@ -78,6 +78,10 @@ ctx_tokens, kv_bytes, mem_alloc/reserved/peak_bytes, t_chunk_ms, t_attn_ms, phas
 | Warmup chunks are recorded, dropped in analysis | Keeps the raw trace complete; `load_traces(warmup_chunks=N)` filters. |
 | Plain YAML + dataclasses, not Hydra | Minimal dependencies in every env; experiment grids are simple cartesian products. |
 | `DONE` marker; `run.py` skips finished runs | Resubmitting a preempted SLURM array is safe and idempotent. |
+| LingBot: pin v1 `lingbot-world` (Fast, 14B), not v2 | It is the model the proposal names; v2's code is nearly identical. v2 (sink 6 + window 18 native cache, or the 1.3B model with ~5x smaller KV) can be added later as another model config. |
+| LingBot adapter owns the self-attention KV cache | Upstream preallocates K/V for the whole session, which makes `kv_bytes` flat and evicting chunks impossible. The adapter swaps in a contiguous per-layer buffer of retained chunks (grown exactly one chunk at a time, timed as `kv_alloc`; compacted on eviction). Keys are cached post-RoPE, so kept chunks keep their positions. Without eviction it attends to exactly upstream's tokens, so parity is bit-exact. |
+| LingBot: conditioning built in `reset()`, decode streamed in `step()` | Mirrors upstream, which encodes `y` (image + zero frames) and draws all noise before the loop. Encoding runs 4 frames at a time, so long sessions never hold F pixel frames. Each chunk is decoded right away using the causal VAE's feature cache. T5 runs once and goes back to the CPU. |
+| Canonical actions → camera path via LingBot's act2cam convention (`wmh/workloads/camera.py`) | One trajectory integrator shared by adapters and builders (`loop` needs poses for revisit pairs). A workload can instead carry `meta.camera_dir` (upstream `poses.npy` + `intrinsics.npy`), used for parity. |
 
 ## Measurement pitfalls to respect
 
@@ -90,6 +94,13 @@ ctx_tokens, kv_bytes, mem_alloc/reserved/peak_bytes, t_chunk_ms, t_attn_ms, phas
 - **Sync once per chunk**, not per attention call, in `clean` mode.
 - **Parity first.** Before measuring anything, harness output (same seed, `full`/`native`)
   must match the upstream inference script — `tests/test_parity.py`.
+- **LingBot KV is huge.** At 480p, 14B: 1560 tokens/latent frame × 40 layers × 2 × 5120 × 2 B
+  ≈ 1.28 GB per latent frame, 3.8 GB per 12-frame chunk. With ~37 GB of bf16 weights, full
+  history fits ~12–13 chunks (~10 s) on a 94 GB H100. RQ1 `native`/`full` on `x300` will OOM
+  there, so the runner should record the OOM chunk as a result rather than crash (TODO).
+  RoPE also caps sessions at 1024 latent frames (341 chunks).
+- **`PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True`** (set in the sbatch scripts): growing KV
+  one chunk at a time otherwise fragments the caching allocator and inflates `reserved`.
 
 ## Status
 
@@ -99,28 +110,36 @@ Done (plumbing, tested):
 - Trace writer/reader; `analysis/load.py` (traces + evals → DataFrames)
 - Policies `native`, `full`, `sink_window`
 - `Workload` schema + save/load; `repeat()` builder
-- SLURM array template; env file templates
+- SLURM array template (partition/GRES for serval H100s) + `gpu_cmd.sbatch` for one-off GPU commands
+- `core/timing.py` (CUDA events, wall-clock fallback), `core/memory.py`, `core/media.py`
+- `workloads/camera.py`: canonical actions → c2w trajectory
+- LingBot: submodule pinned, checkpoints in `data/checkpoints/`, `wm-lingbot` env built
+  (`envs/lingbot.yml`), `adapters/lingbot.py` written incl. eviction; `tests/test_parity.py`
+  (full cache vs upstream, and sink_window vs upstream's rolling cache)
+
+In progress:
+- First GPU run: upstream demo + parity test queued on H100 (all serval H100s were busy
+  as of 2026-10-21). Nothing GPU-side has been executed yet.
 
 TODO (stubs raise `NotImplementedError`):
-- Adapters: `lingbot`, `matrixgame`, `hyworld`
-- `core/timing.py` (CUDA events), `core/memory.py` (snapshot/reset), `core/attn_hooks.py`, `core/media.py`
+- Adapters: `matrixgame`, `hyworld`
+- `core/attn_hooks.py` (LingBot's `attention_modules()` returns the self-attention modules)
+- Runner: catch OOM, record it, stop the run cleanly
 - `workloads/wbench_loader.py`; builders `loop`, `out_and_back`
 - `eval/wbench_metrics.py`, `eval/revisit.py`
 - `analysis/rq1_scaling.py`, `rq2_pareto.py`, `rq3_attention.py`
-- Policies `attn_topk`, `view_overlap`; parity test
+- Policies `attn_topk`, `view_overlap`
 
 Placeholders to fill:
-- Upstream repo URLs + pinned commits — `third_party/README.md`
-- Checkpoint paths, output fps — `configs/models/*.yaml`
+- Upstream repo URLs + pinned commits — `third_party/README.md` (LingBot done)
+- Checkpoint paths, output fps — `configs/models/*.yaml` (LingBot done)
 - WBench case IDs — `configs/workloads/*.yaml`
-- SLURM partition — `scripts/slurm/run_array.sbatch`
-- Upstream Python/requirements paths — `envs/*.yml`
-- `data/` and `runs/` symlinks to scratch (gitignored)
+- Upstream Python/requirements paths — `envs/*.yml` (LingBot done)
 
 ## Next steps
 
-1. Add the LingBot submodule; run its upstream demo in the `wm-lingbot` env without the harness.
-2. Implement `timing.py` and `memory.py`, then `adapters/lingbot.py`; pass the parity test.
+1. Get the queued upstream demo + `tests/test_parity.py` to pass on an H100.
+2. Runner OOM handling; a canonical-action smoke run through `scripts/run.py`.
 3. Implement `wbench_loader.py`; build `rq1_case_a_x300`; produce the first RQ1 curve.
 4. Real eviction in `apply_policy` + `sink_window` runs; implement `evaluate.py` scorers.
 5. Matrix-Game and HY-World adapters.
