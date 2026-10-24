@@ -120,6 +120,11 @@ Done (plumbing, tested):
 In progress:
 - First GPU run: upstream demo + parity test queued on H100 (all serval H100s were busy
   as of 2026-10-21). Nothing GPU-side has been executed yet.
+- Second site, UVA HPC (2026-10-24), targeting B200 (180 GB, sm_100): `envs/lingbot-b200.yml`
+  (torch 2.7.1+cu128, since 2.5.1+cu124 has no sm_100 kernels; no flash-attn yet, so upstream
+  uses its SDPA fallback). `data/` and `runs/` → `/scratch/fjy3ws/` (scratch purges files
+  unused for 90 days). Submit with `--gres=gpu:b200:1`. Don't mix H100 and B200 (or SDPA and
+  flash-attn) timings in one figure; `meta.json` records the GPU.
 
 TODO (stubs raise `NotImplementedError`):
 - Adapters: `matrixgame`, `hyworld`

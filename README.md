@@ -61,6 +61,15 @@ ln -s /path/to/scratch/wm-data data
 ln -s /path/to/scratch/wm-runs runs
 ```
 
+Two sites are supported from the same checkout:
+
+| site | GPU | env file / name | sbatch |
+|---|---|---|---|
+| UVA CS cluster | H100 NVL | `envs/lingbot.yml` / `wm-lingbot` | script defaults |
+| UVA HPC | B200 | `envs/lingbot-b200.yml` / `wm-lingbot-b200` | `--gres=gpu:b200:1 --export=ALL,ENV=wm-lingbot-b200` (run `module load miniforge` first) |
+
+B200 needs torch ≥ 2.7 / CUDA 12.8, hence the separate env. Keep timings from the two sites apart.
+
 ## Running
 
 ```bash

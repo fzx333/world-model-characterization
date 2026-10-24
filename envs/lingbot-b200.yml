@@ -1,0 +1,40 @@
+# Variant of lingbot.yml for B200 (Blackwell, sm_100) on UVA HPC (Rivanna/Afton).
+# torch 2.5.1+cu124 has no sm_100 kernels, so this env uses torch 2.7.1+cu128.
+#
+# module load miniforge
+# PYTHONNOUSERSITE=1 conda env create -f envs/lingbot-b200.yml && conda activate wm-lingbot-b200
+# pip install -e ".[dev]"
+#
+# flash_attn is left out: upstream wan/modules/attention.py falls back to SDPA without it.
+# If a flash-attn build with sm_100 kernels is added later, record it here — attention
+# timings from SDPA and flash-attn runs are not comparable.
+#
+# Otherwise mirrors lingbot.yml (same upstream requirements, same PYTHONNOUSERSITE reason).
+name: wm-lingbot-b200
+channels: [conda-forge]
+variables:
+  PYTHONNOUSERSITE: "1"
+dependencies:
+  - python=3.10
+  - pip
+  - pip:
+      - --extra-index-url https://download.pytorch.org/whl/cu128
+      - torch==2.7.1
+      - torchvision==0.22.1
+      - torchaudio==2.7.1
+      - opencv-python>=4.9.0.80
+      - diffusers>=0.31.0
+      - transformers>=4.49.0,<=4.51.3
+      - tokenizers>=0.20.3
+      - accelerate>=1.1.1
+      - tqdm
+      - imageio[ffmpeg]
+      - imageio-ffmpeg
+      - easydict
+      - ftfy
+      - einops
+      - numpy>=1.23.5,<2
+      - scipy
+      - psutil
+      - ninja
+      - packaging
