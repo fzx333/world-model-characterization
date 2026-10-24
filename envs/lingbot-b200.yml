@@ -4,10 +4,12 @@
 # module load miniforge
 # PYTHONNOUSERSITE=1 conda env create -f envs/lingbot-b200.yml && conda activate wm-lingbot-b200
 # pip install -e ".[dev]"
+# sbatch scripts/slurm/build_flash_attn.sbatch   # flash-attn 2.8.3 from source, sm_100 only
+#   (or, if the wheel already exists: pip install --no-deps /scratch/$USER/wheels/flash_attn-2.8.3-*.whl)
 #
-# flash_attn is left out: upstream wan/modules/attention.py falls back to SDPA without it.
-# If a flash-attn build with sm_100 kernels is added later, record it here — attention
-# timings from SDPA and flash-attn runs are not comparable.
+# flash-attn is required: model_fast.py's cross-attention calls flash_attention directly,
+# so upstream's SDPA fallback doesn't cover it. The prebuilt release wheels (2.8.0.post2
+# through 2.8.3.post1) need GLIBC_2.32 and the RHEL 8 nodes have 2.28, hence the source build.
 #
 # Otherwise mirrors lingbot.yml (same upstream requirements, same PYTHONNOUSERSITE reason).
 name: wm-lingbot-b200

@@ -118,13 +118,20 @@ Done (plumbing, tested):
   (full cache vs upstream, and sink_window vs upstream's rolling cache)
 
 In progress:
-- First GPU run: upstream demo + parity test queued on H100 (all serval H100s were busy
-  as of 2026-10-21). Nothing GPU-side has been executed yet.
-- Second site, UVA HPC (2026-10-24), targeting B200 (180 GB, sm_100): `envs/lingbot-b200.yml`
-  (torch 2.7.1+cu128, since 2.5.1+cu124 has no sm_100 kernels; no flash-attn yet, so upstream
-  uses its SDPA fallback). `data/` and `runs/` → `/scratch/fjy3ws/` (scratch purges files
-  unused for 90 days). Submit with `--gres=gpu:b200:1`. Don't mix H100 and B200 (or SDPA and
-  flash-attn) timings in one figure; `meta.json` records the GPU.
+- H100 (CS cluster): upstream demo + parity test queued as of 2026-10-21, not yet run there.
+
+Done on B200 (UVA HPC, 2026-10-24):
+- Site setup: `envs/lingbot-b200.yml` (torch 2.7.1+cu128; 2.5.1+cu124 has no sm_100 kernels),
+  flash-attn 2.8.3 built from source by `scripts/slurm/build_flash_attn.sbatch` (release wheels
+  need GLIBC_2.32, nodes have 2.28; flash-attn is required because `model_fast.py` cross-attn
+  calls `flash_attention` directly). `data/` and `runs/` → `/scratch/fjy3ws/` (purged after
+  90 days unused). Submit with `--gres=gpu:b200:1 --export=ALL,ENV=wm-lingbot-b200`.
+- Upstream demo (ex03, 81 frames, seed 42, 1 GPU): 33 s generation,
+  `runs/upstream/lingbot/demo_ex03_81f_seed42_b200.mp4` (81×464×832, 16 fps).
+- `tests/test_parity.py` passes bit-exact (latent and pixel max|diff| = 0) for full cache
+  and sink1_window2. Full cache: 7 chunks, 1.67 → 3.31 s/chunk, KV 3.5 → 24.2 GiB
+  (+3.46 GiB/chunk); window: flat at 2.31 s/chunk, 13.8 GiB after chunk 3.
+- Don't mix H100 and B200 timings in one figure; `meta.json` records the GPU.
 
 TODO (stubs raise `NotImplementedError`):
 - Adapters: `matrixgame`, `hyworld`
@@ -143,7 +150,7 @@ Placeholders to fill:
 
 ## Next steps
 
-1. Get the queued upstream demo + `tests/test_parity.py` to pass on an H100.
+1. ~~Upstream demo + `tests/test_parity.py`~~ — passing on B200; H100 still pending.
 2. Runner OOM handling; a canonical-action smoke run through `scripts/run.py`.
 3. Implement `wbench_loader.py`; build `rq1_case_a_x300`; produce the first RQ1 curve.
 4. Real eviction in `apply_policy` + `sink_window` runs; implement `evaluate.py` scorers.
