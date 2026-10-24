@@ -42,6 +42,29 @@ def snapshot() -> MemSnapshot:
     )
 
 
+def is_oom(exc: BaseException) -> bool:
+    """True for a CUDA out-of-memory error (the runner records these instead of crashing)."""
+    try:
+        import torch
+
+        if isinstance(exc, torch.cuda.OutOfMemoryError):
+            return True
+    except ImportError:
+        pass
+    # Some extensions and older code paths raise a plain RuntimeError instead.
+    return isinstance(exc, RuntimeError) and "out of memory" in str(exc)
+
+
+def free_cached() -> None:
+    """Drop garbage and return cached blocks to the driver, e.g. after an OOM."""
+    import gc
+
+    gc.collect()
+    cuda = _cuda()
+    if cuda is not None:
+        cuda.empty_cache()
+
+
 def tensor_bytes(tensors) -> int:
     """Total bytes of an iterable of tensors (for adapters computing kv_cache_bytes)."""
     return sum(t.numel() * t.element_size() for t in tensors)

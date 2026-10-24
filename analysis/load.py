@@ -9,12 +9,16 @@ import pandas as pd
 import yaml
 
 from wmh.config import policy_tag
+from wmh.core.rundir import read_status
 
 
 def _run_columns(run: Path) -> dict:
     with open(run / "config.yaml") as f:
         cfg = yaml.safe_load(f)
+    status = read_status(run)
     return {
+        "status": status.get("status"),         # complete / oom / None (older or running)
+        "oom_chunk": status.get("oom_chunk"),
         "experiment": cfg["experiment"],
         "model": cfg["model"]["name"],
         "workload": cfg["workload"]["name"],

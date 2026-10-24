@@ -40,7 +40,7 @@ baseline), **HY-World 1.5** (retrieval-based memory — run as-is). Hardware: 1�
 ```
 scripts/build_workloads.py  configs/workloads/*.yaml -> data/workloads/<name>.json
 scripts/run.py              experiment grid -> runs/<exp>/<model>/<workload>/<policy_tag>/<mode>-seed<k>/
-                              config.yaml  meta.json  trace.jsonl  video.mp4  keyframes/  DONE
+                              config.yaml  meta.json  trace.jsonl  video.mp4  keyframes/  status.json  DONE
 scripts/evaluate.py         -> eval.json in each finished clean run
 analysis/rq*.py             -> figures/
 ```
@@ -97,7 +97,10 @@ ctx_tokens, kv_bytes, mem_alloc/reserved/peak_bytes, t_chunk_ms, t_attn_ms, phas
 - **LingBot KV is huge.** At 480p, 14B: 1560 tokens/latent frame × 40 layers × 2 × 5120 × 2 B
   ≈ 1.28 GB per latent frame, 3.8 GB per 12-frame chunk. With ~37 GB of bf16 weights, full
   history fits ~12–13 chunks (~10 s) on a 94 GB H100. RQ1 `native`/`full` on `x300` will OOM
-  there, so the runner should record the OOM chunk as a result rather than crash (TODO).
+  there (~35 chunks on a 183 GB B200, estimated), so the runner records the OOM chunk as a
+  result instead of crashing: the trace keeps the chunks that fit, `status.json` gets
+  `{status: oom, oom_chunk, kv_bytes_before, mem_peak_bytes, ...}`, and the run is still DONE
+  (resubmitting won't retry it). Non-OOM errors still raise and leave no DONE.
   RoPE also caps sessions at 1024 latent frames (341 chunks).
 - **`PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True`** (set in the sbatch scripts): growing KV
   one chunk at a time otherwise fragments the caching allocator and inflates `reserved`.
@@ -106,7 +109,9 @@ ctx_tokens, kv_bytes, mem_alloc/reserved/peak_bytes, t_chunk_ms, t_attn_ms, phas
 
 Done (plumbing, tested):
 - Config loading, experiment grid expansion with sweeps, `--filter` / `--index` / `--dry-run`
-- Run directories, metadata capture, `DONE` handling
+- Run directories, metadata capture, `DONE` handling, `status.json`
+- Runner OOM handling (`memory.is_oom`; `tests/test_runner.py` with a fake adapter);
+  `analysis/load.py` adds `status` / `oom_chunk` columns. Not yet exercised by a real GPU OOM
 - Trace writer/reader; `analysis/load.py` (traces + evals → DataFrames)
 - Policies `native`, `full`, `sink_window`
 - `Workload` schema + save/load; `repeat()` builder
@@ -136,7 +141,6 @@ Done on B200 (UVA HPC, 2026-10-24):
 TODO (stubs raise `NotImplementedError`):
 - Adapters: `matrixgame`, `hyworld`
 - `core/attn_hooks.py` (LingBot's `attention_modules()` returns the self-attention modules)
-- Runner: catch OOM, record it, stop the run cleanly
 - `workloads/wbench_loader.py`; builders `loop`, `out_and_back`
 - `eval/wbench_metrics.py`, `eval/revisit.py`
 - `analysis/rq1_scaling.py`, `rq2_pareto.py`, `rq3_attention.py`
@@ -151,7 +155,8 @@ Placeholders to fill:
 ## Next steps
 
 1. ~~Upstream demo + `tests/test_parity.py`~~ — passing on B200; H100 still pending.
-2. Runner OOM handling; a canonical-action smoke run through `scripts/run.py`.
+2. ~~Runner OOM handling~~; a canonical-action smoke run through `scripts/run.py`
+   (include a `full` run long enough to OOM, to check the real path).
 3. Implement `wbench_loader.py`; build `rq1_case_a_x300`; produce the first RQ1 curve.
 4. Real eviction in `apply_policy` + `sink_window` runs; implement `evaluate.py` scorers.
 5. Matrix-Game and HY-World adapters.

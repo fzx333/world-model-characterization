@@ -1,7 +1,10 @@
 """Run directories: one self-describing folder per (experiment, model, workload, policy, mode, seed).
 
     runs/<exp>/<model>/<workload>/<policy_tag>/<mode>-seed<k>/
-        config.yaml  meta.json  trace.jsonl  video.mp4  keyframes/  DONE  [eval.json]
+        config.yaml  meta.json  trace.jsonl  video.mp4  keyframes/  status.json  DONE  [eval.json]
+
+`status.json` says how a finished run ended: "complete", or "oom" with the chunk that
+ran out of memory. An OOM run is still DONE: hitting the memory wall is the result.
 """
 
 from __future__ import annotations
@@ -32,6 +35,20 @@ def is_complete(path: Path) -> bool:
 
 def mark_done(path: Path) -> None:
     (path / "DONE").touch()
+
+
+def write_status(path: Path, status: dict) -> None:
+    with open(path / "status.json", "w") as f:
+        json.dump(status, f, indent=2)
+
+
+def read_status(path: Path) -> dict:
+    """{} for runs that predate status.json or are still running."""
+    p = path / "status.json"
+    if not p.exists():
+        return {}
+    with open(p) as f:
+        return json.load(f)
 
 
 def write_config(path: Path, spec: RunSpec) -> None:

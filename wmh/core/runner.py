@@ -2,6 +2,9 @@
 
 For each chunk: apply the cache policy, generate, then record one trace row.
 Warmup chunks are recorded like any other; analysis drops them.
+
+A CUDA OOM ends the session cleanly: the trace keeps the chunks that fit,
+status.json records the chunk that didn't, and the run is still marked DONE.
 """
 
 from __future__ import annotations
@@ -14,7 +17,7 @@ from wmh.core import memory
 from wmh.core.adapter import ModelAdapter
 from wmh.core.attn_hooks import AttentionHooks
 from wmh.core.media import VideoWriter, save_keyframes
-from wmh.core.rundir import is_complete, mark_done, run_dir, write_config, write_meta
+from wmh.core.rundir import is_complete, mark_done, run_dir, write_config, write_meta, write_status
 from wmh.core.timing import ChunkTimer
 from wmh.core.trace import ChunkRecord, TraceWriter
 from wmh.policies import build_policy
@@ -43,6 +46,7 @@ def run_one(spec: RunSpec, adapter: ModelAdapter, force: bool = False) -> Path:
                            capture_mass=spec.options.get("capture_attn_mass", False)) if instrumented else None
     revisit_chunks = workload.revisit_chunks()
     frames_total = 0
+    status = {"status": "complete", "chunks_completed": workload.num_chunks}
 
     if hooks:
         hooks.install()
@@ -58,10 +62,28 @@ def run_one(spec: RunSpec, adapter: ModelAdapter, force: bool = False) -> Path:
                 if hooks:
                     hooks.reset()
                 memory.reset_peak()
-                with timer.chunk():
-                    if policy.external:
-                        adapter.apply_policy(keep)
-                    result = adapter.step(actions, timer)
+                kv_before = adapter.kv_cache_bytes()
+                try:
+                    with timer.chunk():
+                        if policy.external:
+                            adapter.apply_policy(keep)
+                        result = adapter.step(actions, timer)
+                except Exception as e:
+                    if not memory.is_oom(e):
+                        raise
+                    mem = memory.snapshot()
+                    status = {
+                        "status": "oom",
+                        "chunks_completed": i,
+                        "oom_chunk": i,
+                        "kv_bytes_before": kv_before,
+                        "ctx_chunks_attended": len(ctx),
+                        "ctx_tokens": sum(c.num_tokens for c in ctx),
+                        "mem_peak_bytes": mem.peak_bytes,
+                        "mem_reserved_bytes": mem.reserved_bytes,
+                        "error": str(e).splitlines()[0][:500] if str(e) else type(e).__name__,
+                    }
+                    break
                 chunk_ms, phase_ms = timer.results()
                 mem = memory.snapshot()
                 frames_total += result.num_frames
@@ -88,5 +110,10 @@ def run_one(spec: RunSpec, adapter: ModelAdapter, force: bool = False) -> Path:
         if hooks:
             hooks.remove()
 
+    if status["status"] == "oom":
+        log.warning("OOM at chunk %d (kv %.1f GiB before it): %s", status["oom_chunk"],
+                    status["kv_bytes_before"] / 2**30, spec.run_id)
+        memory.free_cached()   # the next spec in this process reuses the GPU; reset() frees the KV
+    write_status(out, status)
     mark_done(out)
     return out

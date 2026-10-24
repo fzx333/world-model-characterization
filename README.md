@@ -37,7 +37,7 @@ figures/  report/
 ```
 build_workloads.py  ->  data/workloads/*.json            (any env)
 run.py              ->  runs/<exp>/<model>/<workload>/<policy>/seed<k>/
-                          config.yaml meta.json trace.jsonl video.mp4 poses.npy DONE
+                          config.yaml meta.json trace.jsonl video.mp4 poses.npy status.json DONE
 evaluate.py         ->  .../eval.json                     (eval env)
 analysis/rq*.py     ->  figures/                          (analysis env)
 ```
@@ -80,6 +80,7 @@ python scripts/evaluate.py runs/rq2
 ```
 
 Runs with a `DONE` marker are skipped, so a preempted job grid can simply be resubmitted.
+A run that hits CUDA OOM is recorded (`status.json`: `oom`, `oom_chunk`) and still marked `DONE`.
 
 ## Measurement modes
 

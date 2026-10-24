@@ -1,0 +1,105 @@
+import json
+
+import pytest
+
+from wmh.config import RunSpec
+from wmh.core import runner
+from wmh.core.adapter import ChunkMeta, ModelAdapter, StepOutput
+from wmh.core.rundir import is_complete
+from wmh.core.trace import read_trace
+from wmh.workloads.schema import Workload
+
+N_CHUNKS = 5
+
+
+class FakeAdapter(ModelAdapter):
+    """Grows a fake cache by one chunk per step; raises `error` at chunk `fail_at`."""
+
+    name = "fake"
+
+    def __init__(self, fail_at=None, error=None):
+        super().__init__({})
+        self.fail_at, self.error = fail_at, error
+        self.steps = 0
+
+    def load(self):
+        pass
+
+    def reset(self, workload, seed):
+        self._chunks = []
+
+    def step(self, actions, timer):
+        i = len(self._chunks)
+        if i == self.fail_at:
+            raise self.error
+        self._chunks.append(ChunkMeta(idx=i, num_tokens=10, nbytes=100))
+        self.steps += 1
+        return StepOutput(frames=[], num_frames=4)
+
+    def cached_chunks(self):
+        return list(self._chunks)
+
+    def apply_policy(self, keep):
+        self._chunks = [c for c in self._chunks if c.idx in set(keep)]
+
+    def kv_cache_bytes(self):
+        return sum(c.nbytes for c in self._chunks)
+
+
+class _NullVideo:
+    def __init__(self, *a, **k):
+        pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        pass
+
+    def append(self, frames):
+        pass
+
+
+@pytest.fixture
+def spec(tmp_path, monkeypatch):
+    w = Workload(name="w", source="test", init_image="img.png", prompt="p",
+                 chunk_actions=[{"move": "forward", "yaw": 0.0, "pitch": 0.0}] * N_CHUNKS)
+    w.save(tmp_path / "w.json")
+    monkeypatch.setattr(runner, "workload_path", lambda name: tmp_path / f"{name}.json")
+    monkeypatch.setattr(runner, "VideoWriter", _NullVideo)   # no imageio needed
+    return RunSpec("t", {"name": "fake"}, {"name": "w"}, {"name": "full"}, 0, "clean",
+                   output_root=str(tmp_path / "runs"))
+
+
+def _status(out):
+    with open(out / "status.json") as f:
+        return json.load(f)
+
+
+def test_complete_run(spec):
+    out = runner.run_one(spec, FakeAdapter())
+    assert len(read_trace(out / "trace.jsonl")) == N_CHUNKS
+    assert _status(out) == {"status": "complete", "chunks_completed": N_CHUNKS}
+    assert is_complete(out)
+
+
+def test_oom_is_recorded_and_run_is_done(spec):
+    oom = RuntimeError("CUDA out of memory. Tried to allocate 3.46 GiB\nmore detail")
+    out = runner.run_one(spec, FakeAdapter(fail_at=3, error=oom))
+    assert [r["chunk_idx"] for r in read_trace(out / "trace.jsonl")] == [0, 1, 2]
+    st = _status(out)
+    assert st["status"] == "oom" and st["oom_chunk"] == 3 and st["chunks_completed"] == 3
+    assert st["kv_bytes_before"] == 300 and st["ctx_chunks_attended"] == 3
+    assert st["error"] == "CUDA out of memory. Tried to allocate 3.46 GiB"
+    assert is_complete(out)
+
+    again = FakeAdapter()
+    runner.run_one(spec, again)   # DONE: a resubmitted array task skips it
+    assert again.steps == 0
+
+
+def test_other_errors_still_raise(spec):
+    with pytest.raises(ValueError):
+        runner.run_one(spec, FakeAdapter(fail_at=2, error=ValueError("bug")))
+    out = runner.run_dir(spec)
+    assert not is_complete(out) and not (out / "status.json").exists()
