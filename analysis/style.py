@@ -1,0 +1,57 @@
+"""Shared figure style, so every analysis script's plots look alike.
+
+Colors are the dataviz reference palette (light surface). Categorical slots are
+assigned in this fixed order by sorted series name, never cycled; past three
+series, facet instead of adding hues.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt  # noqa: E402
+
+GIB = 2**30
+SERIES = ["#2a78d6", "#eb6834", "#1baf7a"]        # categorical slots 1-3
+SURFACE, TEXT, TEXT_2, GRID = "#fcfcfb", "#0b0b0b", "#52514e", "#e6e5e1"
+LINE = {"linewidth": 2, "solid_capstyle": "round"}
+OOM_MARKER = {"marker": "X", "markersize": 9, "markeredgecolor": SURFACE,
+              "markeredgewidth": 2, "linestyle": "none"}
+
+
+def subplots(nrows: int = 1, ncols: int = 1, **kw):
+    fig, axes = plt.subplots(nrows, ncols, facecolor=SURFACE, **kw)
+    for ax in (axes.flat if hasattr(axes, "flat") else [axes]):
+        style_axes(ax)
+    return fig, axes
+
+
+def style_axes(ax) -> None:
+    """Recessive hairline grid and axes, single y-scale."""
+    ax.set_facecolor(SURFACE)
+    ax.grid(True, color=GRID, linewidth=1)
+    ax.set_axisbelow(True)
+    for s in ("top", "right"):
+        ax.spines[s].set_visible(False)
+    for s in ("left", "bottom"):
+        ax.spines[s].set_color(GRID)
+    ax.tick_params(colors=TEXT_2, labelsize=9)
+
+
+def panel_title(ax, text: str) -> None:
+    ax.set_title(text, loc="left", fontsize=10, color=TEXT)
+
+
+def finish(fig, title: str, handles, labels, out: Path) -> Path:
+    """Title on top, legend in its own row under it, then save."""
+    fig.suptitle(title, x=0.01, y=0.985, ha="left", fontsize=12, color=TEXT)
+    fig.legend(handles, labels, loc="upper left", bbox_to_anchor=(0.005, 0.95), ncol=len(labels),
+               frameon=False, fontsize=9, labelcolor=TEXT)
+    fig.tight_layout(rect=(0, 0, 1, 0.90))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out, dpi=150, facecolor=SURFACE)
+    plt.close(fig)
+    return out

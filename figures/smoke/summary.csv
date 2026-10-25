@@ -1,0 +1,3 @@
+model,gpu,policy,mode,chunks_completed,oom_chunk,kv_gib_last,peak_gib_last,kv_gib_per_chunk,latency_ms_per_chunk,latency_s_first,latency_s_last,non_kv_peak_gib
+lingbot,NVIDIA B200,full,clean,38,38.000,131.158,175.086,3.452,207.953,1.916,13.038,43.928
+lingbot,NVIDIA B200,sink_window-sink1-window8,clean,100,,34.515,78.443,0.087,5.099,1.664,3.528,43.928

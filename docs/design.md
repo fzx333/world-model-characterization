@@ -147,6 +147,16 @@ Done on B200 (UVA HPC, 2026-10-24):
   run). Instrumented RQ1 runs wait on `core/attn_hooks.py`.
 - Don't mix H100 and B200 timings in one figure; `meta.json` records the GPU.
 
+Figures (2026-10-24):
+- `scripts/make_figures.py` + `configs/figures.yaml`: each entry runs an `analysis/<script>.py`
+  `make(runs, out)` on the finished runs of one experiment and writes `figures/<name>/` with a
+  `manifest.json` (input fingerprint, runs, git commit). Rebuilds only when finished runs or
+  analysis code change; stubs report "not implemented". `envs/analysis.yml` (CPU, `wm-analysis`),
+  `scripts/slurm/figures.sbatch` to chain after GPU jobs. `rq1_scaling` implemented;
+  `rq2_pareto`, `rq3_attention` are stubs with the same interface.
+- First RQ1 figure: `figures/rq1/` (LingBot, B200). `native` and `full` overlap, so timing
+  repeats to within a few percent across two identical runs.
+
 WBench (2026-10-24):
 - Submodule `third_party/WBench` @ 01cd5fc; case data from HF `meituan-longcat/WBench` @ bb6dee5
   in `data/wbench/` (289 cases, 149 navigation-only: 78 first-person, 71 third-person).
@@ -164,7 +174,7 @@ TODO (stubs raise `NotImplementedError`):
 - `core/attn_hooks.py` (LingBot's `attention_modules()` returns the self-attention modules)
 - Builders `loop`, `out_and_back`; third-person (orbit) camera paths for WBench cases
 - `eval/wbench_metrics.py`, `eval/revisit.py`
-- `analysis/rq1_scaling.py`, `rq2_pareto.py`, `rq3_attention.py`
+- `analysis/rq2_pareto.py`, `rq3_attention.py` (`rq1_scaling.py` done, except attention share)
 - Policies `attn_topk`, `view_overlap`
 
 Placeholders to fill:
@@ -177,6 +187,6 @@ Placeholders to fill:
 
 1. ~~Upstream demo + `tests/test_parity.py`~~ — passing on B200; H100 still pending.
 2. ~~Runner OOM handling; canonical-action smoke run through `scripts/run.py`~~ (B200).
-3. ~~`wbench_loader.py`; build `rq1_case_a_x300`; first RQ1 runs~~ (B200, clean); RQ1 figure.
+3. ~~`wbench_loader.py`; build `rq1_case_a_x300`; first RQ1 runs~~ (B200, clean); ~~RQ1 figure~~ (`figures/rq1/`).
 4. Real eviction in `apply_policy` + `sink_window` runs; implement `evaluate.py` scorers.
 5. Matrix-Game and HY-World adapters.

@@ -1,0 +1,16 @@
+# Plotting / analysis env: CPU only, no model code. Same on both clusters.
+# (UVA HPC: module load miniforge first)
+# conda env create -f envs/analysis.yml && conda activate wm-analysis && pip install -e ".[analysis,dev]"
+# python scripts/make_figures.py
+name: wm-analysis
+channels: [conda-forge]
+variables:
+  PYTHONNOUSERSITE: "1"
+dependencies:
+  - python=3.10
+  - pip
+  - numpy<2
+  - pandas
+  - matplotlib-base          # no Qt: figures are written to files
+  - pyyaml
+  - pytest

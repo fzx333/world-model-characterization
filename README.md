@@ -39,8 +39,21 @@ build_workloads.py  ->  data/workloads/*.json            (any env)
 run.py              ->  runs/<exp>/<model>/<workload>/<policy>/seed<k>/
                           config.yaml meta.json trace.jsonl video.mp4 poses.npy status.json DONE
 evaluate.py         ->  .../eval.json                     (eval env)
-analysis/rq*.py     ->  figures/                          (analysis env)
+make_figures.py     ->  figures/<name>/  *.png summary.csv manifest.json  (analysis env)
 ```
+
+`scripts/make_figures.py` runs the `analysis/rq*.py` scripts listed in
+`configs/figures.yaml` and rebuilds only the figure sets whose finished runs (or
+analysis code) changed. After new results land:
+
+```bash
+conda activate wm-analysis            # envs/analysis.yml, CPU only
+python scripts/make_figures.py        # --list to see what's stale, --force to rebuild all
+sbatch --dependency=afterany:$JOB scripts/slurm/figures.sbatch   # or chain it after a GPU job
+```
+
+To add a plot: write `analysis/<script>.py` with `make(runs, out, **options) -> list[Path]`
+(use `analysis/style.py` for the shared look) and add an entry to `configs/figures.yaml`.
 
 Generation, evaluation and plotting are separate stages so that re-scoring or
 re-plotting never requires regenerating video.
@@ -49,7 +62,7 @@ re-plotting never requires regenerating video.
 
 ```bash
 # 1. upstream code (see third_party/README.md for URLs)
-git submodule update --init --recursive
+git submodule update --init          # not --recursive: WBench pins 7 scorer repos only the eval env needs
 
 # 2. one env per model, each with the harness installed editable
 conda env create -f envs/lingbot.yml

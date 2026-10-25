@@ -1,0 +1,14 @@
+{
+  "fingerprint": "8a003c28b076476c662bb2ebc4cd93edc7199eaf089d3c25a7c3f838ba191ce9",
+  "built_at": "2026-10-25T03:43:44+00:00",
+  "git_commit": "417fcf2",
+  "script": "rq1_scaling",
+  "runs": [
+    "lingbot/rq1_case_a_x300/full/clean-seed0",
+    "lingbot/rq1_case_a_x300/native/clean-seed0"
+  ],
+  "files": [
+    "summary.csv",
+    "lingbot_NVIDIA_B200.png"
+  ]
+}

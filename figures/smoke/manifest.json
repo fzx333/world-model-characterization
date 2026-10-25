@@ -1,0 +1,14 @@
+{
+  "fingerprint": "9d01b2a779170db032d9fea7f3fbd6f51a2399d0ac6133d1f2f06fefc367dbee",
+  "built_at": "2026-10-25T03:43:44+00:00",
+  "git_commit": "417fcf2",
+  "script": "rq1_scaling",
+  "runs": [
+    "lingbot/smoke_canonical_x100/full/clean-seed0",
+    "lingbot/smoke_canonical_x100/sink_window-sink1-window8/clean-seed0"
+  ],
+  "files": [
+    "summary.csv",
+    "lingbot_NVIDIA_B200.png"
+  ]
+}

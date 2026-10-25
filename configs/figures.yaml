@@ -1,0 +1,27 @@
+# Figure registry for scripts/make_figures.py. One entry per figure set:
+#   script:  module in analysis/ exposing make(runs, out, **options) -> list[Path]
+#   runs:    experiment output root it reads (finished runs only, i.e. with DONE)
+#   out:     where its figures, tables and manifest.json go
+#   options: extra keyword arguments for make() (optional)
+# An entry is rebuilt when a finished run under `runs` changes, or when analysis code
+# changes. Add a new plot by writing analysis/<script>.py and adding an entry here.
+figures:
+  - name: rq1
+    script: rq1_scaling
+    runs: runs/rq1_scaling
+    out: figures/rq1
+
+  - name: smoke
+    script: rq1_scaling          # same length-scaling plots, on the smoke experiment
+    runs: runs/smoke
+    out: figures/smoke
+
+  - name: rq2
+    script: rq2_pareto
+    runs: runs/rq2_sweep
+    out: figures/rq2
+
+  - name: rq3
+    script: rq3_attention
+    runs: runs/rq3_attention
+    out: figures/rq3
