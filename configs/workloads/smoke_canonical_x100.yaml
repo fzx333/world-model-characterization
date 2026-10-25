@@ -1,0 +1,17 @@
+# Harness smoke test without WBench: upstream example 03's image and prompt, a short
+# canonical action loop (forward, turn right, forward, turn back) repeated to 100 chunks.
+# 100 chunks is past where `full` should OOM on one GPU (~13 on H100, ~35 est. on B200).
+name: smoke_canonical_x100
+builder: repeat
+n_chunks: 100
+base:
+  name: smoke_canonical
+  source: lingbot-world examples/03 (image, prompt); canonical actions
+  init_image: third_party/lingbot-world/examples/03/image.jpg
+  prompt: "A serene lakeside scene with a lone tree standing in calm water, surrounded by distant snow-capped mountains under a bright blue sky with drifting white clouds — gentle ripples reflect the tree and sky, creating a tranquil, meditative atmosphere."
+  chunk_actions:
+    - {move: forward, yaw: 0.0, pitch: 0.0}
+    - {move: forward, yaw: 0.0, pitch: 0.0}
+    - {move: none, yaw: 20.0, pitch: 0.0}
+    - {move: forward, yaw: 0.0, pitch: 0.0}
+    - {move: none, yaw: -20.0, pitch: 0.0}

@@ -111,7 +111,7 @@ Done (plumbing, tested):
 - Config loading, experiment grid expansion with sweeps, `--filter` / `--index` / `--dry-run`
 - Run directories, metadata capture, `DONE` handling, `status.json`
 - Runner OOM handling (`memory.is_oom`; `tests/test_runner.py` with a fake adapter);
-  `analysis/load.py` adds `status` / `oom_chunk` columns. Not yet exercised by a real GPU OOM
+  `analysis/load.py` adds `status` / `oom_chunk` columns. Verified on a real B200 OOM (smoke run)
 - Trace writer/reader; `analysis/load.py` (traces + evals → DataFrames)
 - Policies `native`, `full`, `sink_window`
 - `Workload` schema + save/load; `repeat()` builder
@@ -136,6 +136,12 @@ Done on B200 (UVA HPC, 2026-10-24):
 - `tests/test_parity.py` passes bit-exact (latent and pixel max|diff| = 0) for full cache
   and sink1_window2. Full cache: 7 chunks, 1.67 → 3.31 s/chunk, KV 3.5 → 24.2 GiB
   (+3.46 GiB/chunk); window: flat at 2.31 s/chunk, 13.8 GiB after chunk 3.
+- Smoke run, `configs/experiments/smoke.yaml` (`run.py`, canonical actions, 100 chunks, clean):
+  `full` OOMs at chunk 38 (KV 131.2 GiB before it; non-KV peak a constant ~43.9 GiB), recorded
+  in `status.json` as designed; `sink_window` (sink 1, window 8) then runs all 100 chunks in the
+  same process, flat at 3.53 s/chunk (3.4 fps), KV 34.5 GiB, peak 78.4 GiB. `full` time grows
+  ~0.2 s/chunk to chunk 30, then jumps (10.5 s at 35, 13.0 s at 37) as reserved memory nears
+  capacity: treat the last few chunks before an OOM as allocator effects, not attention cost.
 - Don't mix H100 and B200 timings in one figure; `meta.json` records the GPU.
 
 TODO (stubs raise `NotImplementedError`):
@@ -155,8 +161,7 @@ Placeholders to fill:
 ## Next steps
 
 1. ~~Upstream demo + `tests/test_parity.py`~~ — passing on B200; H100 still pending.
-2. ~~Runner OOM handling~~; a canonical-action smoke run through `scripts/run.py`
-   (include a `full` run long enough to OOM, to check the real path).
+2. ~~Runner OOM handling; canonical-action smoke run through `scripts/run.py`~~ (B200).
 3. Implement `wbench_loader.py`; build `rq1_case_a_x300`; produce the first RQ1 curve.
 4. Real eviction in `apply_policy` + `sink_window` runs; implement `evaluate.py` scorers.
 5. Matrix-Game and HY-World adapters.

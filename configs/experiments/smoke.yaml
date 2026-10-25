@@ -1,0 +1,12 @@
+# End-to-end harness check: scripts/run.py on canonical actions, one model.
+# `full` should hit OOM before chunk 100 (exercises the runner's OOM path and measures
+# where the GPU runs out); sink_window should finish all 100 chunks at flat memory.
+# clean only: core/attn_hooks.py (instrumented mode) is still a stub.
+name: smoke
+models: [lingbot]
+workloads: [smoke_canonical_x100]
+policies:
+  - full
+  - {name: sink_window, sink: 1, window: 8}
+seeds: [0]
+modes: [clean]

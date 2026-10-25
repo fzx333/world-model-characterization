@@ -10,12 +10,14 @@ import argparse
 
 from wmh.config import CONFIG_ROOT, load_yaml, workload_path
 from wmh.workloads.builders import BUILDERS
+from wmh.workloads.schema import Workload
 from wmh.workloads.wbench_loader import load_case
 
 
 def build(cfg: dict) -> None:
-    base = load_case(cfg["base_case"])
-    params = {k: v for k, v in cfg.items() if k not in ("name", "builder", "base_case")}
+    # `base:` defines the base case inline (Workload fields), for workloads not drawn from WBench.
+    base = Workload(**cfg["base"]) if "base" in cfg else load_case(cfg["base_case"])
+    params = {k: v for k, v in cfg.items() if k not in ("name", "builder", "base_case", "base")}
     workload = BUILDERS[cfg["builder"]](base, name=cfg["name"], **params)
     out = workload_path(cfg["name"])
     workload.save(out)
