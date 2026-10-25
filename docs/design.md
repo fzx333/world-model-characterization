@@ -153,7 +153,7 @@ Done on B200 (UVA HPC, 2026-10-24):
   and `full` both OOM at chunk 38 (LingBot's native cache is unbounded, so they are the same
   run). Instrumented `native` (2026-10-25, job 21929666): also OOMs at chunk 38; per-chunk time
   matches the clean run to ~1%. Attention kernel time grows linearly, ~200 ms per cached chunk
-  (4:1 denoise:cache_update), and is >50% of chunk time from chunk 8, ~77% at chunk 28. The share
+  (4:1 denoise:cache_update), and is >50% of chunk time from chunk 7, peaking at 79% at chunk 29. The share
   drops after chunk 32 because `kv_alloc` jumps (0.7 → 3.4 s) as memory nears capacity, not
   because attention slows. Instrumented `full` (index 3) not run: same run as `native` for LingBot.
 - Don't mix H100 and B200 timings in one figure; `meta.json` records the GPU.
@@ -167,6 +167,11 @@ Figures (2026-10-24):
   `rq2_pareto`, `rq3_attention` are stubs with the same interface.
 - First RQ1 figure: `figures/rq1/` (LingBot, B200). `native` and `full` overlap, so timing
   repeats to within a few percent across two identical runs.
+- RQ1 attention figure (2026-10-25): `figures/rq1/<model>_<gpu>_attention.png` from instrumented
+  runs, one row per policy: stacked chunk time (attention kernel / `kv_alloc` / everything else)
+  and attention share. `summary.csv` gains `attn_ms_per_chunk`, `attn_share_first/peak/peak_chunk`,
+  `attn_over_half_from_chunk`, `attn_cache_update_frac` (blank for clean runs). `load_traces`
+  flattens `extra.attn_phase_ms` into `t_attn_<phase>_ms`.
 
 WBench (2026-10-24):
 - Submodule `third_party/WBench` @ 01cd5fc; case data from HF `meituan-longcat/WBench` @ bb6dee5
@@ -194,7 +199,7 @@ TODO (stubs raise `NotImplementedError`):
   plus a way for the adapter to expose cached-chunk -> token-range layout
 - Builders `loop`, `out_and_back`; third-person (orbit) camera paths for WBench cases
 - `eval/wbench_metrics.py`, `eval/revisit.py`
-- `analysis/rq2_pareto.py`, `rq3_attention.py` (`rq1_scaling.py` done, except attention share)
+- `analysis/rq2_pareto.py`, `rq3_attention.py` (`rq1_scaling.py` done)
 - Policies `attn_topk`, `view_overlap`
 
 Placeholders to fill:
