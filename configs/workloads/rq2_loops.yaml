@@ -1,0 +1,12 @@
+# RQ2 loop cases: first-person WBench navigation cases whose own path returns to the start
+# (there-and-back turns/moves, pitch up-down, squares), 4 per motion type. Each is cycled to
+# 61 chunks (a still chunk + 3 laps of 20), so revisit gaps run 2..60 chunks and cover every
+# window in the sweep. Revisit pairs come from poses (wmh/workloads/builders.py).
+name: rq2_loop_{case}
+builder: loop
+base_cases: [5, 53, 73, 78, 88,       # turn left/right and back
+             12, 48, 54, 85, 89,      # forward and back
+             51, 55, 87, 91,          # strafe and back
+             33, 36, 86, 102,         # pitch and back
+             72, 179]                 # translation squares (revisit only at lap ends)
+n_chunks: 61

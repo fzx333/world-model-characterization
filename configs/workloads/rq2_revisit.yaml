@@ -1,0 +1,7 @@
+# RQ2 revisit scenes: first-person WBench cases that turn while moving, run as out-and-back
+# legs of 20 then 100 chunks (241 chunks with the still first chunk). Revisit gaps run
+# 2..240 chunks; the second leg also retraces the first.
+name: rq2_oab_{case}
+builder: out_and_back
+base_cases: [83, 103, 141, 151, 168]  # mine tunnel, harbor, country road, subway car, construction site
+revisit_at: [20, 100]

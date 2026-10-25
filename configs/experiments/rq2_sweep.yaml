@@ -1,7 +1,14 @@
 # RQ2: cache budget vs revisit consistency (Pareto frontier).
+# Workloads: configs/workloads/rq2_revisit.yaml (5 out-and-back scenes, 241 chunks) and
+# rq2_loops.yaml (20 closed-path cases, 61 chunks); build with scripts/build_workloads.py.
 name: rq2_sweep
 models: [lingbot, matrixgame, hyworld]
-workloads: [revisit_scene_a]    # TODO: add ~20 loop cases + 5 revisit scenes
+workloads: [rq2_oab_83, rq2_oab_103, rq2_oab_141, rq2_oab_151, rq2_oab_168,
+            rq2_loop_5, rq2_loop_53, rq2_loop_73, rq2_loop_78, rq2_loop_88,
+            rq2_loop_12, rq2_loop_48, rq2_loop_54, rq2_loop_85, rq2_loop_89,
+            rq2_loop_51, rq2_loop_55, rq2_loop_87, rq2_loop_91,
+            rq2_loop_33, rq2_loop_36, rq2_loop_86, rq2_loop_102,
+            rq2_loop_72, rq2_loop_179]
 policies:
   - full
   - native

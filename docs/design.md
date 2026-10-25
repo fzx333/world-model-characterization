@@ -62,6 +62,9 @@ read cache → `policy.select` → reset peak memory → [timed: `apply_policy` 
 **`Workload`** (`wmh/workloads/schema.py`) — canonical per-chunk actions
 (`{"move", "yaw", "pitch"}`, to be finalized against WBench), optional poses,
 and `revisit_pairs` for LPIPS. Adapters translate canonical actions to their model's format.
+Revisit workloads also carry `poses`: each chunk's nominal end pose (row-major 4x4, 1 unit =
+one chunk of forward motion). A revisit pair is two chunks with the same end pose, compared on
+their last frames, the only frames saved to `keyframes/chunk<idx>.png`.
 
 **Trace row** (`wmh/core/trace.py`) — `chunk_idx, frames_total, ctx_chunks_attended,
 ctx_tokens, kv_bytes, mem_alloc/reserved/peak_bytes, t_chunk_ms, t_attn_ms, phase_ms{...}, extra{...}`.
@@ -88,6 +91,9 @@ after its one sync) and each call is tagged with `timer.current_phase`.
 | LingBot: pin v1 `lingbot-world` (Fast, 14B), not v2 | It is the model the proposal names; v2's code is nearly identical. v2 (sink 6 + window 18 native cache, or the 1.3B model with ~5x smaller KV) can be added later as another model config. |
 | LingBot adapter owns the self-attention KV cache | Upstream preallocates K/V for the whole session, which makes `kv_bytes` flat and evicting chunks impossible. The adapter swaps in a contiguous per-layer buffer of retained chunks (grown exactly one chunk at a time, timed as `kv_alloc`; compacted on eviction). Keys are cached post-RoPE, so kept chunks keep their positions. Without eviction it attends to exactly upstream's tokens, so parity is bit-exact. |
 | LingBot: conditioning built in `reset()`, decode streamed in `step()` | Mirrors upstream, which encodes `y` (image + zero frames) and draws all noise before the loop. Encoding runs 4 frames at a time, so long sessions never hold F pixel frames. Each chunk is decoded right away using the causal VAE's feature cache. T5 runs once and goes back to the CPU. |
+| Revisit pairs come from poses, not from how the path was built | `loop` and `out_and_back` integrate the actions into per-chunk end poses and pair every two chunks ≥ 2 apart whose poses match (5% of a chunk's travel, 2°). Combined move+turn chunks are only approximately undone by their inverse, and closed paths revisit in ways the construction doesn't predict (laps, later legs retracing earlier ones); matching poses catches both. |
+| Pairs compare each chunk's last frame | The last frame is at the chunk's end pose whatever the model's frames per chunk, so pairs are model-independent. It also keeps keyframes to one PNG per chunk (all frames would be ~1.4 GB per 241-chunk run). |
+| Revisit workloads start with one still chunk | Actions are per chunk but translation is per frame, and LingBot's first chunk is shorter (9 frames vs 12), so a moving chunk 0 would travel 2/3 as far as the chunk that retraces it. |
 | Canonical actions → camera path via LingBot's act2cam convention (`wmh/workloads/camera.py`) | One trajectory integrator shared by adapters and builders (`loop` needs poses for revisit pairs). A workload can instead carry `meta.camera_dir` (upstream `poses.npy` + `intrinsics.npy`), used for parity. |
 
 ## Measurement pitfalls to respect
@@ -193,19 +199,58 @@ Attention timing (2026-10-25; B200 parity still bit-exact after the `_wmh_attent
 - `capture_attn_mass: true` raises `NotImplementedError` at hook construction (fails fast), so
   `rq3_attention.yaml` can't run until mass capture is done.
 
+RQ2 workloads and revisit scoring (2026-10-25):
+- Builders `loop` and `out_and_back` (`wmh/workloads/builders.py`), revisit pairs from poses.
+  `configs/workloads/rq2_revisit.yaml`: 5 first-person cases that turn while moving
+  (83, 103, 141, 151, 168), out-and-back legs of 20 then 100 chunks = 241 chunks, gaps 2..240,
+  ~200-375 pairs each. `rq2_loops.yaml`: 20 closed-path first-person cases (4 each: turn,
+  forward/back, strafe, pitch; plus squares 72, 179), cycled to 61 chunks (3 laps), gaps 2..60.
+  A workload config with `base_cases: [..]` and `{case}` in its name expands to one workload per
+  case (`config.expand_workload_config`); experiments name the expanded workloads.
+- `rq2_sweep.yaml` lists the 25 workloads: 175 LingBot runs (7 policies x 25). Estimated ~18
+  B200 GPU-hours (the 241-chunk scenes dominate; `window: 32` holds ~33 chunks ≈ 114 GiB KV,
+  just under where `full` OOMs). For LingBot, `native` = `full`; both OOM at chunk 38.
+- `eval/revisit.py`: LPIPS (AlexNet) per pair on the saved last frames, skipping pairs past an
+  OOM. `evaluate.py --scorers revisit|wbench` keeps scores already in `eval.json`, so WBench
+  metrics can be added later without recomputing LPIPS. `wm-eval` env not built yet.
+- End-to-end check (job 21933280, B200): `rq2_loop_5`, window 8 ran all 61 chunks at 3.53 s/chunk,
+  KV 34.5 GiB, peak 78.3 GiB (same as the smoke run), 61 keyframes. Each chunk's last latent
+  is conditioned on exactly its end pose (frame 12c+8), so pairs compare the intended frames.
+  But LingBot doesn't follow turns exactly: chunks 9 and 11 (same commanded pose, gap 2, inside the
+  window) differ by a few degrees of yaw. Revisit LPIPS therefore has a camera-following error
+  floor that doesn't depend on the cache; compare policies against `full` (gaps < 38), not 0.
+- LingBot sweep done (array job 21936572, 2026-10-25 01:33-05:05): all 175 runs DONE, 21.8 B200
+  GPU-hours, longest task 34 min, 23 GB in `runs/rq2_sweep`. Every `sink_window` run completes;
+  `full`/`native` OOM at chunk 38 (out-and-back) / 39 (loops). Keyframes exist exactly for the
+  workload's revisit chunks (squares 72/179 have few). Medians, chunks >= 2:
+
+  | policy | s/chunk | KV GiB | peak GiB |
+  |--------|---------|--------|----------|
+  | window 2 | 2.3 | 13.8 | 58 |
+  | window 4 | 2.7 | 20.7 | 65 |
+  | window 8 | 3.5 | 34.5 | 78 |
+  | window 16 | 4.7-5.0 | 62.1 | 106 |
+  | window 32 | 6.7-8.0 | 117.4 | 161 |
+  | full / native (until OOM) | 5.9-6.3 | 131-135 | 176 |
+
+  Window 32 is slower per chunk than `full` was, since it sits at ~33 chunks of history for the
+  whole session. No `eval.json` yet.
+- Third-person cases are excluded from RQ2 until orbit camera paths exist.
+
 TODO (stubs raise `NotImplementedError`):
 - Adapters: `matrixgame`, `hyworld`
 - `AttentionHooks.attention_mass_by_chunk` (RQ3): explicit softmax on sampled heads/queries,
   plus a way for the adapter to expose cached-chunk -> token-range layout
-- Builders `loop`, `out_and_back`; third-person (orbit) camera paths for WBench cases
-- `eval/wbench_metrics.py`, `eval/revisit.py`
+- Third-person (orbit) camera paths for WBench cases
+- `eval/wbench_metrics.py` (WBench needs SAM2 / MegaSAM / Depth-Anything weights and a VLM API
+  key for some metrics; decide which consistency metrics we need before wiring them)
 - `analysis/rq2_pareto.py`, `rq3_attention.py` (`rq1_scaling.py` done)
 - Policies `attn_topk`, `view_overlap`
 
 Placeholders to fill:
 - Upstream repo URLs + pinned commits — `third_party/README.md` (LingBot, WBench done)
 - Checkpoint paths, output fps — `configs/models/*.yaml` (LingBot done)
-- WBench case IDs — `configs/workloads/*.yaml` (`rq1_case_a_x300` done: case 72)
+- WBench case IDs — `configs/workloads/*.yaml` (`rq1_case_a_x300`: case 72; RQ2 done)
 - Upstream Python/requirements paths — `envs/*.yml` (LingBot done)
 
 ## Next steps
@@ -213,5 +258,7 @@ Placeholders to fill:
 1. ~~Upstream demo + `tests/test_parity.py`~~ — passing on B200; H100 still pending.
 2. ~~Runner OOM handling; canonical-action smoke run through `scripts/run.py`~~ (B200).
 3. ~~`wbench_loader.py`; build `rq1_case_a_x300`; first RQ1 runs~~ (B200, clean); ~~RQ1 figure~~ (`figures/rq1/`).
-4. RQ2: `loop` / `out_and_back` builders and revisit workloads; `sink_window` sweep runs (LingBot eviction done and parity-tested); `evaluate.py` scorers.
+4. RQ2: ~~`loop` / `out_and_back` builders and revisit workloads~~; ~~revisit LPIPS~~;
+   ~~LingBot sweep~~ (done); build `wm-eval` env, then `evaluate.py runs/rq2_sweep --scorers revisit`; `analysis/rq2_pareto.py` (LPIPS vs revisit gap per window,
+   and memory/FPS vs mean LPIPS); WBench scorers.
 5. Matrix-Game and HY-World adapters.

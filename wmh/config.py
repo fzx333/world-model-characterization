@@ -31,10 +31,34 @@ def load_yaml(path: str | Path) -> dict:
         return yaml.safe_load(f) or {}
 
 
+def expand_workload_config(cfg: dict) -> list[dict]:
+    """One workload config per WBench case for `base_cases: [..]` configs (name has `{case}`)."""
+    if "base_cases" not in cfg:
+        return [cfg]
+    assert "{case}" in cfg["name"], f"{cfg['name']}: base_cases needs a {{case}} in the name"
+    rest = {k: v for k, v in cfg.items() if k != "base_cases"}
+    return [{**rest, "name": cfg["name"].format(case=c), "base_case": c} for c in cfg["base_cases"]]
+
+
+def _expanded_workload(name: str) -> dict:
+    for path in sorted((CONFIG_ROOT / "workloads").glob("*.yaml")):
+        for cfg in expand_workload_config(load_yaml(path)):
+            if cfg["name"] == name:
+                return cfg
+    raise FileNotFoundError(f"no workload {name!r} in configs/workloads/")
+
+
 def resolve(kind: str, entry: str | dict) -> dict:
-    """Turn a name into the dict from configs/<kind>/<name>.yaml; dicts merge over a named base."""
+    """Turn a name into the dict from configs/<kind>/<name>.yaml; dicts merge over a named base.
+
+    Workload names may also come from a multi-case config (`base_cases`, see
+    `expand_workload_config`).
+    """
     if isinstance(entry, str):
-        return load_yaml(CONFIG_ROOT / kind / f"{entry}.yaml")
+        path = CONFIG_ROOT / kind / f"{entry}.yaml"
+        if kind == "workloads" and not path.exists():
+            return _expanded_workload(entry)
+        return load_yaml(path)
     base = resolve(kind, entry["name"]) if (CONFIG_ROOT / kind / f"{entry['name']}.yaml").exists() else {}
     return {**base, **entry}
 

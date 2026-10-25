@@ -35,13 +35,17 @@ class VideoWriter:
 
 
 def save_keyframes(out_dir: Path, chunk_idx: int, frames) -> None:
-    """Save frames of chunks named in the workload's revisit pairs, for LPIPS later.
+    """Save the last frame of a chunk named in the workload's revisit pairs, for LPIPS later.
 
-    Lossless PNGs: `keyframes/chunk<idx>_f<t>.png`.
+    Only the last frame: revisit pairs match chunks by their end pose (wmh/workloads/builders.py),
+    and a chunk's last frame is the one at that pose. Lossless PNG: `keyframes/chunk<idx>.png`.
     """
     import imageio
 
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    for t, frame in enumerate(frames):
-        imageio.imwrite(out_dir / f"chunk{chunk_idx:04d}_f{t:02d}.png", frame)
+    imageio.imwrite(keyframe_path(out_dir, chunk_idx), frames[-1])
+
+
+def keyframe_path(out_dir: Path, chunk_idx: int) -> Path:
+    return Path(out_dir) / f"chunk{chunk_idx:04d}.png"

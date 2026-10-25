@@ -17,5 +17,16 @@ def test_rq2_grid_skips_unsupported_policies():
     hy = filter_specs(specs, ["model=hyworld"])
     assert {s.policy_tag for s in hy} == {"native"}
     lingbot = filter_specs(specs, ["model=lingbot"])
-    assert len(lingbot) == 2 + 5   # full, native, 5 window sizes
+    n_workloads = len({s.workload_name for s in specs})
+    assert len(lingbot) == (2 + 5) * n_workloads   # full, native, 5 window sizes
     assert len({s.run_id for s in specs}) == len(specs)
+
+
+def test_multi_case_workload_config_resolves_by_name():
+    from wmh.config import expand_workload_config, resolve
+
+    cfgs = expand_workload_config({"name": "w_{case}", "builder": "loop", "base_cases": [5, 7]})
+    assert [(c["name"], c["base_case"]) for c in cfgs] == [("w_5", 5), ("w_7", 7)]
+    assert all("base_cases" not in c for c in cfgs)
+    cfg = resolve("workloads", "rq2_loop_53")
+    assert cfg["base_case"] == 53 and cfg["builder"] == "loop"

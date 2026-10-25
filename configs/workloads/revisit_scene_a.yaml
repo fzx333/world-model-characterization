@@ -1,4 +1,0 @@
-name: revisit_scene_a
-builder: out_and_back
-base_case: TODO          # WBench case id
-revisit_at: [20, 100]    # chunks after the first view

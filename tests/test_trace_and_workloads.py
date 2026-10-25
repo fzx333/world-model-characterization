@@ -1,5 +1,9 @@
 from wmh.core.trace import ChunkRecord, TraceWriter, read_trace
-from wmh.workloads.builders import repeat
+import numpy as np
+import pytest
+
+from wmh.workloads.builders import (chunk_end_poses, inverse_action, loop, out_and_back,
+                                     pose_revisit_pairs, repeat)
 from wmh.workloads.schema import Workload
 
 
@@ -31,3 +35,65 @@ def test_repeat():
     w = repeat(_base(), 5)
     assert w.num_chunks == 5
     assert [a["move"] for a in w.chunk_actions] == ["forward", "none", "forward", "none", "forward"]
+
+
+def _nav(*actions):
+    return Workload(name="nav", source="wbench:case", init_image="img.png", prompt="p",
+                    chunk_actions=list(actions))
+
+
+FWD = {"move": [1, 0], "yaw": 0.0, "pitch": 0.0}
+LEFT = {"move": [0, 0], "yaw": -36.0, "pitch": 0.0}
+RIGHT = {"move": [0, 0], "yaw": 36.0, "pitch": 0.0}
+BACK = {"move": [-1, 0], "yaw": 0.0, "pitch": 0.0}
+
+
+def test_chunk_end_poses_units():
+    poses = chunk_end_poses([FWD, FWD, RIGHT])
+    assert poses.shape == (3, 4, 4)
+    np.testing.assert_allclose(poses[1][:3, 3], [0, 0, 2], atol=1e-5)   # z forward, 1 unit/chunk
+    np.testing.assert_allclose(poses[2][:3, 3], poses[1][:3, 3])        # turning doesn't move
+
+
+def test_inverse_action():
+    assert inverse_action({"move": "forward", "yaw": 3.0, "pitch": -1.0}) == \
+        {"move": "back", "yaw": -3.0, "pitch": 1.0}
+    assert inverse_action({"move": [1, -1], "yaw": 0.0})["move"] == [-1, 1]
+
+
+def test_pose_revisit_pairs_respects_min_gap():
+    poses = chunk_end_poses([FWD, BACK, FWD, BACK])   # ends at z = 1, 0, 1, 0
+    assert pose_revisit_pairs(poses, min_gap=2) == [(0, 2), (1, 3)]
+    assert pose_revisit_pairs(poses, min_gap=3) == []
+
+
+def test_out_and_back_retraces_to_start():
+    w = out_and_back(_nav(FWD, LEFT, FWD), revisit_at=[3, 5])
+    assert w.num_chunks == 1 + 2 * 3 + 2 * 5
+    assert w.chunk_actions[0] == {"move": [0, 0], "yaw": 0.0, "pitch": 0.0}   # still first chunk
+    poses = np.array(w.poses).reshape(-1, 4, 4)
+    np.testing.assert_allclose(poses[6], np.eye(4), atol=1e-5)    # back at start after leg 1
+    np.testing.assert_allclose(poses[-1], np.eye(4), atol=1e-5)   # and after leg 2
+    pairs = set(w.revisit_pairs)
+    assert {(0, 6), (0, 16), (6, 16)} <= pairs   # every return to the start pairs up
+    assert (1, 5) in pairs                       # out chunk 1 <-> its retrace in leg 1
+    assert all(b - a >= 2 for a, b in pairs)
+    assert w.revisit_chunks() <= set(range(w.num_chunks))
+
+
+def test_loop_pairs_and_cycling():
+    w = loop(_nav(LEFT, LEFT, RIGHT, RIGHT))
+    assert w.num_chunks == 5 and (0, 4) in w.revisit_pairs and (1, 3) in w.revisit_pairs
+    w = loop(_nav(LEFT, LEFT, RIGHT, RIGHT), n_chunks=9)
+    assert w.num_chunks == 9 and (0, 8) in w.revisit_pairs and (4, 8) in w.revisit_pairs
+
+
+def test_loop_rejects_open_path():
+    with pytest.raises(ValueError, match="never revisits"):
+        loop(_nav(FWD, FWD, LEFT))
+
+
+def test_workload_with_poses_roundtrip(tmp_path):
+    w = loop(_nav(LEFT, RIGHT))
+    w.save(tmp_path / "w.json")
+    assert Workload.load(tmp_path / "w.json") == w

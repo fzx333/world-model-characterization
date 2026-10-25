@@ -1,14 +1,17 @@
 """Materialize workload configs into data/workloads/<name>.json.
 
     python scripts/build_workloads.py                    # all configs/workloads/*.yaml
-    python scripts/build_workloads.py rq1_case_a_x300
+    python scripts/build_workloads.py rq1_case_a_x300    # by config file name
+
+A config with `base_cases: [..]` (instead of `base_case`) builds one workload per case;
+its `name` must contain `{case}`.
 """
 
 from __future__ import annotations
 
 import argparse
 
-from wmh.config import CONFIG_ROOT, load_yaml, workload_path
+from wmh.config import CONFIG_ROOT, expand_workload_config, load_yaml, workload_path
 from wmh.workloads.builders import BUILDERS
 from wmh.workloads.schema import Workload
 from wmh.workloads.wbench_loader import load_case
@@ -35,7 +38,8 @@ def main() -> None:
     if args.names:
         paths = [p for p in paths if p.stem in args.names]
     for p in paths:
-        build(load_yaml(p))
+        for cfg in expand_workload_config(load_yaml(p)):
+            build(cfg)
 
 
 if __name__ == "__main__":
