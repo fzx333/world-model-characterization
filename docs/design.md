@@ -142,26 +142,41 @@ Done on B200 (UVA HPC, 2026-10-24):
   same process, flat at 3.53 s/chunk (3.4 fps), KV 34.5 GiB, peak 78.4 GiB. `full` time grows
   ~0.2 s/chunk to chunk 30, then jumps (10.5 s at 35, 13.0 s at 37) as reserved memory nears
   capacity: treat the last few chunks before an OOM as allocator effects, not attention cost.
+- RQ1, LingBot, clean (`rq1_case_a_x300` = WBench case 72 repeated to 300 chunks): `native`
+  and `full` both OOM at chunk 38 (LingBot's native cache is unbounded, so they are the same
+  run). Instrumented RQ1 runs wait on `core/attn_hooks.py`.
 - Don't mix H100 and B200 timings in one figure; `meta.json` records the GPU.
+
+WBench (2026-10-24):
+- Submodule `third_party/WBench` @ 01cd5fc; case data from HF `meituan-longcat/WBench` @ bb6dee5
+  in `data/wbench/` (289 cases, 149 navigation-only: 78 first-person, 71 third-person).
+- `wbench_loader.py`: navigation prefix of a case -> Workload. Key table mirrors WBench's
+  `navigation.py` (tested against it). Canonical `move` is now WBench's `[forward, right]`
+  vector (named moves still accepted); yaw/pitch 0.6/0.3 deg per frame and translation
+  `move_step` 0.3 per frame (model config) follow WBench's LingBot adapter; one 4 s turn =
+  5 chunks (3.75 s). Third-person cases get a first-person camera path for now (WBench's
+  LingBot adapter orbits the subject instead) — matters for RQ2 quality, not RQ1 cost.
+- `move_step` changed 0.05 -> 0.3 for LingBot, so canonical workloads (e.g. the smoke run)
+  now move 6x faster than when the smoke results above were recorded.
 
 TODO (stubs raise `NotImplementedError`):
 - Adapters: `matrixgame`, `hyworld`
 - `core/attn_hooks.py` (LingBot's `attention_modules()` returns the self-attention modules)
-- `workloads/wbench_loader.py`; builders `loop`, `out_and_back`
+- Builders `loop`, `out_and_back`; third-person (orbit) camera paths for WBench cases
 - `eval/wbench_metrics.py`, `eval/revisit.py`
 - `analysis/rq1_scaling.py`, `rq2_pareto.py`, `rq3_attention.py`
 - Policies `attn_topk`, `view_overlap`
 
 Placeholders to fill:
-- Upstream repo URLs + pinned commits — `third_party/README.md` (LingBot done)
+- Upstream repo URLs + pinned commits — `third_party/README.md` (LingBot, WBench done)
 - Checkpoint paths, output fps — `configs/models/*.yaml` (LingBot done)
-- WBench case IDs — `configs/workloads/*.yaml`
+- WBench case IDs — `configs/workloads/*.yaml` (`rq1_case_a_x300` done: case 72)
 - Upstream Python/requirements paths — `envs/*.yml` (LingBot done)
 
 ## Next steps
 
 1. ~~Upstream demo + `tests/test_parity.py`~~ — passing on B200; H100 still pending.
 2. ~~Runner OOM handling; canonical-action smoke run through `scripts/run.py`~~ (B200).
-3. Implement `wbench_loader.py`; build `rq1_case_a_x300`; produce the first RQ1 curve.
+3. ~~`wbench_loader.py`; build `rq1_case_a_x300`; first RQ1 runs~~ (B200, clean); RQ1 figure.
 4. Real eviction in `apply_policy` + `sink_window` runs; implement `evaluate.py` scorers.
 5. Matrix-Game and HY-World adapters.

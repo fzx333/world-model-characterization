@@ -16,9 +16,12 @@ def _run_columns(run: Path) -> dict:
     with open(run / "config.yaml") as f:
         cfg = yaml.safe_load(f)
     status = read_status(run)
+    meta = json.loads((run / "meta.json").read_text()) if (run / "meta.json").exists() else {}
     return {
         "status": status.get("status"),         # complete / oom / None (older or running)
         "oom_chunk": status.get("oom_chunk"),
+        "gpu": meta.get("gpu"),                 # keep sites apart: H100 vs B200
+        "gpu_mem_bytes": meta.get("gpu_mem_bytes"),
         "experiment": cfg["experiment"],
         "model": cfg["model"]["name"],
         "workload": cfg["workload"]["name"],

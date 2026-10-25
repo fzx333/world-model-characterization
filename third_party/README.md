@@ -7,7 +7,7 @@ Do not edit them in place; hook from `wmh/adapters/` or keep a diff in `../patch
 git submodule add https://github.com/Robbyant/lingbot-world.git third_party/lingbot-world
 git submodule add <matrix-game-repo-url>     third_party/Matrix-Game
 git submodule add <hy-world-1.5-repo-url>    third_party/HY-World
-git submodule add <wbench-repo-url>          third_party/WBench
+git submodule add https://github.com/meituan-longcat/WBench.git third_party/WBench
 ```
 
 | dir            | model / tool       | pinned commit | notes |
@@ -15,7 +15,7 @@ git submodule add <wbench-repo-url>          third_party/WBench
 | lingbot-world  | LingBot-World-Fast | a43bec7 (2026-07-09) | v1 repo, now unmaintained upstream (successor: lingbot-world-v2); kept because it is the Fast model the proposal names |
 | Matrix-Game    | Matrix-Game 2.0    | TODO          |       |
 | HY-World       | HY-World 1.5       | TODO          |       |
-| WBench         | WBench             | TODO          |       |
+| WBench         | WBench             | 01cd5fc (2026-10-21) | code for scorers (eval env) and the navigation key table `wbench_loader` mirrors; MIT. Don't init its nested submodules unless the eval env needs them |
 
 ## LingBot-World-Fast
 
@@ -42,3 +42,14 @@ sbatch --job-name=lingbot-demo --export=ALL,ENV=wm-lingbot scripts/slurm/gpu_cmd
 ```
 
 `import wan` calls `torch.cuda.current_device()` at import time, so it only imports on a GPU node.
+
+## WBench data
+
+Cases and images come from the Hugging Face dataset (not the git repo), pinned to a revision:
+
+```bash
+hf download meituan-longcat/WBench --repo-type dataset --revision bb6dee5a674cc5cb3019f9c79d4871899fd9e04c \
+  --local-dir data/wbench --exclude "splits/*"      # ~270 MB: cases/, images/, masks/
+```
+
+`wmh/workloads/wbench_loader.py` reads `data/wbench/cases/case_<id>.json`.

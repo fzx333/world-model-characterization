@@ -1,5 +1,7 @@
 # Materialized by scripts/build_workloads.py into data/workloads/<name>.json
+# Base: WBench case 72 (first-person supermarket aisle; A, S, W, D). The four turns trace a
+# closed square, so repeating to 300 chunks stays inside the same scene.
 name: rq1_case_a_x300
 builder: repeat
-base_case: TODO          # WBench case id
+base_case: 72            # WBench case id
 n_chunks: 300

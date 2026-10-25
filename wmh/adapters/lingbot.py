@@ -247,7 +247,8 @@ class LingBotAdapter(ModelAdapter):
             Ks = torch.from_numpy(np.load(cam_dir / "intrinsics.npy")).float()
         else:
             steps = [4 * CHUNK_LATENTS - 4] + [4 * CHUNK_LATENTS] * (workload.num_chunks - 1)
-            c2ws = trajectory(per_step_actions(workload.chunk_actions, steps))
+            c2ws = trajectory(per_step_actions(workload.chunk_actions, steps),
+                              move_step=self.cfg.get("move_step", 0.05))
             Ks = torch.tensor([self.cfg["intrinsics"]], dtype=torch.float32)
         h, w = self._hw
         Ks = get_Ks_transformed(Ks, height_org=REF_H, width_org=REF_W, height_resize=h,

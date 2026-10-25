@@ -11,5 +11,8 @@ timesteps_index: [0, 179, 358, 679]    # 4-step distilled schedule (upstream def
 # fx fy cx cy at 480x832 for canonical-action workloads (90° horizontal FOV; upstream
 # example 03 is 415.5 / 415.7 / 415.8 / 239.8). Ignored when the workload has meta.camera_dir.
 intrinsics: [416.0, 416.0, 416.0, 240.0]
+# Translation per video frame for canonical actions. 0.3 as in WBench's LingBot adapter
+# (examples/lingbot/generate_from_json_fast.py); upstream examples move 0.02-0.65/frame.
+move_step: 0.3
 compile: false       # must be false in instrumented mode
 supported_policies: [native, full, sink_window, attn_topk, view_overlap]

@@ -16,8 +16,11 @@ from wmh.workloads.wbench_loader import load_case
 
 def build(cfg: dict) -> None:
     # `base:` defines the base case inline (Workload fields), for workloads not drawn from WBench.
-    base = Workload(**cfg["base"]) if "base" in cfg else load_case(cfg["base_case"])
-    params = {k: v for k, v in cfg.items() if k not in ("name", "builder", "base_case", "base")}
+    # `base_options:` are passed to the WBench loader (chunks_per_turn, yaw_deg_per_frame, ...).
+    base = (Workload(**cfg["base"]) if "base" in cfg
+            else load_case(cfg["base_case"], **cfg.get("base_options", {})))
+    params = {k: v for k, v in cfg.items()
+              if k not in ("name", "builder", "base_case", "base", "base_options")}
     workload = BUILDERS[cfg["builder"]](base, name=cfg["name"], **params)
     out = workload_path(cfg["name"])
     workload.save(out)

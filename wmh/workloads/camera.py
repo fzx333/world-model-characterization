@@ -14,6 +14,17 @@ import numpy as np
 MOVES = {"forward": (0, 1), "back": (0, -1), "left": (-1, 0), "right": (1, 0), "none": (0, 0)}
 
 
+def _move_vec(move) -> tuple[float, float]:
+    """(right, forward) from a named move or WBench's `[forward, right]` intent vector.
+
+    Combined keys (W+D -> [1, 1]) are not normalized, as in WBench's LingBot adapter.
+    """
+    if isinstance(move, str):
+        return MOVES[move]
+    fwd, right = move
+    return right, fwd
+
+
 def _rot(axis: str, rad: float) -> np.ndarray:
     c, s = np.cos(rad), np.sin(rad)
     if axis == "x":
@@ -49,7 +60,7 @@ def trajectory(step_actions: list[dict], move_step: float = 0.05,
         pitch += d_pitch
         R = _rot("y", np.deg2rad(a.get("yaw", 0.0))) @ c2w[:3, :3] @ _rot("x", d_pitch)
 
-        right, fwd = MOVES[a.get("move", "none")]
+        right, fwd = _move_vec(a.get("move", "none"))
         heading = np.array([R[0, 2], 0.0, R[2, 2]])
         side = np.array([R[0, 0], 0.0, R[2, 0]])
         heading /= np.linalg.norm(heading) + 1e-6

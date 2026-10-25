@@ -4,8 +4,11 @@ A workload is a fixed sequence of per-chunk actions. Actions are canonical
 camera/movement commands; each adapter translates them into its model's
 conditioning format, so every model sees the same interaction.
 
-Canonical action (one per chunk) — TODO: finalize once WBench's action format is known:
-    {"move": "forward" | "back" | "left" | "right" | "none",
+Canonical action (one per chunk), aligned with WBench's navigation intent layer
+(third_party/WBench/src/models/navigation.py):
+    {"move": [forward, right]   # WBench intent, e.g. W+D = [1, 1]; per-frame step size is
+                                #   the model's `move_step`. Named moves ("forward", "back",
+                                #   "left", "right", "none") are also accepted.
      "yaw": float,     # degrees over the chunk, + = turn right
      "pitch": float}   # degrees over the chunk, + = look up
 """
