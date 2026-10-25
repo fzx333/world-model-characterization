@@ -151,7 +151,11 @@ Done on B200 (UVA HPC, 2026-10-24):
   capacity: treat the last few chunks before an OOM as allocator effects, not attention cost.
 - RQ1, LingBot, clean (`rq1_case_a_x300` = WBench case 72 repeated to 300 chunks): `native`
   and `full` both OOM at chunk 38 (LingBot's native cache is unbounded, so they are the same
-  run). Instrumented RQ1 runs are now unblocked (attention timing landed 2026-10-25), not yet run.
+  run). Instrumented `native` (2026-10-25, job 21929666): also OOMs at chunk 38; per-chunk time
+  matches the clean run to ~1%. Attention kernel time grows linearly, ~200 ms per cached chunk
+  (4:1 denoise:cache_update), and is >50% of chunk time from chunk 8, ~77% at chunk 28. The share
+  drops after chunk 32 because `kv_alloc` jumps (0.7 → 3.4 s) as memory nears capacity, not
+  because attention slows. Instrumented `full` (index 3) not run: same run as `native` for LingBot.
 - Don't mix H100 and B200 timings in one figure; `meta.json` records the GPU.
 
 Figures (2026-10-24):
@@ -176,7 +180,7 @@ WBench (2026-10-24):
 - `move_step` changed 0.05 -> 0.3 for LingBot, so canonical workloads (e.g. the smoke run)
   now move 6x faster than when the smoke results above were recorded.
 
-Attention timing (2026-10-25, plumbing-tested, not yet run on GPU):
+Attention timing (2026-10-25; B200 parity still bit-exact after the `_wmh_attention` change):
 - `core/attn_hooks.py` timing: `t_attn_ms` + `extra.attn_phase_ms` per chunk in instrumented runs.
   LingBot's self-attn forward calls the kernel through `self._wmh_attention` so only the kernel
   is timed. `ChunkTimer.event()` / `elapsed_ms()` are public and it tracks `current_phase`.
