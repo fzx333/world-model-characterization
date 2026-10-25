@@ -65,6 +65,13 @@ and `revisit_pairs` for LPIPS. Adapters translate canonical actions to their mod
 
 **Trace row** (`wmh/core/trace.py`) — `chunk_idx, frames_total, ctx_chunks_attended,
 ctx_tokens, kv_bytes, mem_alloc/reserved/peak_bytes, t_chunk_ms, t_attn_ms, phase_ms{...}, extra{...}`.
+Instrumented rows also carry `extra.attn_phase_ms{phase: ms}` (attention time per phase).
+
+**`AttentionHooks`** (`wmh/core/attn_hooks.py`, instrumented mode only) — wraps each module from
+`attention_modules()`. If the module has `_wmh_attention` (the bare attention-kernel call; LingBot
+sets this), only that call is timed, so `t_attn_ms` excludes QKV/O projections, RoPE and KV writes;
+otherwise the whole `forward` is timed. CUDA events go through the chunk's `ChunkTimer` (read only
+after its one sync) and each call is tagged with `timer.current_phase`.
 
 ## Decisions and why
 
@@ -144,7 +151,7 @@ Done on B200 (UVA HPC, 2026-10-24):
   capacity: treat the last few chunks before an OOM as allocator effects, not attention cost.
 - RQ1, LingBot, clean (`rq1_case_a_x300` = WBench case 72 repeated to 300 chunks): `native`
   and `full` both OOM at chunk 38 (LingBot's native cache is unbounded, so they are the same
-  run). Instrumented RQ1 runs wait on `core/attn_hooks.py`.
+  run). Instrumented RQ1 runs are now unblocked (attention timing landed 2026-10-25), not yet run.
 - Don't mix H100 and B200 timings in one figure; `meta.json` records the GPU.
 
 Figures (2026-10-24):
@@ -169,9 +176,18 @@ WBench (2026-10-24):
 - `move_step` changed 0.05 -> 0.3 for LingBot, so canonical workloads (e.g. the smoke run)
   now move 6x faster than when the smoke results above were recorded.
 
+Attention timing (2026-10-25, plumbing-tested, not yet run on GPU):
+- `core/attn_hooks.py` timing: `t_attn_ms` + `extra.attn_phase_ms` per chunk in instrumented runs.
+  LingBot's self-attn forward calls the kernel through `self._wmh_attention` so only the kernel
+  is timed. `ChunkTimer.event()` / `elapsed_ms()` are public and it tracks `current_phase`.
+  `tests/test_attn_hooks.py` + instrumented-run tests in `tests/test_runner.py`.
+- `capture_attn_mass: true` raises `NotImplementedError` at hook construction (fails fast), so
+  `rq3_attention.yaml` can't run until mass capture is done.
+
 TODO (stubs raise `NotImplementedError`):
 - Adapters: `matrixgame`, `hyworld`
-- `core/attn_hooks.py` (LingBot's `attention_modules()` returns the self-attention modules)
+- `AttentionHooks.attention_mass_by_chunk` (RQ3): explicit softmax on sampled heads/queries,
+  plus a way for the adapter to expose cached-chunk -> token-range layout
 - Builders `loop`, `out_and_back`; third-person (orbit) camera paths for WBench cases
 - `eval/wbench_metrics.py`, `eval/revisit.py`
 - `analysis/rq2_pareto.py`, `rq3_attention.py` (`rq1_scaling.py` done, except attention share)
@@ -188,5 +204,5 @@ Placeholders to fill:
 1. ~~Upstream demo + `tests/test_parity.py`~~ — passing on B200; H100 still pending.
 2. ~~Runner OOM handling; canonical-action smoke run through `scripts/run.py`~~ (B200).
 3. ~~`wbench_loader.py`; build `rq1_case_a_x300`; first RQ1 runs~~ (B200, clean); ~~RQ1 figure~~ (`figures/rq1/`).
-4. Real eviction in `apply_policy` + `sink_window` runs; implement `evaluate.py` scorers.
+4. RQ2: `loop` / `out_and_back` builders and revisit workloads; `sink_window` sweep runs (LingBot eviction done and parity-tested); `evaluate.py` scorers.
 5. Matrix-Game and HY-World adapters.
