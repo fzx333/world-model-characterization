@@ -42,7 +42,7 @@ def run_one(spec: RunSpec, adapter: ModelAdapter, force: bool = False) -> Path:
 
     adapter.reset(workload, spec.seed)
     timer = ChunkTimer(adapter.phases(), enabled_phases=instrumented)
-    hooks = AttentionHooks(adapter.attention_modules(),
+    hooks = AttentionHooks(adapter.attention_modules(), timer,
                            capture_mass=spec.options.get("capture_attn_mass", False)) if instrumented else None
     revisit_chunks = workload.revisit_chunks()
     frames_total = 0
@@ -100,8 +100,7 @@ def run_one(spec: RunSpec, adapter: ModelAdapter, force: bool = False) -> Path:
                     t_chunk_ms=chunk_ms,
                     t_attn_ms=hooks.attn_ms() if hooks else None,
                     phase_ms=phase_ms,
-                    extra={"attn_mass": hooks.attention_mass_by_chunk()}
-                    if hooks and hooks.capture_mass else {},
+                    extra=_attn_extra(hooks),
                 ))
                 vw.append(result.frames)
                 if i in revisit_chunks:
@@ -117,3 +116,12 @@ def run_one(spec: RunSpec, adapter: ModelAdapter, force: bool = False) -> Path:
     write_status(out, status)
     mark_done(out)
     return out
+
+
+def _attn_extra(hooks: AttentionHooks | None) -> dict:
+    if hooks is None:
+        return {}
+    extra = {"attn_phase_ms": hooks.attn_ms_by_phase()}
+    if hooks.capture_mass:
+        extra["attn_mass"] = hooks.attention_mass_by_chunk()
+    return extra

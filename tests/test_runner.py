@@ -1,3 +1,4 @@
+import dataclasses
 import json
 
 import pytest
@@ -103,3 +104,46 @@ def test_other_errors_still_raise(spec):
         runner.run_one(spec, FakeAdapter(fail_at=2, error=ValueError("bug")))
     out = runner.run_dir(spec)
     assert not is_complete(out) and not (out / "status.json").exists()
+
+
+class _FakeAttention:
+    def __init__(self):
+        self.calls = 0
+        self._wmh_attention = self._kernel
+
+    def _kernel(self):
+        self.calls += 1
+
+
+class AttendingAdapter(FakeAdapter):
+    """Calls its attention module once per phase, like a real adapter's forward."""
+
+    def __init__(self):
+        super().__init__()
+        self.attn = _FakeAttention()
+
+    def attention_modules(self):
+        return [self.attn]
+
+    def step(self, actions, timer):
+        for p in ("denoise", "cache_update"):
+            with timer.phase(p):
+                self.attn._wmh_attention()
+        return super().step(actions, timer)
+
+
+def test_instrumented_run_records_attention(spec):
+    spec = dataclasses.replace(spec, mode="instrumented")
+    adapter = AttendingAdapter()
+    out = runner.run_one(spec, adapter)
+    rows = read_trace(out / "trace.jsonl")
+    assert adapter.attn.calls == 2 * N_CHUNKS
+    for r in rows:
+        assert r["t_attn_ms"] is not None and r["t_attn_ms"] <= r["t_chunk_ms"]
+        assert set(r["extra"]["attn_phase_ms"]) == {"denoise", "cache_update"}
+    assert "_wmh_attention" in vars(adapter.attn) and adapter.attn._wmh_attention == adapter.attn._kernel
+
+
+def test_clean_run_has_no_attention_timing(spec):
+    out = runner.run_one(spec, AttendingAdapter())
+    assert all(r["t_attn_ms"] is None and r["extra"] == {} for r in read_trace(out / "trace.jsonl"))

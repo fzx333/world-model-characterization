@@ -26,8 +26,10 @@ class ChunkTimer:
         self._cuda = _cuda_available()
         self._chunk = None                    # (start, end) events of the current chunk
         self._phase_events: dict[str, list[tuple]] = {}
+        self.current_phase: str | None = None  # read by attn_hooks to split attention time
 
-    def _event(self):
+    def event(self):
+        """Record a CUDA event now (or return wall-clock time without CUDA)."""
         if not self._cuda:
             return time.perf_counter()
         import torch
@@ -36,17 +38,18 @@ class ChunkTimer:
         ev.record()
         return ev
 
-    def _elapsed_ms(self, start, end) -> float:
+    def elapsed_ms(self, start, end) -> float:
+        """Milliseconds between two `event()`s; CUDA events must be synchronized first."""
         return start.elapsed_time(end) if self._cuda else (end - start) * 1000.0
 
     @contextmanager
     def chunk(self):
         """Time one whole chunk (policy apply + step)."""
-        start = self._event()
+        start = self.event()
         try:
             yield
         finally:
-            self._chunk = (start, self._event())
+            self._chunk = (start, self.event())
 
     @contextmanager
     def phase(self, name: str):
@@ -57,11 +60,13 @@ class ChunkTimer:
         if not self.enabled_phases:
             yield
             return
-        start = self._event()
+        prev, self.current_phase = self.current_phase, name
+        start = self.event()
         try:
             yield
         finally:
-            self._phase_events.setdefault(name, []).append((start, self._event()))
+            self._phase_events.setdefault(name, []).append((start, self.event()))
+            self.current_phase = prev
 
     def results(self) -> tuple[float, dict[str, float]]:
         """Synchronize and return (chunk_ms, {phase: ms}). Resets for the next chunk."""
@@ -69,8 +74,8 @@ class ChunkTimer:
         start, end = self._chunk
         if self._cuda:
             end.synchronize()   # phase events precede the chunk's end event on the stream
-        chunk_ms = self._elapsed_ms(start, end)
-        phase_ms = {name: sum(self._elapsed_ms(s, e) for s, e in evs)
+        chunk_ms = self.elapsed_ms(start, end)
+        phase_ms = {name: sum(self.elapsed_ms(s, e) for s, e in evs)
                     for name, evs in self._phase_events.items()}
         self._chunk = None
         self._phase_events = {}

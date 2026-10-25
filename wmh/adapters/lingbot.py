@@ -151,7 +151,7 @@ def _self_attn_forward(self, x, seq_lens, grid_sizes, freqs, kv_cache=None, curr
     q = causal_rope_apply(q, grid_sizes, freqs, start_frame=start_frame).type_as(v)
     k = causal_rope_apply(k, grid_sizes, freqs, start_frame=start_frame).type_as(v)
     k_ctx, v_ctx = kv_cache.write(k, v)
-    x = attention(q, k_ctx, v_ctx)
+    x = self._wmh_attention(q, k_ctx, v_ctx)   # = upstream `attention`; attn_hooks times this call
     return self.o(x.flatten(2))
 
 
@@ -171,6 +171,7 @@ class LingBotAdapter(ModelAdapter):
             attn = block.self_attn
             attn._wmh_upstream_forward = attn.forward
             attn.forward = types.MethodType(_self_attn_forward, attn)
+            attn._wmh_attention = attention
         self._kv = None
 
     # ---- session setup (mirrors the pre-loop part of WanI2VFast.generate) ----
