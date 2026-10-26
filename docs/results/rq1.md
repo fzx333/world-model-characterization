@@ -1,0 +1,46 @@
+# RQ1 results and run log
+
+How KV bytes, memory, attention time and FPS grow with session length. Short conclusions live in
+`docs/design.md` Status; this file holds the numbers, job IDs and caveats. Newest entries last.
+
+## Parity and upstream demo (LingBot, B200, 2026-10-24)
+
+- Upstream demo (ex03, 81 frames, seed 42, 1 GPU): 33 s generation,
+  `runs/upstream/lingbot/demo_ex03_81f_seed42_b200.mp4` (81×464×832, 16 fps).
+- `tests/test_parity.py` passes bit-exact (latent and pixel max|diff| = 0) for full cache
+  and sink1_window2. Full cache: 7 chunks, 1.67 → 3.31 s/chunk, KV 3.5 → 24.2 GiB
+  (+3.46 GiB/chunk); window: flat at 2.31 s/chunk, 13.8 GiB after chunk 3.
+- Still bit-exact after the `_wmh_attention` change (2026-10-25).
+
+## Smoke run (B200, 2026-10-24)
+
+`configs/experiments/smoke.yaml` (`run.py`, canonical actions, 100 chunks, clean):
+`full` OOMs at chunk 38 (KV 131.2 GiB before it; non-KV peak a constant ~43.9 GiB), recorded
+in `status.json` as designed; `sink_window` (sink 1, window 8) then runs all 100 chunks in the
+same process, flat at 3.53 s/chunk (3.4 fps), KV 34.5 GiB, peak 78.4 GiB. `full` time grows
+~0.2 s/chunk to chunk 30, then jumps (10.5 s at 35, 13.0 s at 37) as reserved memory nears
+capacity: treat the last few chunks before an OOM as allocator effects, not attention cost.
+
+Recorded with `move_step` 0.05; it is now 0.3 for LingBot, so canonical workloads move 6x faster
+than in these results.
+
+## RQ1 scaling, LingBot, clean + instrumented (B200)
+
+`rq1_case_a_x300` = WBench case 72 repeated to 300 chunks. `native` and `full` both OOM at
+chunk 38 (LingBot's native cache is unbounded, so they are the same run).
+
+Instrumented `native` (2026-10-25, job 21929666): also OOMs at chunk 38; per-chunk time
+matches the clean run to ~1%. Attention kernel time grows linearly, ~200 ms per cached chunk
+(4:1 denoise:cache_update), and is >50% of chunk time from chunk 7, peaking at 79% at chunk 29.
+The share drops after chunk 32 because `kv_alloc` jumps (0.7 → 3.4 s) as memory nears capacity,
+not because attention slows. Instrumented `full` (index 3) not run: same run as `native` for LingBot.
+
+## Figures
+
+- `figures/rq1/` (LingBot, B200, 2026-10-24). `native` and `full` overlap, so timing repeats to
+  within a few percent across two identical runs.
+- `figures/rq1/<model>_<gpu>_attention.png` (2026-10-25) from instrumented runs, one row per
+  policy: stacked chunk time (attention kernel / `kv_alloc` / everything else) and attention share.
+  `summary.csv` gains `attn_ms_per_chunk`, `attn_share_first/peak/peak_chunk`,
+  `attn_over_half_from_chunk`, `attn_cache_update_frac` (blank for clean runs). `load_traces`
+  flattens `extra.attn_phase_ms` into `t_attn_<phase>_ms`.

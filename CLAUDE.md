@@ -6,7 +6,9 @@ characterizing KV-cache bottlenecks in interactive world models
 
 **Read `docs/design.md` first** — it has the research questions, architecture,
 interfaces, design decisions with rationale, and the current done/TODO status.
-Keep its Status section up to date when you finish or start a piece of work.
+Keep its Status section up to date when you finish or start a piece of work, one line per
+item (what, headline result, link). Numbers, tables, job IDs and caveats go in
+`docs/results/rq<N>.md`; cluster/env/data setup notes go in `docs/setup.md`.
 
 ## Conventions
 

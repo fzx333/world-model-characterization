@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import yaml
 
@@ -55,10 +56,57 @@ def load_traces(root: str | Path, include_partial: bool = False, warmup_chunks: 
 
 
 def load_evals(root: str | Path) -> pd.DataFrame:
-    """One row per scored run."""
+    """One row per scored run. Per-pair revisit scores are left out; see load_revisit."""
     rows = []
     for ev in sorted(Path(root).rglob("eval.json")):
         with open(ev) as f:
             scores = json.load(f)
-        rows.append({**_run_columns(ev.parent), **pd.json_normalize(scores).iloc[0].to_dict()})
+        scores.pop("revisit_lpips", None)
+        flat = pd.json_normalize(scores).iloc[0].to_dict() if scores else {}
+        rows.append({**_run_columns(ev.parent), **flat})
+    return pd.DataFrame(rows)
+
+
+def load_revisit(root: str | Path) -> pd.DataFrame:
+    """One row per scored revisit pair: run columns + first, revisit, gap (chunks), lpips, and
+    offset_deg (actual angle between the two views, from the camera scorer; NaN without it)."""
+    rows = []
+    for ev in sorted(Path(root).rglob("eval.json")):
+        with open(ev) as f:
+            ev_json = json.load(f)
+        scores = ev_json.get("revisit_lpips")
+        if not scores:
+            continue
+        offsets = (ev_json.get("camera") or {}).get("pair_offset_deg", {})
+        run = _run_columns(ev.parent)
+        for key, value in scores.items():
+            first, revisit = map(int, key.split("->"))
+            rows.append({**run, "first": first, "revisit": revisit, "gap": revisit - first, "lpips": value,
+                         "offset_deg": offsets.get(key, float("nan"))})
+    return pd.DataFrame(rows)
+
+
+def load_camera(root: str | Path) -> pd.DataFrame:
+    """One row per chunk of each camera-scored run: commanded and generated yaw/pitch at the
+    chunk's last frame (degrees, relative to the start) and err_deg, the angle between them."""
+    from wmh.eval.camera import angle_between
+
+    def rot(yaw, pitch):
+        y, p = np.radians(yaw), np.radians(pitch)
+        Ry = np.array([[np.cos(y), 0, np.sin(y)], [0, 1, 0], [-np.sin(y), 0, np.cos(y)]])
+        Rx = np.array([[1, 0, 0], [0, np.cos(p), -np.sin(p)], [0, np.sin(p), np.cos(p)]])
+        return Ry @ Rx
+
+    rows = []
+    for ev in sorted(Path(root).rglob("eval.json")):
+        with open(ev) as f:
+            cam = json.load(f).get("camera")
+        if not cam:
+            continue
+        run = _run_columns(ev.parent)
+        for c, frame in enumerate(cam["chunk_end_frame"]):
+            cy, cp = cam["cmd_yaw"][c], cam["cmd_pitch"][c]
+            gy, gp = cam["frame_yaw"][frame], cam["frame_pitch"][frame]
+            rows.append({**run, "chunk_idx": c, "cmd_yaw": cy, "cmd_pitch": cp, "gen_yaw": gy,
+                         "gen_pitch": gp, "err_deg": angle_between(rot(cy, cp), rot(gy, gp))})
     return pd.DataFrame(rows)

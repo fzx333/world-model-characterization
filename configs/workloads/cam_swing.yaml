@@ -1,0 +1,12 @@
+# Camera-following test (where does LingBot's left/right turn bias come from?). In place:
+# turn 72 deg one way over 10 chunks, then back, twice (41 chunks with the still one), on two
+# RQ2 turn scenes. `mirror` flips the image and mirrors the actions: a model that treats left
+# and right alike turns the same amount for `left` as for mirrored `right`. Rotation-only, so
+# `evaluate.py --scorers camera` can track the generated camera.
+name: cam_swing_{case}_{first}_m{mirror:d}
+builder: turn_swing
+base_cases: [5, 88]
+grid:
+  first: [left, right]
+  mirror: [false, true]
+laps: 2

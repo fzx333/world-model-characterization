@@ -30,3 +30,13 @@ def test_multi_case_workload_config_resolves_by_name():
     assert all("base_cases" not in c for c in cfgs)
     cfg = resolve("workloads", "rq2_loop_53")
     assert cfg["base_case"] == 53 and cfg["builder"] == "loop"
+
+
+def test_workload_grid_expands_with_cases():
+    from wmh.config import expand_workload_config, resolve
+
+    cfgs = expand_workload_config({"name": "s_{case}_{first}_m{mirror:d}", "builder": "turn_swing",
+                                   "base_cases": [5], "grid": {"first": ["left", "right"], "mirror": [False, True]}})
+    assert [c["name"] for c in cfgs] == ["s_5_left_m0", "s_5_left_m1", "s_5_right_m0", "s_5_right_m1"]
+    assert cfgs[1]["mirror"] is True and cfgs[1]["first"] == "left" and "grid" not in cfgs[1]
+    assert resolve("workloads", "cam_swing_88_right_m1")["mirror"] is True

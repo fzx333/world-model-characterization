@@ -1,7 +1,7 @@
 {
-  "fingerprint": "bbd4d92ff212f7b77b89312768fc7c1b9c5c0cdebd9834a7aa421e2b8f736491",
-  "built_at": "2026-10-25T04:46:21+00:00",
-  "git_commit": "2ec3ed6",
+  "fingerprint": "dd9367b449d6ba9916e1635ea8a34d92553d746e134e63e4d3d917bd9458f565",
+  "built_at": "2026-10-25T18:59:02+00:00",
+  "git_commit": "ff3adc1",
   "script": "rq1_scaling",
   "runs": [
     "lingbot/rq1_case_a_x300/full/clean-seed0",

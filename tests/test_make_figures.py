@@ -84,3 +84,93 @@ def test_attention_figure_from_instrumented_runs(tmp_path):
     assert ins.attn_cache_update_frac == pytest.approx(0.2)
     assert ins.attn_over_half_from_chunk == 14   # 100 + 80i >= 0.5 (1000 + 100i)  <=>  i >= 400/30
     assert pd.isna(summary.loc["clean"].attn_ms_per_chunk)
+
+
+def _fake_rq2_run(root, workload, policy, lpips, n_chunks=12, oom=None, yaw_gain=None):
+    """Clean run with eval.json scoring pairs (0, b), (a, a + 2) and (a, a + 5);
+    lpips(first, gap) gives the score."""
+    s = RunSpec("rq2", {"name": "lingbot"}, {"name": workload}, policy, 0, "clean")
+    d = root / s.run_id
+    d.mkdir(parents=True)
+    (d / "config.yaml").write_text(yaml.safe_dump(s.to_dict()))
+    (d / "meta.json").write_text(json.dumps({"gpu": "Fake GPU", "gpu_mem_bytes": 100 * 2**30}))
+    last = oom or n_chunks
+    window = policy.get("window", last)
+    with TraceWriter(d / "trace.jsonl", s.run_id) as tw:
+        for i in range(last):
+            kv = min(i, window) + 1
+            tw.write(ChunkRecord(i, 12 * (i + 1), kv, 10 * kv, kv * 2**30, 0, 0, (kv + 40) * 2**30,
+                                 1000.0 + 100 * kv))
+    pairs = [(0, b) for b in range(2, n_chunks)] + [(a, a + g) for g in (2, 5) for a in range(1, n_chunks - g)]
+    scores = {f"{a}->{b}": lpips(a, b - a) for a, b in pairs if b < last}
+    ev = {"revisit_lpips": scores}
+    if yaw_gain is not None:   # camera turns yaw_gain x 10 deg per chunk where 10 deg was commanded
+        ends = [12 * (i + 1) - 1 for i in range(last)]
+        frame_yaw = [yaw_gain * 10 * (f + 1) / 12 for f in range(12 * last)]
+        ev["camera"] = {"chunk_end_frame": ends, "frame_yaw": frame_yaw, "frame_pitch": [0.0] * len(frame_yaw),
+                        "cmd_yaw": [10.0 * (i + 1) for i in range(last)], "cmd_pitch": [0.0] * last,
+                        "pair_offset_deg": {k: (0.0 if b - a == 2 else 9.0) for k in scores
+                                            for a, b in [map(int, k.split("->"))]}}
+    (d / "eval.json").write_text(json.dumps(ev))
+    (d / "status.json").write_text(json.dumps({"status": "oom", "oom_chunk": oom} if oom else {"status": "complete"}))
+    (d / "DONE").touch()
+
+
+def test_rq2_pareto_figures_and_summary(tmp_path):
+    runs, out = tmp_path / "runs", tmp_path / "fig"
+    for wl in ("rq2_loop_1", "rq2_loop_2"):
+        _fake_rq2_run(runs, wl, {"name": "full"}, lambda first, gap: 0.2, oom=8, yaw_gain=1.5)
+        _fake_rq2_run(runs, wl, {"name": "sink_window", "sink": 1, "window": 2},
+                      lambda first, gap: 0.2 if first == 0 or gap <= 2 else 0.5)
+        _fake_rq2_run(runs, wl, {"name": "sink_window", "sink": 1, "window": 4},
+                      lambda first, gap: 0.2 if first == 0 or gap <= 4 else 0.4)
+    entry = {"name": "rq2", "script": "rq2_pareto", "runs": str(runs), "out": str(out)}
+    assert mf.build(entry) == "built (4 files)"
+    assert (out / "lingbot_Fake_GPU_gap.png").exists() and (out / "lingbot_Fake_GPU_pareto.png").exists()
+    assert (out / "lingbot_Fake_GPU_camera.png").exists()
+
+    import pandas as pd
+    s = pd.read_csv(out / "summary.csv").set_index("policy")
+    assert set(s.family) == {"rq2_loop"} and (s.workloads == 2).all()
+    w2, full = s.loc["sink_window-sink1-window2"], s.loc["full"]
+    assert full.oom_chunk == 8 and pd.isna(w2.oom_chunk)
+    assert w2.peak_gib == pytest.approx(43) and w2.kv_gib == pytest.approx(3)
+    # Chunk 0 is the sink, so (0, b) stays cached; (a, a + 5) with a >= 1 is evicted from window 2.
+    assert w2.lpips_first_cached == pytest.approx(0.2) and w2.lpips_first_evicted == pytest.approx(0.5)
+    # Matched: pairs `full` reached before its OOM (b < 8): 6 x (0, b), 5 x gap 2, 2 x gap 5.
+    assert w2.lpips_matched == pytest.approx((11 * 0.2 + 2 * 0.5) / 13, abs=1e-4)
+    assert w2.lpips_matched_minus_full == pytest.approx(2 * 0.3 / 13, abs=1e-4)
+    assert full.lpips_matched == pytest.approx(0.2) and full.lpips_all == pytest.approx(0.2)
+    # Camera (full only): 1.5x the command, so the error at chunk c is 5 (c + 1) deg; median over
+    # chunks 0..7 is 22.5. Gap-2 pairs (6 of 13 before the OOM, incl. (0, 2)) line up.
+    assert full.camera_err_median_deg == pytest.approx(22.5, abs=1e-3) and full.camera_err_last_deg == pytest.approx(40)
+    assert full.pairs_aligned == 2 * 6 and full.aligned_frac == pytest.approx(6 / 13, abs=1e-4)
+    assert pd.isna(w2.camera_err_median_deg) and pd.isna(w2.lpips_aligned)
+    assert s.loc["sink_window-sink1-window4"].pairs == w2.pairs > full.pairs
+
+
+def test_camera_bias_legs(tmp_path):
+    runs, out = tmp_path / "runs", tmp_path / "fig"
+    for wl, gains in (("cam_swing_5_left_m0", (0.5, 1.5)), ("cam_swing_5_right_m1", (0.5, 1.5))):
+        s = RunSpec("cam_bias", {"name": "lingbot"}, {"name": wl}, {"name": "sink_window", "window": 8}, 0, "clean")
+        d = runs / s.run_id
+        d.mkdir(parents=True)
+        (d / "config.yaml").write_text(yaml.safe_dump(s.to_dict()))
+        (d / "meta.json").write_text(json.dumps({"gpu": "Fake GPU"}))
+        sign = -1 if "left" in wl else 1                 # first leg's direction
+        cmd = [0.0] + [sign * 10.0 * i for i in (1, 2)] + [sign * 10.0]                     # out 2, back 1
+        gen = [0.0] + [sign * 10.0 * i * (gains[0] if sign < 0 else gains[1]) for i in (1, 2)]
+        gen.append(gen[-1] - sign * 10.0 * (gains[1] if sign < 0 else gains[0]))
+        cam = {"chunk_end_frame": [0, 1, 2, 3], "frame_yaw": gen, "frame_pitch": [0.0] * 4,
+               "cmd_yaw": cmd, "cmd_pitch": [0.0] * 4, "pair_offset_deg": {}}
+        (d / "eval.json").write_text(json.dumps({"camera": cam}))
+        (d / "DONE").touch()
+    entry = {"name": "cam_bias", "script": "camera_bias", "runs": str(runs), "out": str(out)}
+    assert mf.build(entry) == "built (3 files)"
+
+    import pandas as pd
+    legs = pd.read_csv(out / "legs.csv")
+    assert len(legs) == 4 and set(legs.image) == {"original", "mirrored"}
+    by_dir = legs.groupby("direction").gain.mean()
+    assert by_dir["left"] == pytest.approx(0.5) and by_dir["right"] == pytest.approx(1.5)
+    assert legs[legs.workload.str.contains("right")].direction.tolist() == ["right", "left"]

@@ -1,0 +1,50 @@
+# Site setup and data notes
+
+Details behind the one-line entries in `docs/design.md` Status: cluster setup, data sources,
+and how the figure and scoring tooling is wired.
+
+## UVA HPC B200 (2026-10-24)
+
+- `envs/lingbot-b200.yml` (torch 2.7.1+cu128; 2.5.1+cu124 has no sm_100 kernels),
+  flash-attn 2.8.3 built from source by `scripts/slurm/build_flash_attn.sbatch` (release wheels
+  need GLIBC_2.32, nodes have 2.28; flash-attn is required because `model_fast.py` cross-attn
+  calls `flash_attention` directly).
+- `data/` and `runs/` → `/scratch/fjy3ws/` (purged after 90 days unused).
+- Submit with `--gres=gpu:b200:1 --export=ALL,ENV=wm-lingbot-b200`.
+
+## Eval env
+
+`wm-eval` (`envs/eval.yml`) holds only torch 2.7.1+cu128 + lpips + imageio + headless OpenCV for
+now; WBench's scorer deps are added once we pick metrics. AlexNet weights are cached in
+`~/.cache/torch` (compute nodes may lack internet). `evaluate.py --scorers revisit|camera|wbench`
+keeps scores already in `eval.json`; `--force` re-scores only the selected scorers; `--jobs N`
+scores runs in parallel.
+
+## WBench (2026-10-24)
+
+- Submodule `third_party/WBench` @ 01cd5fc; case data from HF `meituan-longcat/WBench` @ bb6dee5
+  in `data/wbench/` (289 cases, 149 navigation-only: 78 first-person, 71 third-person).
+- `wbench_loader.py`: navigation prefix of a case -> Workload. Key table mirrors WBench's
+  `navigation.py` (tested against it). Canonical `move` is WBench's `[forward, right]`
+  vector (named moves still accepted); yaw/pitch 0.6/0.3 deg per frame and translation
+  `move_step` 0.3 per frame (model config) follow WBench's LingBot adapter; one 4 s turn =
+  5 chunks (3.75 s). Third-person cases get a first-person camera path for now (WBench's
+  LingBot adapter orbits the subject instead) — matters for RQ2 quality, not RQ1 cost.
+
+## Figures pipeline (2026-10-24)
+
+`scripts/make_figures.py` + `configs/figures.yaml`: each entry runs an `analysis/<script>.py`
+`make(runs, out)` on the finished runs of one experiment and writes `figures/<name>/` with a
+`manifest.json` (input fingerprint, runs, git commit). Rebuilds only when finished runs or
+analysis code change (so editing `analysis/style.py` rebuilds every figure); stubs report
+"not implemented". `envs/analysis.yml` (CPU, `wm-analysis`), `scripts/slurm/figures.sbatch` to
+chain after GPU jobs.
+
+## Attention timing (2026-10-25)
+
+`core/attn_hooks.py`: `t_attn_ms` + `extra.attn_phase_ms` per chunk in instrumented runs.
+LingBot's self-attn forward calls the kernel through `self._wmh_attention` so only the kernel
+is timed. `ChunkTimer.event()` / `elapsed_ms()` are public and it tracks `current_phase`.
+`tests/test_attn_hooks.py` + instrumented-run tests in `tests/test_runner.py`.
+`capture_attn_mass: true` raises `NotImplementedError` at hook construction (fails fast), so
+`rq3_attention.yaml` can't run until mass capture is done.

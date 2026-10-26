@@ -1,7 +1,8 @@
 # Harness Design Notes
 
 Living document: why the harness is organized this way, which conventions to
-follow, and what's done vs. still to do. Update the **Status** section as work lands.
+follow, and what's done vs. still to do. Update the **Status** section as work lands,
+one line per item; results and run details go in `docs/results/`, setup notes in `docs/setup.md`.
 
 ## Project in one paragraph
 
@@ -115,127 +116,49 @@ after its one sync) and each call is tagged with `timer.current_phase`.
   `{status: oom, oom_chunk, kv_bytes_before, mem_peak_bytes, ...}`, and the run is still DONE
   (resubmitting won't retry it). Non-OOM errors still raise and leave no DONE.
   RoPE also caps sessions at 1024 latent frames (341 chunks).
+- **Pre-OOM chunks are allocator effects.** Chunk time jumps in the last few chunks before an OOM
+  as reserved memory nears capacity (`kv_alloc` too); don't read that as attention cost.
+- **Don't mix H100 and B200 timings** in one figure; `meta.json` records the GPU.
+- **Commanded camera ≠ generated camera.** LingBot doesn't follow camera commands exactly, so
+  nominal-pose revisit pairs often show different views. Compare policies against `full`, not 0,
+  and use camera-aligned pairs where possible (`docs/results/rq2.md`).
 - **`PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True`** (set in the sbatch scripts): growing KV
   one chunk at a time otherwise fragments the caching allocator and inflates `reserved`.
 
 ## Status
 
+One line per item: what's done, the headline result, and where the details are.
+Numbers, job IDs and caveats go in `docs/results/rq<N>.md`; setup notes in `docs/setup.md`.
+
 Done (plumbing, tested):
 - Config loading, experiment grid expansion with sweeps, `--filter` / `--index` / `--dry-run`
-- Run directories, metadata capture, `DONE` handling, `status.json`
-- Runner OOM handling (`memory.is_oom`; `tests/test_runner.py` with a fake adapter);
-  `analysis/load.py` adds `status` / `oom_chunk` columns. Verified on a real B200 OOM (smoke run)
-- Trace writer/reader; `analysis/load.py` (traces + evals → DataFrames)
+- Run directories, metadata capture, `DONE` handling, `status.json`, runner OOM handling
+  (`memory.is_oom`, `status`/`oom_chunk` columns in `load.py`; `tests/test_runner.py`; verified on a real B200 OOM)
+- Trace writer/reader; `analysis/load.py` (traces, evals, revisit pairs, camera → DataFrames)
 - Policies `native`, `full`, `sink_window`
-- `Workload` schema + save/load; `repeat()` builder
-- SLURM array template (partition/GRES for serval H100s) + `gpu_cmd.sbatch` for one-off GPU commands
-- `core/timing.py` (CUDA events, wall-clock fallback), `core/memory.py`, `core/media.py`
-- `workloads/camera.py`: canonical actions → c2w trajectory
-- LingBot: submodule pinned, checkpoints in `data/checkpoints/`, `wm-lingbot` env built
-  (`envs/lingbot.yml`), `adapters/lingbot.py` written incl. eviction; `tests/test_parity.py`
-  (full cache vs upstream, and sink_window vs upstream's rolling cache)
+- `Workload` schema; builders `repeat`, `loop`, `out_and_back`, `turn_swing`; `mirror` and `grid:`
+  workload options; `wbench_loader.py` ([setup](setup.md#wbench-2026-10-24))
+- SLURM array template + `gpu_cmd.sbatch`; `core/timing.py`, `core/memory.py`, `core/media.py`;
+  `workloads/camera.py` (canonical actions → c2w trajectory)
+- `core/attn_hooks.py` attention timing for instrumented runs ([setup](setup.md#attention-timing-2026-10-25))
+- LingBot: submodule pinned, checkpoints in `data/checkpoints/`, `wm-lingbot` env (`envs/lingbot.yml`),
+  `adapters/lingbot.py` incl. eviction; `tests/test_parity.py` bit-exact vs upstream on B200
+  ([rq1](results/rq1.md#parity-and-upstream-demo-lingbot-b200-2026-10-24))
+- B200 site setup ([setup](setup.md#uva-hpc-b200-2026-10-24)); `wm-eval` env; scorers `revisit`, `camera`
+- Figures pipeline (`scripts/make_figures.py`); `rq1_scaling`, `rq2_pareto`, `cam_bias` implemented
+
+Results so far (LingBot, B200):
+- RQ1: `native`/`full` OOM at chunk 38; attention kernel is >50% of chunk time from chunk 7,
+  peaking at 79% ([rq1](results/rq1.md))
+- RQ2: revisit LPIPS is flat across cache budgets (58 → 154 GiB, 5.2 → 1.5 fps for the same LPIPS)
+  ([rq2](results/rq2.md#results-lingbot-b200-2026-10-25-figuresrq2-summarycsv))
+- RQ2: LingBot doesn't follow camera commands (right ~1.3x, left ~0.85x); more cache, worse following;
+  on the few truly aligned pairs there is still no cache benefit ([rq2](results/rq2.md))
+- RQ2: the left/right bias is in the model, not the scene (mirror experiment)
+  ([rq2](results/rq2.md#leftright-bias-model-or-scene-2026-10-25))
 
 In progress:
 - H100 (CS cluster): upstream demo + parity test queued as of 2026-10-21, not yet run there.
-
-Done on B200 (UVA HPC, 2026-10-24):
-- Site setup: `envs/lingbot-b200.yml` (torch 2.7.1+cu128; 2.5.1+cu124 has no sm_100 kernels),
-  flash-attn 2.8.3 built from source by `scripts/slurm/build_flash_attn.sbatch` (release wheels
-  need GLIBC_2.32, nodes have 2.28; flash-attn is required because `model_fast.py` cross-attn
-  calls `flash_attention` directly). `data/` and `runs/` → `/scratch/fjy3ws/` (purged after
-  90 days unused). Submit with `--gres=gpu:b200:1 --export=ALL,ENV=wm-lingbot-b200`.
-- Upstream demo (ex03, 81 frames, seed 42, 1 GPU): 33 s generation,
-  `runs/upstream/lingbot/demo_ex03_81f_seed42_b200.mp4` (81×464×832, 16 fps).
-- `tests/test_parity.py` passes bit-exact (latent and pixel max|diff| = 0) for full cache
-  and sink1_window2. Full cache: 7 chunks, 1.67 → 3.31 s/chunk, KV 3.5 → 24.2 GiB
-  (+3.46 GiB/chunk); window: flat at 2.31 s/chunk, 13.8 GiB after chunk 3.
-- Smoke run, `configs/experiments/smoke.yaml` (`run.py`, canonical actions, 100 chunks, clean):
-  `full` OOMs at chunk 38 (KV 131.2 GiB before it; non-KV peak a constant ~43.9 GiB), recorded
-  in `status.json` as designed; `sink_window` (sink 1, window 8) then runs all 100 chunks in the
-  same process, flat at 3.53 s/chunk (3.4 fps), KV 34.5 GiB, peak 78.4 GiB. `full` time grows
-  ~0.2 s/chunk to chunk 30, then jumps (10.5 s at 35, 13.0 s at 37) as reserved memory nears
-  capacity: treat the last few chunks before an OOM as allocator effects, not attention cost.
-- RQ1, LingBot, clean (`rq1_case_a_x300` = WBench case 72 repeated to 300 chunks): `native`
-  and `full` both OOM at chunk 38 (LingBot's native cache is unbounded, so they are the same
-  run). Instrumented `native` (2026-10-25, job 21929666): also OOMs at chunk 38; per-chunk time
-  matches the clean run to ~1%. Attention kernel time grows linearly, ~200 ms per cached chunk
-  (4:1 denoise:cache_update), and is >50% of chunk time from chunk 7, peaking at 79% at chunk 29. The share
-  drops after chunk 32 because `kv_alloc` jumps (0.7 → 3.4 s) as memory nears capacity, not
-  because attention slows. Instrumented `full` (index 3) not run: same run as `native` for LingBot.
-- Don't mix H100 and B200 timings in one figure; `meta.json` records the GPU.
-
-Figures (2026-10-24):
-- `scripts/make_figures.py` + `configs/figures.yaml`: each entry runs an `analysis/<script>.py`
-  `make(runs, out)` on the finished runs of one experiment and writes `figures/<name>/` with a
-  `manifest.json` (input fingerprint, runs, git commit). Rebuilds only when finished runs or
-  analysis code change; stubs report "not implemented". `envs/analysis.yml` (CPU, `wm-analysis`),
-  `scripts/slurm/figures.sbatch` to chain after GPU jobs. `rq1_scaling` implemented;
-  `rq2_pareto`, `rq3_attention` are stubs with the same interface.
-- First RQ1 figure: `figures/rq1/` (LingBot, B200). `native` and `full` overlap, so timing
-  repeats to within a few percent across two identical runs.
-- RQ1 attention figure (2026-10-25): `figures/rq1/<model>_<gpu>_attention.png` from instrumented
-  runs, one row per policy: stacked chunk time (attention kernel / `kv_alloc` / everything else)
-  and attention share. `summary.csv` gains `attn_ms_per_chunk`, `attn_share_first/peak/peak_chunk`,
-  `attn_over_half_from_chunk`, `attn_cache_update_frac` (blank for clean runs). `load_traces`
-  flattens `extra.attn_phase_ms` into `t_attn_<phase>_ms`.
-
-WBench (2026-10-24):
-- Submodule `third_party/WBench` @ 01cd5fc; case data from HF `meituan-longcat/WBench` @ bb6dee5
-  in `data/wbench/` (289 cases, 149 navigation-only: 78 first-person, 71 third-person).
-- `wbench_loader.py`: navigation prefix of a case -> Workload. Key table mirrors WBench's
-  `navigation.py` (tested against it). Canonical `move` is now WBench's `[forward, right]`
-  vector (named moves still accepted); yaw/pitch 0.6/0.3 deg per frame and translation
-  `move_step` 0.3 per frame (model config) follow WBench's LingBot adapter; one 4 s turn =
-  5 chunks (3.75 s). Third-person cases get a first-person camera path for now (WBench's
-  LingBot adapter orbits the subject instead) — matters for RQ2 quality, not RQ1 cost.
-- `move_step` changed 0.05 -> 0.3 for LingBot, so canonical workloads (e.g. the smoke run)
-  now move 6x faster than when the smoke results above were recorded.
-
-Attention timing (2026-10-25; B200 parity still bit-exact after the `_wmh_attention` change):
-- `core/attn_hooks.py` timing: `t_attn_ms` + `extra.attn_phase_ms` per chunk in instrumented runs.
-  LingBot's self-attn forward calls the kernel through `self._wmh_attention` so only the kernel
-  is timed. `ChunkTimer.event()` / `elapsed_ms()` are public and it tracks `current_phase`.
-  `tests/test_attn_hooks.py` + instrumented-run tests in `tests/test_runner.py`.
-- `capture_attn_mass: true` raises `NotImplementedError` at hook construction (fails fast), so
-  `rq3_attention.yaml` can't run until mass capture is done.
-
-RQ2 workloads and revisit scoring (2026-10-25):
-- Builders `loop` and `out_and_back` (`wmh/workloads/builders.py`), revisit pairs from poses.
-  `configs/workloads/rq2_revisit.yaml`: 5 first-person cases that turn while moving
-  (83, 103, 141, 151, 168), out-and-back legs of 20 then 100 chunks = 241 chunks, gaps 2..240,
-  ~200-375 pairs each. `rq2_loops.yaml`: 20 closed-path first-person cases (4 each: turn,
-  forward/back, strafe, pitch; plus squares 72, 179), cycled to 61 chunks (3 laps), gaps 2..60.
-  A workload config with `base_cases: [..]` and `{case}` in its name expands to one workload per
-  case (`config.expand_workload_config`); experiments name the expanded workloads.
-- `rq2_sweep.yaml` lists the 25 workloads: 175 LingBot runs (7 policies x 25). Estimated ~18
-  B200 GPU-hours (the 241-chunk scenes dominate; `window: 32` holds ~33 chunks ≈ 114 GiB KV,
-  just under where `full` OOMs). For LingBot, `native` = `full`; both OOM at chunk 38.
-- `eval/revisit.py`: LPIPS (AlexNet) per pair on the saved last frames, skipping pairs past an
-  OOM. `evaluate.py --scorers revisit|wbench` keeps scores already in `eval.json`, so WBench
-  metrics can be added later without recomputing LPIPS. `wm-eval` env not built yet.
-- End-to-end check (job 21933280, B200): `rq2_loop_5`, window 8 ran all 61 chunks at 3.53 s/chunk,
-  KV 34.5 GiB, peak 78.3 GiB (same as the smoke run), 61 keyframes. Each chunk's last latent
-  is conditioned on exactly its end pose (frame 12c+8), so pairs compare the intended frames.
-  But LingBot doesn't follow turns exactly: chunks 9 and 11 (same commanded pose, gap 2, inside the
-  window) differ by a few degrees of yaw. Revisit LPIPS therefore has a camera-following error
-  floor that doesn't depend on the cache; compare policies against `full` (gaps < 38), not 0.
-- LingBot sweep done (array job 21936572, 2026-10-25 01:33-05:05): all 175 runs DONE, 21.8 B200
-  GPU-hours, longest task 34 min, 23 GB in `runs/rq2_sweep`. Every `sink_window` run completes;
-  `full`/`native` OOM at chunk 38 (out-and-back) / 39 (loops). Keyframes exist exactly for the
-  workload's revisit chunks (squares 72/179 have few). Medians, chunks >= 2:
-
-  | policy | s/chunk | KV GiB | peak GiB |
-  |--------|---------|--------|----------|
-  | window 2 | 2.3 | 13.8 | 58 |
-  | window 4 | 2.7 | 20.7 | 65 |
-  | window 8 | 3.5 | 34.5 | 78 |
-  | window 16 | 4.7-5.0 | 62.1 | 106 |
-  | window 32 | 6.7-8.0 | 117.4 | 161 |
-  | full / native (until OOM) | 5.9-6.3 | 131-135 | 176 |
-
-  Window 32 is slower per chunk than `full` was, since it sits at ~33 chunks of history for the
-  whole session. No `eval.json` yet.
-- Third-person cases are excluded from RQ2 until orbit camera paths exist.
 
 TODO (stubs raise `NotImplementedError`):
 - Adapters: `matrixgame`, `hyworld`
@@ -244,7 +167,8 @@ TODO (stubs raise `NotImplementedError`):
 - Third-person (orbit) camera paths for WBench cases
 - `eval/wbench_metrics.py` (WBench needs SAM2 / MegaSAM / Depth-Anything weights and a VLM API
   key for some metrics; decide which consistency metrics we need before wiring them)
-- `analysis/rq2_pareto.py`, `rq3_attention.py` (`rq1_scaling.py` done)
+- `analysis/rq3_attention.py`
+- Pose estimation for translation loops (e.g. MegaSAM), so their revisit pairs can be aligned too
 - Policies `attn_topk`, `view_overlap`
 
 Placeholders to fill:
@@ -259,6 +183,9 @@ Placeholders to fill:
 2. ~~Runner OOM handling; canonical-action smoke run through `scripts/run.py`~~ (B200).
 3. ~~`wbench_loader.py`; build `rq1_case_a_x300`; first RQ1 runs~~ (B200, clean); ~~RQ1 figure~~ (`figures/rq1/`).
 4. RQ2: ~~`loop` / `out_and_back` builders and revisit workloads~~; ~~revisit LPIPS~~;
-   ~~LingBot sweep~~ (done); build `wm-eval` env, then `evaluate.py runs/rq2_sweep --scorers revisit`; `analysis/rq2_pareto.py` (LPIPS vs revisit gap per window,
-   and memory/FPS vs mean LPIPS); WBench scorers.
+   ~~LingBot sweep~~ (done); ~~`wm-eval` env, revisit scoring, `analysis/rq2_pareto.py`~~ (done:
+   LPIPS is flat across budgets, dominated by camera drift); ~~camera scorer, estimator validation,
+   aligned-pair LPIPS in `rq2_pareto`~~ (no cache benefit on aligned pairs either); ~~left/right
+   bias: model or scene~~ (model; mirror experiment, `figures/cam_bias/`). Next: check the bias on
+   upstream's own example; pose estimator (e.g. MegaSAM) for translation loops; WBench scorers.
 5. Matrix-Game and HY-World adapters.

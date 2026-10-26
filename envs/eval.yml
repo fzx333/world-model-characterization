@@ -1,11 +1,23 @@
-# Scoring + analysis env.
-# conda env create -f envs/eval.yml && conda activate wm-eval && pip install -e ".[analysis,dev]"
+# Scoring env (revisit LPIPS, camera tracking). Same on both clusters; torch cu128 runs on CPU, H100 and B200.
+# (UVA HPC: module load miniforge first)
+# PYTHONNOUSERSITE=1 conda env create -f envs/eval.yml && conda activate wm-eval && pip install -e ".[dev]"
+# python scripts/evaluate.py runs/rq2_sweep --scorers revisit
+#
+# WBench's own scorers need far more (third_party/WBench/tools/requirements.txt: CLIP, pyiqa,
+# dreamsim, SAM2, MegaSAM, HPSv3, a VLM API). Add them here once we've picked which
+# consistency metrics eval/wbench_metrics.py wires up.
 name: wm-eval
 channels: [conda-forge]
+variables:
+  PYTHONNOUSERSITE: "1"
 dependencies:
   - python=3.10
   - pip
   - pip:
-      - -r ../third_party/WBench/requirements.txt   # TODO: check path after adding submodule
-      - lpips
+      - --extra-index-url https://download.pytorch.org/whl/cu128
+      - torch==2.7.1
+      - torchvision==0.22.1
+      - numpy>=1.23.5,<2
+      - lpips==0.1.4
       - imageio[ffmpeg]
+      - opencv-python-headless==4.11.0.86   # camera tracking (SIFT)

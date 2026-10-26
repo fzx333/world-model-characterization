@@ -25,3 +25,8 @@ figures:
     script: rq3_attention
     runs: runs/rq3_attention
     out: figures/rq3
+
+  - name: cam_bias
+    script: camera_bias          # turn gain by direction, original vs mirrored image
+    runs: runs/cam_bias
+    out: figures/cam_bias

@@ -45,12 +45,14 @@ def panel_title(ax, text: str) -> None:
     ax.set_title(text, loc="left", fontsize=10, color=TEXT)
 
 
-def finish(fig, title: str, handles, labels, out: Path) -> Path:
-    """Title on top, legend in its own row under it, then save."""
+def finish(fig, title: str, handles, labels, out: Path, ncol: int | None = None) -> Path:
+    """Title on top, legend under it (one row unless `ncol` wraps it), then save."""
+    ncol = ncol or len(labels)
+    rows = -(-len(labels) // ncol)
     fig.suptitle(title, x=0.01, y=0.985, ha="left", fontsize=12, color=TEXT)
-    fig.legend(handles, labels, loc="upper left", bbox_to_anchor=(0.005, 0.95), ncol=len(labels),
+    fig.legend(handles, labels, loc="upper left", bbox_to_anchor=(0.005, 0.95), ncol=ncol,
                frameon=False, fontsize=9, labelcolor=TEXT)
-    fig.tight_layout(rect=(0, 0, 1, 0.90))
+    fig.tight_layout(rect=(0, 0, 1, 0.90 - 0.035 * (rows - 1)))
     out.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out, dpi=150, facecolor=SURFACE)
     plt.close(fig)

@@ -1,0 +1,10 @@
+# Is LingBot's camera-following bias in the model or in the scene? See configs/workloads/cam_swing.yaml.
+# Window 8 (a middle budget from rq2_sweep); two seeds to separate bias from noise.
+name: cam_bias
+models: [lingbot]
+workloads: [cam_swing_5_left_m0, cam_swing_5_left_m1, cam_swing_5_right_m0, cam_swing_5_right_m1,
+            cam_swing_88_left_m0, cam_swing_88_left_m1, cam_swing_88_right_m0, cam_swing_88_right_m1]
+policies:
+  - {name: sink_window, sink: 1, window: 8}
+seeds: [0, 1]
+modes: [clean]

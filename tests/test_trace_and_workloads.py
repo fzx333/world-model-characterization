@@ -2,8 +2,8 @@ from wmh.core.trace import ChunkRecord, TraceWriter, read_trace
 import numpy as np
 import pytest
 
-from wmh.workloads.builders import (chunk_end_poses, inverse_action, loop, out_and_back,
-                                     pose_revisit_pairs, repeat)
+from wmh.workloads.builders import (chunk_end_poses, inverse_action, loop, mirror_action, out_and_back,
+                                     pose_revisit_pairs, repeat, turn_swing)
 from wmh.workloads.schema import Workload
 
 
@@ -97,3 +97,19 @@ def test_workload_with_poses_roundtrip(tmp_path):
     w = loop(_nav(LEFT, RIGHT))
     w.save(tmp_path / "w.json")
     assert Workload.load(tmp_path / "w.json") == w
+
+
+def test_turn_swing():
+    w = turn_swing(_base(), first="right", swing_deg=30, chunks_per_swing=3, laps=2)
+    yaws = [a["yaw"] for a in w.chunk_actions]
+    assert yaws == [0.0] + [10.0] * 3 + [-10.0] * 3 + [10.0] * 3 + [-10.0] * 3
+    assert all(a["move"] == [0, 0] for a in w.chunk_actions)
+    assert (0, 6) in w.revisit_pairs and (3, 9) in w.revisit_pairs and (2, 4) in w.revisit_pairs
+
+
+def test_mirror_action():
+    assert mirror_action({"move": [1, 1], "yaw": 5.0, "pitch": 2.0}) == {"move": [1, -1], "yaw": -5.0, "pitch": 2.0}
+    assert mirror_action({"move": "left", "yaw": 0.0})["move"] == "right"
+    # Mirroring flips the path's sideways component and its heading.
+    a, b = (chunk_end_poses([x]) for x in ({"move": [1, 1], "yaw": 20.0}, mirror_action({"move": [1, 1], "yaw": 20.0})))
+    assert np.allclose(a[-1, :3, 3] * [-1, 1, 1], b[-1, :3, 3])

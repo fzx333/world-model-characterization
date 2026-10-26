@@ -32,12 +32,27 @@ def load_yaml(path: str | Path) -> dict:
 
 
 def expand_workload_config(cfg: dict) -> list[dict]:
-    """One workload config per WBench case for `base_cases: [..]` configs (name has `{case}`)."""
-    if "base_cases" not in cfg:
+    """One workload config per WBench case for `base_cases: [..]` configs (name has `{case}`),
+    and per combination of `grid: {param: [values]}` (name has a `{param}` field for each,
+    formatted with str.format, e.g. `m{mirror:d}` for a bool)."""
+    cases = cfg.get("base_cases")
+    grid = cfg.get("grid", {})
+    if cases is None and not grid:
         return [cfg]
-    assert "{case}" in cfg["name"], f"{cfg['name']}: base_cases needs a {{case}} in the name"
-    rest = {k: v for k, v in cfg.items() if k != "base_cases"}
-    return [{**rest, "name": cfg["name"].format(case=c), "base_case": c} for c in cfg["base_cases"]]
+    if cases is not None:
+        assert "{case}" in cfg["name"], f"{cfg['name']}: base_cases needs a {{case}} in the name"
+    for k in grid:
+        assert "{" + k in cfg["name"], f"{cfg['name']}: grid needs a {{{k}}} in the name"
+    rest = {k: v for k, v in cfg.items() if k not in ("base_cases", "grid")}
+    out = []
+    for case in (cases if cases is not None else [None]):
+        for combo in itertools.product(*grid.values()):
+            params = dict(zip(grid, combo))
+            c = {**rest, **params, "name": cfg["name"].format(case=case, **params)}
+            if case is not None:
+                c["base_case"] = case
+            out.append(c)
+    return out
 
 
 def _expanded_workload(name: str) -> dict:

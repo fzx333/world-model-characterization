@@ -119,4 +119,29 @@ def out_and_back(base: Workload, revisit_at: list[int], name: str | None = None,
                              min_gap, {"builder": "out_and_back", "revisit_at": list(revisit_at)})
 
 
-BUILDERS = {"repeat": repeat, "loop": loop, "out_and_back": out_and_back}
+def turn_swing(base: Workload, first: str = "left", swing_deg: float = 72.0, chunks_per_swing: int = 10,
+               laps: int = 2, name: str | None = None, min_gap: int = 2) -> Workload:
+    """Camera-following test: in place, turn `swing_deg` one way over `chunks_per_swing` chunks,
+    then back, `laps` times. Only the base's image and prompt are used. Rotation-only, so the
+    generated camera can be tracked from the video (wmh/eval/camera.py)."""
+    sign = {"left": -1.0, "right": 1.0}[first]
+    step = sign * swing_deg / chunks_per_swing
+    swing = [{"move": [0, 0], "yaw": step, "pitch": 0.0}] * chunks_per_swing
+    back = [inverse_action(a) for a in swing]
+    actions = [dict(STILL)] + [dict(a) for _ in range(laps) for a in swing + back]
+    return _revisit_workload(base, actions, name or f"{base.name}_swing_{first}", min_gap,
+                             {"builder": "turn_swing", "first": first, "swing_deg": swing_deg,
+                              "chunks_per_swing": chunks_per_swing, "laps": laps})
+
+
+def mirror_action(action: dict) -> dict:
+    """Left-right mirror of an action: yaw and rightward motion change sign."""
+    move = action.get("move", "none")
+    if isinstance(move, str):
+        move = {"left": "right", "right": "left"}.get(move, move)
+    else:
+        move = [move[0], -move[1]]
+    return {**action, "move": move, "yaw": -action.get("yaw", 0.0)}
+
+
+BUILDERS = {"repeat": repeat, "loop": loop, "out_and_back": out_and_back, "turn_swing": turn_swing}
