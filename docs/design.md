@@ -136,8 +136,8 @@ Done (plumbing, tested):
   (`memory.is_oom`, `status`/`oom_chunk` columns in `load.py`; `tests/test_runner.py`; verified on a real B200 OOM)
 - Trace writer/reader; `analysis/load.py` (traces, evals, revisit pairs, camera → DataFrames)
 - Policies `native`, `full`, `sink_window`
-- `Workload` schema; builders `repeat`, `loop`, `out_and_back`, `turn_swing`; `mirror` and `grid:`
-  workload options; `wbench_loader.py` ([setup](setup.md#wbench-2026-10-24))
+- `Workload` schema; builders `repeat`, `loop`, `out_and_back`, `turn_swing`, `upstream_camera`;
+  `mirror`, `grid:` and `base_example:` (LingBot's own examples) workload options; `wbench_loader.py` ([setup](setup.md#wbench-2026-10-24))
 - SLURM array template + `gpu_cmd.sbatch`; `core/timing.py`, `core/memory.py`, `core/media.py`;
   `workloads/camera.py` (canonical actions → c2w trajectory)
 - `core/attn_hooks.py` attention timing for instrumented runs ([setup](setup.md#attention-timing-2026-10-25))
@@ -154,8 +154,12 @@ Results so far (LingBot, B200):
   ([rq2](results/rq2.md#results-lingbot-b200-2026-10-25-figuresrq2-summarycsv))
 - RQ2: LingBot doesn't follow camera commands (right ~1.3x, left ~0.85x); more cache, worse following;
   on the few truly aligned pairs there is still no cache benefit ([rq2](results/rq2.md))
-- RQ2: the left/right bias is in the model, not the scene (mirror experiment)
+- RQ2: the left/right bias is in the model, not the scene (mirror experiment); the first turn
+  is symmetric (1.05 / 1.10), the bias appears from the second leg on
   ([rq2](results/rq2.md#leftright-bias-model-or-scene-2026-10-25))
+- RQ2: on upstream's own camera paths (rotation-only) the bias doesn't reproduce: LingBot
+  follows the first turn ~0.7x, later ones ~0.05-0.2x, either direction; only example 04 tracks
+  reliably ([rq2](results/rq2.md#leftright-bias-on-upstreams-own-camera-paths-2026-10-28))
 
 In progress:
 - H100 (CS cluster): upstream demo + parity test queued as of 2026-10-21, not yet run there.
@@ -187,5 +191,5 @@ Placeholders to fill:
    LPIPS is flat across budgets, dominated by camera drift); ~~camera scorer, estimator validation,
    aligned-pair LPIPS in `rq2_pareto`~~ (no cache benefit on aligned pairs either); ~~left/right
    bias: model or scene~~ (model; mirror experiment, `figures/cam_bias/`). Next: check the bias on
-   upstream's own example; pose estimator (e.g. MegaSAM) for translation loops; WBench scorers.
+   ~~upstream's own example~~ (doesn't reproduce; LingBot barely follows later turns there); pose estimator (e.g. MegaSAM) for translation loops; WBench scorers.
 5. Matrix-Game and HY-World adapters.

@@ -106,8 +106,11 @@ def track(frames, K: np.ndarray) -> tuple[np.ndarray, dict]:
 
 
 def score_run(run_dir: Path, chunk_actions: list[dict], revisit_pairs: list[tuple[int, int]],
-              model_intrinsics: list[float]) -> dict | None:
+              model_intrinsics: list[float], cmd_poses: list[list[float]] | None = None) -> dict | None:
     """eval.json["camera"] for a finished rotation-only run, else None.
+
+    `cmd_poses` (the workload's `poses`, row-major 4x4 per chunk end) are the commanded cameras
+    when given; otherwise they are integrated from `chunk_actions`.
 
     frame_yaw/pitch: generated camera per video frame, relative to frame 0 (degrees).
     chunk_end_frame: last video frame of each chunk (from the trace's frames_total).
@@ -125,10 +128,16 @@ def score_run(run_dir: Path, chunk_actions: list[dict], revisit_pairs: list[tupl
     R, stats = track(iio.imiter(run_dir / "video.mp4"), intrinsics(model_intrinsics, h, w))
     ends = [e for e in ends if e < len(R)]
     yp = np.array([yaw_pitch(r) for r in R])
+    yp[:, 0] = np.degrees(np.unwrap(np.radians(yp[:, 0])))   # cumulative yaw, past +-180
     pairs = {f"{a}->{b}": round(angle_between(R[ends[a]], R[ends[b]]), 3)
              for a, b in revisit_pairs if b < len(ends)}
-    from wmh.workloads.builders import chunk_end_poses
-    cmd = np.array([yaw_pitch(p[:3, :3]) for p in chunk_end_poses(chunk_actions)])
+    if cmd_poses:
+        cmd_R = np.asarray(cmd_poses).reshape(-1, 4, 4)
+    else:
+        from wmh.workloads.builders import chunk_end_poses
+        cmd_R = chunk_end_poses(chunk_actions)
+    cmd = np.array([yaw_pitch(p[:3, :3]) for p in cmd_R])
+    cmd[:, 0] = np.degrees(np.unwrap(np.radians(cmd[:, 0])))
     return {**stats, "focal_px": float(intrinsics(model_intrinsics, h, w)[0, 0]),
             "chunk_end_frame": ends,
             "frame_yaw": np.round(yp[:, 0], 3).tolist(), "frame_pitch": np.round(yp[:, 1], 3).tolist(),

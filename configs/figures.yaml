@@ -30,3 +30,8 @@ figures:
     script: camera_bias          # turn gain by direction, original vs mirrored image
     runs: runs/cam_bias
     out: figures/cam_bias
+
+  - name: cam_bias_upstream
+    script: camera_bias          # same, on upstream's own camera paths (rotation-only)
+    runs: runs/cam_bias_upstream
+    out: figures/cam_bias_upstream

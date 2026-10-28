@@ -37,7 +37,7 @@ from PIL import Image
 from wmh.config import PROJECT_ROOT
 from wmh.core.adapter import ChunkMeta, ModelAdapter, StepOutput
 from wmh.core.memory import tensor_bytes
-from wmh.workloads.camera import per_step_actions, trajectory
+from wmh.workloads.camera import load_camera_dir, per_step_actions, trajectory
 
 UPSTREAM = PROJECT_ROOT / "third_party" / "lingbot-world"
 sys.path.insert(0, str(UPSTREAM))
@@ -237,15 +237,14 @@ class LingBotAdapter(ModelAdapter):
         """Per-video-frame c2w (OpenCV) -> per-latent-frame relative poses, as upstream.
 
         `workload.meta["camera_dir"]` (poses.npy + intrinsics.npy in upstream's format)
-        overrides the canonical actions; used for parity with upstream examples.
+        overrides the canonical actions; used for parity with upstream examples and for
+        replaying their camera paths (`upstream_camera` builder, see `load_camera_dir`).
         """
-        cam_dir = workload.meta.get("camera_dir")
-        if cam_dir:
-            cam_dir = Path(cam_dir) if Path(cam_dir).is_absolute() else PROJECT_ROOT / cam_dir
-            c2ws = np.load(cam_dir / "poses.npy")
-            assert len(c2ws) >= F, f"{cam_dir} has {len(c2ws)} poses, session needs {F}"
+        if workload.meta.get("camera_dir"):
+            c2ws, Ks = load_camera_dir(workload.meta, root=PROJECT_ROOT)
+            assert len(c2ws) >= F, f"{workload.meta['camera_dir']} has {len(c2ws)} poses, session needs {F}"
             c2ws = c2ws[:F]
-            Ks = torch.from_numpy(np.load(cam_dir / "intrinsics.npy")).float()
+            Ks = torch.from_numpy(Ks).float()
         else:
             steps = [4 * CHUNK_LATENTS - 4] + [4 * CHUNK_LATENTS] * (workload.num_chunks - 1)
             c2ws = trajectory(per_step_actions(workload.chunk_actions, steps),

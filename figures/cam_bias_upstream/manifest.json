@@ -1,0 +1,25 @@
+{
+  "fingerprint": "9e2e3853fb85a26c853fa02013ce82a59ea831b2f003757913cb514d12da8b24",
+  "built_at": "2026-10-28T17:01:49+00:00",
+  "git_commit": "cf4fe18",
+  "script": "camera_bias",
+  "runs": [
+    "lingbot/upstream_cam_01_m0/sink_window-sink1-window8/clean-seed0",
+    "lingbot/upstream_cam_01_m0/sink_window-sink1-window8/clean-seed1",
+    "lingbot/upstream_cam_01_m1/sink_window-sink1-window8/clean-seed0",
+    "lingbot/upstream_cam_01_m1/sink_window-sink1-window8/clean-seed1",
+    "lingbot/upstream_cam_03_m0/sink_window-sink1-window8/clean-seed0",
+    "lingbot/upstream_cam_03_m0/sink_window-sink1-window8/clean-seed1",
+    "lingbot/upstream_cam_03_m1/sink_window-sink1-window8/clean-seed0",
+    "lingbot/upstream_cam_03_m1/sink_window-sink1-window8/clean-seed1",
+    "lingbot/upstream_cam_04_m0/sink_window-sink1-window8/clean-seed0",
+    "lingbot/upstream_cam_04_m0/sink_window-sink1-window8/clean-seed1",
+    "lingbot/upstream_cam_04_m1/sink_window-sink1-window8/clean-seed0",
+    "lingbot/upstream_cam_04_m1/sink_window-sink1-window8/clean-seed1"
+  ],
+  "files": [
+    "legs.csv",
+    "summary.csv",
+    "lingbot_NVIDIA_B200.png"
+  ]
+}

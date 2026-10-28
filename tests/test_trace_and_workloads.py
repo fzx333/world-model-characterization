@@ -113,3 +113,40 @@ def test_mirror_action():
     # Mirroring flips the path's sideways component and its heading.
     a, b = (chunk_end_poses([x]) for x in ({"move": [1, 1], "yaw": 20.0}, mirror_action({"move": [1, 1], "yaw": 20.0})))
     assert np.allclose(a[-1, :3, 3] * [-1, 1, 1], b[-1, :3, 3])
+
+
+def _camera_dir(tmp_path, yaw_per_frame, n_frames=33):
+    """An upstream-format camera dir: yaw at a constant rate while moving forward."""
+    from wmh.workloads.camera import trajectory
+    steps = [{"move": "forward", "yaw": yaw_per_frame, "pitch": 0.0}] * (n_frames - 1)
+    np.save(tmp_path / "poses.npy", trajectory(steps).astype(np.float32))
+    np.save(tmp_path / "intrinsics.npy", np.tile(np.float32([415.5, 415.7, 415.8, 239.8]), (n_frames, 1)))
+    return tmp_path
+
+
+def test_load_camera_dir_untransformed_is_upstream_input(tmp_path):
+    from wmh.workloads.camera import load_camera_dir
+    d = _camera_dir(tmp_path, 1.0)
+    c2ws, Ks = load_camera_dir({"camera_dir": str(d)})
+    assert c2ws.dtype == np.float32 and np.array_equal(c2ws, np.load(d / "poses.npy"))
+    mirrored, _ = load_camera_dir({"camera_dir": str(d), "camera_mirror": True, "camera_rotation_only": True})
+    assert np.all(mirrored[:, :3, 3] == 0)
+    assert np.allclose(mirrored[-1, 0, 2], -c2ws[-1, 0, 2])            # heading turns the other way
+
+
+def test_upstream_camera(tmp_path):
+    from wmh.workloads.builders import upstream_camera
+    d = _camera_dir(tmp_path, 1.0)                                       # 33 frames: 9 + 12 + 12
+    base = Workload(name="ex", source="ex", init_image="i.jpg", prompt="p", chunk_actions=[],
+                    meta={"camera_dir": str(d)})
+    w = upstream_camera(base)
+    assert w.num_chunks == 3 and w.meta["chunk_end_frame"] == [8, 20, 32]
+    assert [a["yaw"] for a in w.chunk_actions] == pytest.approx([8.0, 12.0, 12.0], abs=1e-3)
+    assert all(a["move"] == [0, 0] for a in w.chunk_actions)
+    assert np.allclose(np.reshape(w.poses, (-1, 4, 4))[:, :3, 3], 0)
+    assert w.meta["camera_rotation_only"] and not w.meta["camera_mirror"]
+    assert w.meta["intrinsics"] == pytest.approx([415.5, 415.7, 415.8, 239.8], abs=1e-3)
+    m = upstream_camera(Workload(**{**base.__dict__, "meta": {**base.meta, "mirrored": True}}))
+    assert [a["yaw"] for a in m.chunk_actions] == pytest.approx([-8.0, -12.0, -12.0], abs=1e-3)
+    with pytest.raises(AssertionError):
+        upstream_camera(base, n_chunks=4)

@@ -1,7 +1,7 @@
 {
-  "fingerprint": "950e1c3bf0ceeaedf1b0c937a1b3a77b662ec4309bf82f425fa218a2e3949279",
-  "built_at": "2026-10-26T01:29:23+00:00",
-  "git_commit": "ff3adc1",
+  "fingerprint": "939a6760fcbb2ca7824a55643c739f475ff55e8c9889473ffe50dad20fa72157",
+  "built_at": "2026-10-28T17:01:52+00:00",
+  "git_commit": "cf4fe18",
   "script": "camera_bias",
   "runs": [
     "lingbot/cam_swing_5_left_m0/sink_window-sink1-window8/clean-seed0",

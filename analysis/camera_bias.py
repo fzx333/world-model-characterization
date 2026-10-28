@@ -3,12 +3,14 @@
     python analysis/camera_bias.py runs/cam_bias --out figures/cam_bias
     python scripts/make_figures.py --only cam_bias
 
-Needs `evaluate.py --scorers camera` on rotation-only runs (configs/experiments/cam_bias.yaml).
-Each run is split into legs of constant commanded yaw direction; a leg's gain is generated
-over commanded yaw change. One panel per base scene: gains of left and right legs, for the
+Needs `evaluate.py --scorers camera` on rotation-only runs (configs/experiments/cam_bias.yaml,
+cam_bias_upstream.yaml). Each run is split into legs of constant commanded yaw direction; a
+leg's gain is generated over commanded yaw change. Legs under MIN_LEG_DEG of commanded yaw
+(upstream paths have many tiny ones) are left out: their gain is mostly tracking noise. One panel per base scene: gains of left and right legs, for the
 original image and its mirror. A bias in the model keeps right above left (or the reverse) in
 both; a bias from the scene's layout flips with the mirror.
-Writes legs.csv (one row per leg) and summary.csv (mean gain per scene x image x direction).
+Writes legs.csv (one row per leg) and summary.csv (mean gain per scene x image x direction,
+and `pooled`: total generated over total commanded yaw, so long legs weigh more).
 """
 
 from __future__ import annotations
@@ -23,8 +25,10 @@ import style
 from load import load_camera
 from style import SERIES, TEXT_2
 
-# Workload names from configs/workloads/cam_swing.yaml: cam_swing_<case>_<first>_m<0|1>
-NAME = re.compile(r"_(?P<case>\d+)_(?P<first>left|right)_m(?P<mirror>[01])$")
+# Workload names: cam_swing_<case>_<first>_m<0|1> (cam_swing.yaml), upstream_cam_<example>_m<0|1>
+# (upstream_cam.yaml)
+NAME = re.compile(r"_(?P<case>\d+)(?:_(?P<first>left|right))?_m(?P<mirror>[01])$")
+MIN_LEG_DEG = 10.0
 
 
 def legs(cam: pd.DataFrame) -> pd.DataFrame:
@@ -41,7 +45,7 @@ def legs(cam: pd.DataFrame) -> pd.DataFrame:
         bounds = [0] + [i for i in range(1, len(step)) if step[i] != step[i - 1]] + [len(step)]
         n = 0
         for start, end in zip(bounds, bounds[1:]):
-            if step[start] == 0:
+            if step[start] == 0 or abs(cmd[end] - cmd[start]) < MIN_LEG_DEG:
                 continue
             n += 1
             d_cmd, d_gen = cmd[end] - cmd[start], gen[end] - gen[start]
@@ -74,7 +78,7 @@ def plot(lg: pd.DataFrame, title: str, out: Path) -> Path:
         ax.set_xticks(range(len(images)))
         ax.set_xticklabels(["original image", "mirrored image"], fontsize=9)
         ax.set_xlim(-0.5, 1.5)
-        ax.set_ylim(bottom=0)
+        ax.set_ylim(bottom=min(0.0, lg.gain.min() - 0.05))   # gains < 0: turned the wrong way
     axes[0, 0].set_ylabel("Turn gain (generated / commanded yaw)", fontsize=9, color=TEXT_2)
     handles, labels = axes[0, 0].get_legend_handles_labels()
     return style.finish(fig, title, handles, labels, out)
@@ -89,8 +93,10 @@ def make(runs: Path, out: Path) -> list[Path]:
     lg = legs(cam)
     written = [out / "legs.csv", out / "summary.csv"]
     lg.to_csv(written[0], index=False, float_format="%.4f")
-    (lg.groupby(["scene", "image", "direction"]).gain.agg(["count", "mean", "std", "min", "max"])
-       .reset_index().to_csv(written[1], index=False, float_format="%.4f"))
+    by = lg.groupby(["scene", "image", "direction"])
+    summary = by.gain.agg(["count", "mean", "std", "min", "max"])
+    summary["pooled"] = by.gen_deg.sum() / by.cmd_deg.sum()
+    summary.reset_index().to_csv(written[1], index=False, float_format="%.4f")
     for (model, gpu), g in cam.groupby(["model", "gpu"], dropna=False):
         tag = f"{model}_{str(gpu).replace(' ', '_')}"
         sub = lg[lg.workload.isin(g.workload.unique())]

@@ -1,0 +1,11 @@
+# cam_bias on upstream's own camera paths (configs/workloads/upstream_cam.yaml): does
+# LingBot still turn right more than left when its input is upstream's poses and intrinsics?
+# Same policy and seeds as cam_bias, so the gains are comparable.
+name: cam_bias_upstream
+models: [lingbot]
+workloads: [upstream_cam_01_m0, upstream_cam_01_m1, upstream_cam_03_m0, upstream_cam_03_m1,
+            upstream_cam_04_m0, upstream_cam_04_m1]
+policies:
+  - {name: sink_window, sink: 1, window: 8}
+seeds: [0, 1]
+modes: [clean]

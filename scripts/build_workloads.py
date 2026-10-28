@@ -9,6 +9,9 @@ its `name` must contain `{case}`. `grid: {param: [values]}` builds one per combi
 `mirror: true` flips the base's image left-right (written next to the workload JSON) and
 mirrors its actions, before the builder runs: a model that treats left and right alike
 should then produce the mirror image of the unmirrored session.
+
+`base_example: "03"` takes the base from LingBot's own examples (image, prompt, camera path;
+wmh/workloads/upstream_examples.py) instead of WBench.
 """
 
 from __future__ import annotations
@@ -20,6 +23,7 @@ from pathlib import Path
 from wmh.config import CONFIG_ROOT, PROJECT_ROOT, expand_workload_config, load_yaml, workload_path
 from wmh.workloads.builders import BUILDERS, mirror_action
 from wmh.workloads.schema import Workload
+from wmh.workloads.upstream_examples import load_example
 from wmh.workloads.wbench_loader import load_case
 
 
@@ -33,18 +37,23 @@ def mirrored(base: Workload, name: str) -> Workload:
     ImageOps.mirror(img).save(out)
     return dataclasses.replace(base, init_image=str(out.relative_to(PROJECT_ROOT)),
                                chunk_actions=[mirror_action(a) for a in base.chunk_actions],
-                               source=f"{base.source} (mirrored)")
+                               source=f"{base.source} (mirrored)", meta={**base.meta, "mirrored": True})
 
 
 def build(cfg: dict) -> None:
     # `base:` defines the base case inline (Workload fields), for workloads not drawn from WBench.
     # `base_options:` are passed to the WBench loader (chunks_per_turn, yaw_deg_per_frame, ...).
-    base = (Workload(**cfg["base"]) if "base" in cfg
-            else load_case(cfg["base_case"], **cfg.get("base_options", {})))
+    # `base_example:` takes it from LingBot's examples/ (image, prompt, camera path).
+    if "base" in cfg:
+        base = Workload(**cfg["base"])
+    elif "base_example" in cfg:
+        base = load_example(cfg["base_example"])
+    else:
+        base = load_case(cfg["base_case"], **cfg.get("base_options", {}))
     if cfg.get("mirror"):
         base = mirrored(base, cfg["name"])
     params = {k: v for k, v in cfg.items()
-              if k not in ("name", "builder", "base_case", "base", "base_options", "mirror")}
+              if k not in ("name", "builder", "base_case", "base", "base_example", "base_options", "mirror")}
     workload = BUILDERS[cfg["builder"]](base, name=cfg["name"], **params)
     out = workload_path(cfg["name"])
     workload.save(out)

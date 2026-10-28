@@ -17,6 +17,7 @@ import itertools
 
 import numpy as np
 
+from wmh.config import PROJECT_ROOT
 from wmh.workloads.camera import per_step_actions, trajectory
 from wmh.workloads.schema import Workload
 
@@ -134,6 +135,47 @@ def turn_swing(base: Workload, first: str = "left", swing_deg: float = 72.0, chu
                               "chunks_per_swing": chunks_per_swing, "laps": laps})
 
 
+def upstream_camera(base: Workload, n_chunks: int | None = None, frames_first: int = 9,
+                    frames_per_chunk: int = 12, name: str | None = None, min_gap: int = 2) -> Workload:
+    """Camera-following test on an upstream example's own camera path (`base.meta.camera_dir`,
+    see wmh/workloads/upstream_examples.py), replayed rotation-only so the generated camera can
+    be tracked; mirrored too if the base was (`build_workloads.py` `mirror: true`).
+
+    The path is per video frame, so chunk boundaries depend on the model's frame layout
+    (defaults: LingBot, 9 frames then 12). `n_chunks` defaults to as many as the path covers.
+    chunk_actions are the yaw/pitch between chunk ends (informational: the adapter replays
+    the per-frame path); `poses` are the commanded chunk-end cameras the scorer compares with.
+    """
+    from wmh.eval.camera import yaw_pitch   # numpy-only at import
+    from wmh.workloads.camera import load_camera_dir
+
+    meta = {**base.meta, "camera_rotation_only": True, "camera_mirror": bool(base.meta.get("mirrored"))}
+    c2ws, Ks = load_camera_dir(meta, root=PROJECT_ROOT)
+    c2ws = np.linalg.inv(c2ws[0]) @ c2ws.astype(np.float64)      # relative to the first frame
+    max_chunks = (len(c2ws) - frames_first) // frames_per_chunk + 1
+    n_chunks = n_chunks or max_chunks
+    assert n_chunks <= max_chunks, f"{base.name}: path covers {max_chunks} chunks, asked for {n_chunks}"
+    ends = [frames_first - 1 + c * frames_per_chunk for c in range(n_chunks)]
+    poses = c2ws[ends]
+    yp = np.array([(0.0, 0.0)] + [yaw_pitch(p[:3, :3]) for p in poses])
+    yp[:, 0] = np.degrees(np.unwrap(np.radians(yp[:, 0])))
+    actions = [{"move": [0, 0], "yaw": round(float(dy), 4), "pitch": round(float(dp), 4)}
+               for dy, dp in np.diff(yp, axis=0)]
+    return Workload(
+        name=name or f"{base.name}_cam",
+        source=base.source,
+        init_image=base.init_image,
+        prompt=base.prompt,
+        chunk_actions=actions,
+        poses=[p.reshape(-1).round(6).tolist() for p in poses],
+        revisit_pairs=pose_revisit_pairs(poses, min_gap=min_gap),
+        meta={**meta, "builder": "upstream_camera", "base": base.name, "chunk_end_frame": ends,
+              # one K for the scorer; example 01 zooms (fx varies ~6%), the others are constant
+              "intrinsics": Ks[:ends[-1] + 1].astype(np.float64).mean(axis=0).round(3).tolist(),
+              "poses_note": "commanded c2w at each chunk's last frame, relative to frame 0, row-major 4x4"},
+    )
+
+
 def mirror_action(action: dict) -> dict:
     """Left-right mirror of an action: yaw and rightward motion change sign."""
     move = action.get("move", "none")
@@ -144,4 +186,5 @@ def mirror_action(action: dict) -> dict:
     return {**action, "move": move, "yaw": -action.get("yaw", 0.0)}
 
 
-BUILDERS = {"repeat": repeat, "loop": loop, "out_and_back": out_and_back, "turn_swing": turn_swing}
+BUILDERS = {"repeat": repeat, "loop": loop, "out_and_back": out_and_back, "turn_swing": turn_swing,
+            "upstream_camera": upstream_camera}

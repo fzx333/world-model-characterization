@@ -8,6 +8,8 @@ horizontal plane along the camera's heading. Pure numpy, so builders can use it 
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 
 # move -> (right, forward) unit steps
@@ -71,3 +73,27 @@ def trajectory(step_actions: list[dict], move_step: float = 0.05,
         c2w[:3, 3] = poses[-1][:3, 3] + move_step * (fwd * heading + right * side)
         poses.append(c2w)
     return np.stack(poses)
+
+
+def load_camera_dir(meta: dict, root: Path | None = None) -> tuple[np.ndarray, np.ndarray]:
+    """Per-video-frame (N, 4, 4) c2w and (N, 4) fx fy cx cy from `meta["camera_dir"]`
+    (upstream's poses.npy + intrinsics.npy), with the workload's camera transforms applied:
+
+    - `camera_rotation_only`: drop translation, so the session is a pure rotation the
+      camera scorer can track (wmh/eval/camera.py).
+    - `camera_mirror`: left-right mirror (conjugate by diag(-1, 1, 1)), to go with a
+      mirrored start image. cx is kept: upstream's is within 0.5 px of the image centre.
+    """
+    cam_dir = Path(meta["camera_dir"])
+    if not cam_dir.is_absolute() and root is not None:
+        cam_dir = root / cam_dir
+    # Arrays keep their stored dtype: with no transforms, LingBot gets exactly upstream's input.
+    c2ws = np.load(cam_dir / "poses.npy")
+    Ks = np.load(cam_dir / "intrinsics.npy")
+    if meta.get("camera_rotation_only"):
+        c2ws = c2ws.copy()
+        c2ws[:, :3, 3] = 0
+    if meta.get("camera_mirror"):
+        S = np.diag([-1, 1, 1, 1]).astype(c2ws.dtype)
+        c2ws = S @ c2ws @ S
+    return c2ws, Ks

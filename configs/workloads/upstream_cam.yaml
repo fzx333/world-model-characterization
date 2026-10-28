@@ -1,0 +1,12 @@
+# Camera-following test on LingBot's own examples (is the cam_swing left/right bias an
+# artifact of our action -> camera conversion or intrinsics?). Replays each example's
+# per-frame camera path from upstream's poses.npy / intrinsics.npy, image and prompt,
+# rotation-only so `evaluate.py --scorers camera` can track it, plus its mirror.
+# 03 and 04 are the examples upstream's run_fast.sh runs with the Fast checkpoint; 01 is a
+# base-model example with a zooming camera (fx varies ~6%; the scorer uses its mean).
+# Skipped: 00/05 (pitch reaches +-88 deg, yaw is ill-defined there), 02 (23 deg of roll).
+name: upstream_cam_{base_example}_m{mirror:d}
+builder: upstream_camera
+grid:
+  base_example: ["01", "03", "04"]
+  mirror: [false, true]

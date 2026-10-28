@@ -85,3 +85,13 @@ def test_skips_sessions_that_translate(tmp_path):
     actions = [{"move": [1, 0], "yaw": 0.0, "pitch": 0.0}]
     assert camera.score_run(tmp_path, actions, [], INTRINSICS) is None
     assert camera.rotation_only([{"move": "none", "yaw": 3.0}]) and not camera.rotation_only([{"move": "left"}])
+
+
+def test_cumulative_yaw_past_180_and_commanded_poses(tmp_path):
+    right = {"move": [0, 0], "yaw": 30.0, "pitch": 0.0}
+    actions = [{"move": [0, 0], "yaw": 0.0, "pitch": 0.0}] + [right] * 8      # 240 deg
+    truth, ends = _fake_run(tmp_path, actions)
+    cmd_poses = [c.reshape(-1).tolist() for c in truth[ends]]                # as a workload's `poses`
+    out = camera.score_run(tmp_path, actions, [], INTRINSICS, cmd_poses=cmd_poses)
+    assert out["cmd_yaw"][-1] == pytest.approx(240.0, abs=1e-3)
+    assert out["frame_yaw"][ends[-1]] == pytest.approx(240.0, abs=1.0)

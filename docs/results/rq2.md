@@ -99,4 +99,88 @@ commanded yaw change. Mean gain (8 legs each):
 | 88 | mirrored | 0.91 | 1.26 |
 
 Right stays above left after mirroring, so **the bias is in LingBot, not in the scene layout**.
-Not yet checked on upstream's own example (`lingbot-world` demo poses).
+
+By leg (2026-10-28, from `figures/cam_bias/legs.csv`; 8 legs per cell, both scenes and images):
+the first turn is followed symmetrically and close to as commanded; the bias appears after it.
+
+| leg | left | right |
+|-----|------|-------|
+| 1 | 1.05 | 1.10 |
+| 2 | 0.79 | 1.29 |
+| 3 | 0.78 | 1.43 |
+| 4 | 0.82 | 1.43 |
+
+Checked on upstream's own camera paths below.
+
+## Left/right bias on upstream's own camera paths (2026-10-28)
+
+Question: is the bias an artifact of our side (canonical actions -> c2w in
+`wmh/workloads/camera.py`, our intrinsics in `configs/models/lingbot.yaml`)? These runs skip
+both: the adapter's `meta.camera_dir` path feeds the example's per-frame `poses.npy` and
+`intrinsics.npy` to the model as upstream does, with the example's image and prompt.
+
+Setup: `configs/workloads/upstream_cam.yaml` (`upstream_camera` builder, `base_example:`),
+`configs/experiments/cam_bias_upstream.yaml`; `figures/cam_bias_upstream/`.
+- Examples 03, 04 (the ones upstream's `run_fast.sh` runs with the Fast checkpoint; 22 and
+  44 chunks) and 01 (base-model example, 47 chunks), each original + mirrored, seeds 0, 1,
+  `sink_window` sink 1 window 8 (as `cam_bias`). 12 runs.
+- **Rotation-only**: translation is dropped (`camera_rotation_only`), because the camera
+  scorer recovers rotation from homographies and the examples translate a lot. So this
+  tests upstream's rotations, intrinsics, image and prompt, not its full trajectory; the
+  03/04 prompts describe forward motion the camera no longer makes.
+- Mirror: poses conjugated by diag(-1, 1, 1) (`camera_mirror`) with the flipped image.
+- Commanded camera per chunk = the example's pose at the chunk's last frame (`workload.poses`,
+  frames 8, 20, 32, ...), not integrated from actions.
+- Legs under 10 deg of commanded yaw are dropped (`MIN_LEG_DEG`); `summary.csv` also has a
+  pooled gain (total generated / total commanded yaw per direction).
+- Commanded yaw, right / left (deg): 01 73 / 350, 03 286 / 113, 04 107 / 138 (swapped when mirrored).
+- Caveats: 01's fx zooms ~6% over the session, scorer uses the mean K (~1.5% gain error per
+  20% focal error, see `wmh/eval/camera.py`). Skipped 00/05 (pitch to +-88 deg) and 02 (23 deg roll).
+
+Jobs: parity re-check 22107660 (passed: adapter now loads `camera_dir` via `load_camera_dir`),
+runs 22107661 (array 0-11), camera-scored on the login node (`evaluate.py --scorers camera`).
+
+**Result: the cam_swing bias does not reproduce. On upstream's paths LingBot under-turns in
+both directions, and which direction looks stronger flips with the mirror, so it follows the
+path, not left vs right.**
+
+Tracking quality decides what can be read (failed frame steps count as no rotation, so they
+bias gains down):
+
+| example | failed steps | median inliers | usable? |
+|---------|--------------|----------------|---------|
+| 01 | 87-145 / 560 (16-26%) | 126-229 | no |
+| 03 | 76-105 / 260 (29-40%) | 98-229 | no |
+| 04 | 41-54 / 524 (8-10%) | 1157-1648 | yes, with care |
+
+(cam_swing: 0 failed steps, ~520-560 inliers.) In 01 and 03 the model does not hold a fixed
+viewpoint: 01 drifts around Stonehenge as its prompt says ("a slow panoramic sweep around"),
+03 morphs (mountains and a rocky foreground appear) and moves toward the tree, so the
+rotation-only homography fails. Visually, 03 hardly turns: ~90 deg commanded by frame 80,
+the tree is still centred. Its gains (0.1-0.2) are qualitatively right, numerically unreliable.
+
+Example 04, pooled gain (generated / commanded yaw) by leg position, 2 seeds:
+
+| legs | image | direction | commanded | gain |
+|------|-------|-----------|-----------|------|
+| first | original | left | -135 deg | 0.72 |
+| first | mirrored | right | 135 deg | 0.65 |
+| later | original | right | 196 deg | 0.20 |
+| later | original | left | -79 deg | 0.03 |
+| later | mirrored | left | -196 deg | 0.21 |
+| later | mirrored | right | 79 deg | 0.05 |
+
+The first big turn (~68 deg over 8 chunks) is followed at ~0.7x either way; later turns
+barely register, and some legs turn the wrong way (gains down to -0.47). Mirroring swaps the
+directions and the gains go with the leg, not the direction. Full per-leg table:
+`figures/cam_bias_upstream/legs.csv`, `summary.csv`.
+
+Reading: cam_swing (right 1.3x, left 0.85x, model-side per the mirror test) is a regime where
+LingBot follows turns at all; on upstream's own rotations it mostly doesn't, so there is no
+left/right signal to confirm or refute. Common to both: the first turn of a session is
+followed about symmetrically (cam_swing 1.05 / 1.10, upstream 04 0.72 / 0.65); what comes
+after goes wrong, asymmetric in cam_swing, ignored on upstream's paths. Whether that depends
+on the KV cache contents (window 8 here) is untested. Caveats: rotation-only replay is off-distribution for
+these prompts (03/04 describe forward motion); one usable example; the scorer cannot measure
+sessions where the model translates. Testing upstream's full paths (with translation) needs a
+general pose estimator (MegaSAM, already a TODO).

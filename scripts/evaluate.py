@@ -36,11 +36,13 @@ def evaluate(run: Path, scorers: list[str], done: dict) -> dict:
     if "revisit" in scorers and "revisit_lpips" not in result and workload.revisit_pairs:
         from wmh.eval.revisit import revisit_lpips
         result["revisit_lpips"] = revisit_lpips(run, workload.revisit_pairs)
-    intrinsics = cfg["model"].get("intrinsics")
+    # Workloads replaying an upstream camera path carry that path's intrinsics.
+    intrinsics = workload.meta.get("intrinsics") or cfg["model"].get("intrinsics")
     if "camera" in scorers and "camera" not in result and intrinsics:
         from wmh.eval.camera import rotation_only, score_run
         if rotation_only(workload.chunk_actions):
-            result["camera"] = score_run(run, workload.chunk_actions, workload.revisit_pairs, intrinsics)
+            result["camera"] = score_run(run, workload.chunk_actions, workload.revisit_pairs, intrinsics,
+                                         cmd_poses=workload.poses)
     return result
 
 
