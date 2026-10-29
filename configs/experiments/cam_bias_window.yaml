@@ -1,0 +1,19 @@
+# Does LingBot's cam_swing left/right bias (from leg 2 on, docs/results/rq2.md) depend on the
+# KV cache? Same workloads and seeds as cam_bias.yaml, across cache budgets. Legs are 10 chunks,
+# so windows >= 10 hold the whole previous leg; window 0 keeps only the sink chunk; window 8
+# repeats cam_bias. `full` OOMs at chunk 39 on a B200 (41 chunks): legs 1-3 whole, leg 4 cut short.
+name: cam_bias_window
+models: [lingbot]
+workloads: [cam_swing_5_left_m0, cam_swing_5_left_m1, cam_swing_5_right_m0, cam_swing_5_right_m1,
+            cam_swing_88_left_m0, cam_swing_88_left_m1, cam_swing_88_right_m0, cam_swing_88_right_m1]
+policies:
+  - {name: sink_window, sink: 1, window: 0}
+  - {name: sink_window, sink: 1, window: 1}
+  - {name: sink_window, sink: 1, window: 2}
+  - {name: sink_window, sink: 1, window: 4}
+  - {name: sink_window, sink: 1, window: 8}
+  - {name: sink_window, sink: 1, window: 16}
+  - {name: sink_window, sink: 1, window: 32}
+  - {name: full}
+seeds: [0, 1]
+modes: [clean]

@@ -1,7 +1,7 @@
 {
-  "fingerprint": "0a0d8e93a7b4b8529aa04ae28129ebcd65df8374d9cf2f0657eecb54dabd1629",
-  "built_at": "2026-10-25T18:59:03+00:00",
-  "git_commit": "ff3adc1",
+  "fingerprint": "e4b9109e07945cd46193553c8bd0932b821632c6f3ed70351fe381deeadb7be1",
+  "built_at": "2026-10-28T21:35:13+00:00",
+  "git_commit": "6ad1436",
   "script": "rq1_scaling",
   "runs": [
     "lingbot/smoke_canonical_x100/full/clean-seed0",

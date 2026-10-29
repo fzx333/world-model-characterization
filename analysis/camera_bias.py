@@ -9,8 +9,10 @@ leg's gain is generated over commanded yaw change. Legs under MIN_LEG_DEG of com
 (upstream paths have many tiny ones) are left out: their gain is mostly tracking noise. One panel per base scene: gains of left and right legs, for the
 original image and its mirror. A bias in the model keeps right above left (or the reverse) in
 both; a bias from the scene's layout flips with the mirror.
-Writes legs.csv (one row per leg) and summary.csv (mean gain per scene x image x direction,
-and `pooled`: total generated over total commanded yaw, so long legs weigh more).
+Writes legs.csv (one row per leg) and summary.csv (mean gain per policy x scene x image x
+direction, and `pooled`: total generated over total commanded yaw, so long legs weigh more).
+With several cache policies (cam_bias_window.yaml) it instead plots gain by leg x cache budget
+and writes by_window.csv. A run that OOMs (`full`) ends with a short leg; `chunks` says how long.
 """
 
 from __future__ import annotations
@@ -39,7 +41,8 @@ def legs(cam: pd.DataFrame) -> pd.DataFrame:
         cmd, gen = g.cmd_yaw.to_numpy(), g.gen_yaw.to_numpy()
         step = np.sign(np.round(np.diff(cmd), 6))          # step[i]: chunk i -> i + 1
         m = NAME.search(wl)
-        run = {"workload": wl, "policy": policy, "seed": seed, "scene": m["case"] if m else wl,
+        run = {"workload": wl, "policy": policy, "window": g.get("policy_window", pd.Series([np.nan])).iloc[0],
+               "seed": seed, "scene": m["case"] if m else wl,
                "image": "mirrored" if m and m["mirror"] == "1" else "original", "first": m and m["first"]}
         # A leg spans chunks [start, end] over which the commanded yaw keeps one direction.
         bounds = [0] + [i for i in range(1, len(step)) if step[i] != step[i - 1]] + [len(step)]
@@ -49,7 +52,7 @@ def legs(cam: pd.DataFrame) -> pd.DataFrame:
                 continue
             n += 1
             d_cmd, d_gen = cmd[end] - cmd[start], gen[end] - gen[start]
-            rows.append({**run, "leg": n, "direction": "right" if d_cmd > 0 else "left",
+            rows.append({**run, "leg": n, "chunks": end - start, "direction": "right" if d_cmd > 0 else "left",
                          "cmd_deg": d_cmd, "gen_deg": d_gen, "gain": d_gen / d_cmd})
     return pd.DataFrame(rows)
 
@@ -84,6 +87,53 @@ def plot(lg: pd.DataFrame, title: str, out: Path) -> Path:
     return style.finish(fig, title, handles, labels, out)
 
 
+def by_window(lg: pd.DataFrame) -> pd.DataFrame:
+    """Mean gain per cache policy x leg x direction (all scenes, images and seeds)."""
+    by = lg.groupby(["policy", "window", "leg", "direction"], dropna=False)
+    out = by.gain.agg(["count", "mean", "std"])
+    out["chunks"] = by.chunks.mean()
+    return out.reset_index()
+
+
+def plot_windows(lg: pd.DataFrame, title: str, out: Path) -> Path:
+    """One panel per leg: gain of left and right turns against cache budget (sink_window by
+    window, then full). A short leg (run ended by OOM) gets a hollow marker."""
+    pol = lg.drop_duplicates("policy")
+    order = sorted(pol.policy, key=lambda p: (p.startswith("full"), pol.set_index("policy").window.get(p) or 0))
+    win = pol.set_index("policy").window
+    labels = [f"{int(win[p])}" if pd.notna(win[p]) else p for p in order]
+    bw = by_window(lg)
+    full_len = lg.groupby("leg").chunks.max()
+    legs_ = sorted(lg.leg.unique())
+    fig, axes = style.subplots(1, len(legs_), figsize=(3.6 * len(legs_), 4.2), sharey=True, squeeze=False)
+    colors = {"left": SERIES[0], "right": SERIES[1]}
+    for ax, leg in zip(axes[0], legs_):
+        style.panel_title(ax, f"Leg {leg}" + (" (first turn)" if leg == 1 else ""))
+        for direction in ("left", "right"):
+            g = bw[(bw.leg == leg) & (bw.direction == direction)].set_index("policy").reindex(order)
+            x = np.arange(len(order))
+            ax.plot(x, g["mean"], color=colors[direction], label=f"{direction} turns", **style.LINE)
+            short = (g.chunks < full_len[leg]).to_numpy()
+            ax.plot(x[~short], g["mean"][~short], "o", color=colors[direction], markersize=5)
+            ax.plot(x[short], g["mean"][short], "o", color=colors[direction], markersize=6,
+                    markerfacecolor=style.SURFACE, markeredgewidth=1.5)
+            ax.fill_between(x, g["mean"] - g["std"], g["mean"] + g["std"], color=colors[direction], alpha=0.12,
+                            linewidth=0)
+        # windows >= one leg (10 chunks) hold the whole previous leg
+        split = next((i for i, p in enumerate(order) if not pd.notna(win[p]) or win[p] >= full_len.max()), None)
+        if split:
+            ax.axvline(split - 0.5, color=TEXT_2, linewidth=1, linestyle=(0, (1, 3)))
+            ax.annotate("holds a whole leg →", (split - 0.45, 1), xycoords=("data", "axes fraction"),
+                        va="top", fontsize=7, color=TEXT_2)
+        ax.axhline(1, color=TEXT_2, linewidth=1, linestyle=(0, (4, 3)))
+        ax.set_xticks(range(len(order)))
+        ax.set_xticklabels(labels, fontsize=8)
+        ax.set_xlabel("sink_window window (chunks)", fontsize=9, color=TEXT_2)
+    axes[0, 0].set_ylabel("Turn gain (generated / commanded yaw)", fontsize=9, color=TEXT_2)
+    handles, lbls = axes[0, 0].get_legend_handles_labels()
+    return style.finish(fig, title, handles, lbls, out)
+
+
 def make(runs: Path, out: Path) -> list[Path]:
     cam = load_camera(runs)
     if cam.empty:
@@ -93,15 +143,23 @@ def make(runs: Path, out: Path) -> list[Path]:
     lg = legs(cam)
     written = [out / "legs.csv", out / "summary.csv"]
     lg.to_csv(written[0], index=False, float_format="%.4f")
-    by = lg.groupby(["scene", "image", "direction"])
+    by = lg.groupby(["policy", "scene", "image", "direction"])
     summary = by.gain.agg(["count", "mean", "std", "min", "max"])
     summary["pooled"] = by.gen_deg.sum() / by.cmd_deg.sum()
     summary.reset_index().to_csv(written[1], index=False, float_format="%.4f")
+    windows = lg.policy.nunique() > 1
+    if windows:
+        written.append(out / "by_window.csv")
+        by_window(lg).to_csv(written[-1], index=False, float_format="%.4f")
     for (model, gpu), g in cam.groupby(["model", "gpu"], dropna=False):
         tag = f"{model}_{str(gpu).replace(' ', '_')}"
         sub = lg[lg.workload.isin(g.workload.unique())]
-        written.append(plot(sub, f"Camera following · {model} on {gpu} · turn gain by direction (clean)",
-                            out / f"{tag}.png"))
+        if windows:
+            written.append(plot_windows(sub, f"Camera following · {model} on {gpu} · turn gain by leg and "
+                                        "cache budget (clean; mean ± sd)", out / f"{tag}_window.png"))
+        else:
+            written.append(plot(sub, f"Camera following · {model} on {gpu} · turn gain by direction (clean)",
+                                out / f"{tag}.png"))
     return written
 
 

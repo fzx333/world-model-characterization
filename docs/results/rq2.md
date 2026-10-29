@@ -110,7 +110,8 @@ the first turn is followed symmetrically and close to as commanded; the bias app
 | 3 | 0.78 | 1.43 |
 | 4 | 0.82 | 1.43 |
 
-Checked on upstream's own camera paths below.
+Checked on upstream's own camera paths below, and against the cache budget in
+[Left/right bias vs KV cache budget](#leftright-bias-vs-kv-cache-budget-2026-10-28).
 
 ## Left/right bias on upstream's own camera paths (2026-10-28)
 
@@ -184,3 +185,53 @@ on the KV cache contents (window 8 here) is untested. Caveats: rotation-only rep
 these prompts (03/04 describe forward motion); one usable example; the scorer cannot measure
 sessions where the model translates. Testing upstream's full paths (with translation) needs a
 general pose estimator (MegaSAM, already a TODO).
+
+## Left/right bias vs KV cache budget (2026-10-28)
+
+Question: the cam_swing bias starts at leg 2 (above). Does it depend on what the cache holds?
+`configs/experiments/cam_bias_window.yaml`: the 8 `cam_bias` workloads x seeds 0, 1 x
+`sink_window` sink 1, window 0/1/2/4/8/16/32 and `full` = 128 runs. Jobs 22118437-22118443,
+22118449 (one per policy, B200, 26 min (window 0) to 76 min (`full`)); camera-scored by
+22118450 (CPU). `figures/cam_bias_window/` (`_window.png`, `by_window.csv`, `legs.csv`).
+- Legs are 10 chunks, so windows >= 16 hold the whole previous leg; window 0 keeps only the
+  conditioning frames + chunk 0 (the still opening view).
+- `full` OOMs as expected (13 runs after 39 chunks, 3 after 38): legs 1-3 whole, leg 4 cut to
+  7-8 of 10 chunks (hollow markers in the figure).
+- Window 8 reproduces `cam_bias` exactly (same gains to 2 decimals): runs are deterministic.
+
+Mean gain (8 legs per cell: 2 scenes x 2 images x 2 seeds; at a given leg position each
+direction comes only from the runs that started that way):
+
+| window | leg 1 L / R | leg 2 L / R | leg 3 L / R | leg 4 L / R |
+|--------|-------------|-------------|-------------|-------------|
+| 0 † | 0.61 / 0.84 | 0.46 / 0.75 | 0.34 / 0.73 | 0.25 / 0.75 |
+| 1 | 1.14 / 1.11 | 1.09 / 1.17 | 0.99 / 1.12 | 0.97 / 1.18 |
+| 2 | 1.14 / 1.09 | 1.00 / 1.17 | 0.97 / 1.25 | 0.93 / 1.27 |
+| 4 | 1.08 / 1.12 | 1.00 / 1.28 | 0.88 / 1.30 | 0.90 / 1.38 |
+| 8 | 1.05 / 1.10 | 0.79 / 1.29 | 0.78 / 1.43 | 0.82 / 1.43 |
+| 16 | 1.05 / 1.10 | 0.78 / 1.42 | 0.76 / 1.53 | 0.69 / 1.61 |
+| 32 | 1.05 / 1.10 | 0.78 / 1.44 | 0.72 / 1.40 | 0.64 / 1.45 |
+| full | 1.04 / 1.10 | 0.80 / 1.40 | 0.72 / 1.38 | 0.62 / 1.43 (short) |
+
+**Result: the bias depends on the cache.** With 1-2 chunks of history LingBot follows every
+leg within ~0.2 of the command, nearly symmetric; the right-minus-left gap grows with the window
+and saturates once the window holds a whole leg (legs 2-4 mean gap: w1 0.14, w2 0.26, w4 0.39,
+w8 0.59, w16 0.78, w32 0.71, full 0.69). It grows on both sides: right overshoots more and left
+undershoots more. Leg 1 stays symmetric at every window >= 1 (gap <= 0.06). The trend holds in
+each scene x image cell (gap at w1 0.05-0.24 vs w16 0.70-0.85, right > left in mirrored images
+too) and in both seeds. So the asymmetry is something LingBot builds up from the turns it can
+still see in its cache, not a fixed left/right miscalibration. Less cache also means better
+camera following here, consistent with the rq2_sweep camera error (window 2 best).
+
+† Window 0 is not comparable: with only the sink in cache, LingBot cuts the picture at almost
+every chunk boundary (35-45 failed frame steps per run vs 0-1 at other windows; 581 of 647
+failures are the first step of a chunk), and failed steps count as zero rotation. Gains from
+within-chunk steps only (vs 11/12 of the command) run 0-0.07 above the table at windows >= 1,
+same pattern. Within chunks, window 0 still under-turns (left 0.30-0.67, right 0.80-0.91), left
+below right in both images. Since its cache never changes, window 0's drift from leg to leg can't come from cache
+contents; a candidate is the growing positional distance to the sink chunk (original positions
+are kept), untested.
+
+Caveats: rotation-only in-place turns on two scenes; gains scale with the assumed focal length
+(asymmetry and ordering don't). Did not test whether it is *which* turns are in the cache (e.g.
+a cache holding only right turns) or simply how many chunks of history, nor sink 0.

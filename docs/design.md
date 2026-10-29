@@ -145,7 +145,7 @@ Done (plumbing, tested):
   `adapters/lingbot.py` incl. eviction; `tests/test_parity.py` bit-exact vs upstream on B200
   ([rq1](results/rq1.md#parity-and-upstream-demo-lingbot-b200-2026-10-24))
 - B200 site setup ([setup](setup.md#uva-hpc-b200-2026-10-24)); `wm-eval` env; scorers `revisit`, `camera`
-- Figures pipeline (`scripts/make_figures.py`); `rq1_scaling`, `rq2_pareto`, `cam_bias` implemented
+- Figures pipeline (`scripts/make_figures.py`); `rq1_scaling`, `rq2_pareto`, `cam_bias` (incl. leg x window view) implemented
 
 Results so far (LingBot, B200):
 - RQ1: `native`/`full` OOM at chunk 38; attention kernel is >50% of chunk time from chunk 7,
@@ -160,6 +160,10 @@ Results so far (LingBot, B200):
 - RQ2: on upstream's own camera paths (rotation-only) the bias doesn't reproduce: LingBot
   follows the first turn ~0.7x, later ones ~0.05-0.2x, either direction; only example 04 tracks
   reliably ([rq2](results/rq2.md#leftright-bias-on-upstreams-own-camera-paths-2026-10-28))
+- RQ2: the cam_swing bias depends on the KV cache: windows 1-2 follow every leg nearly
+  symmetrically; the right-left gap grows with the window and saturates once it holds a whole
+  leg (legs 2-4: 0.14 at window 1 -> 0.78 at 16); window 0 breaks at chunk boundaries
+  ([rq2](results/rq2.md#leftright-bias-vs-kv-cache-budget-2026-10-28), `figures/cam_bias_window/`)
 
 In progress:
 - H100 (CS cluster): upstream demo + parity test queued as of 2026-10-21, not yet run there.
@@ -191,5 +195,5 @@ Placeholders to fill:
    LPIPS is flat across budgets, dominated by camera drift); ~~camera scorer, estimator validation,
    aligned-pair LPIPS in `rq2_pareto`~~ (no cache benefit on aligned pairs either); ~~left/right
    bias: model or scene~~ (model; mirror experiment, `figures/cam_bias/`). Next: check the bias on
-   ~~upstream's own example~~ (doesn't reproduce; LingBot barely follows later turns there); pose estimator (e.g. MegaSAM) for translation loops; WBench scorers.
+   ~~upstream's own example~~ (doesn't reproduce; LingBot barely follows later turns there); ~~bias vs cache budget~~ (grows with the window, `cam_bias_window`); pose estimator (e.g. MegaSAM) for translation loops; WBench scorers.
 5. Matrix-Game and HY-World adapters.

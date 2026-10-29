@@ -35,3 +35,8 @@ figures:
     script: camera_bias          # same, on upstream's own camera paths (rotation-only)
     runs: runs/cam_bias_upstream
     out: figures/cam_bias_upstream
+
+  - name: cam_bias_window
+    script: camera_bias          # same, cam_swing across cache budgets: gain by leg x window
+    runs: runs/cam_bias_window
+    out: figures/cam_bias_window
