@@ -174,3 +174,34 @@ def test_camera_bias_legs(tmp_path):
     by_dir = legs.groupby("direction").gain.mean()
     assert by_dir["left"] == pytest.approx(0.5) and by_dir["right"] == pytest.approx(1.5)
     assert legs[legs.workload.str.contains("right")].direction.tolist() == ["right", "left"]
+
+
+def test_camera_bias_pause(tmp_path):
+    """Pause view: legs stay numbered 1..4 across still chunks, and pauses don't pool."""
+    runs, out = tmp_path / "runs", tmp_path / "fig"
+    for wl, pause in (("cam_swing_5_left_m0", 0), ("cam_pause2_5_left_m0", 2)):
+        s = RunSpec("cam_bias_pause", {"name": "lingbot"}, {"name": wl}, {"name": "sink_window", "window": 1}, 0,
+                    "clean")
+        d = runs / s.run_id
+        d.mkdir(parents=True)
+        (d / "config.yaml").write_text(yaml.safe_dump(s.to_dict()))
+        (d / "meta.json").write_text(json.dumps({"gpu": "Fake GPU"}))
+        cmd, gen, g = [0.0], [0.0], 1.0 if pause else 0.5   # left legs at gain 1 after a pause, else 0.5
+        for leg, sign in enumerate((-1, 1, -1, 1)):
+            for _ in range(pause if leg else 0):
+                cmd.append(cmd[-1]), gen.append(gen[-1])
+            for _ in range(2):
+                cmd.append(cmd[-1] + sign * 10.0)
+                gen.append(gen[-1] + sign * 10.0 * (1.0 if sign > 0 or leg == 0 else g))
+        n = len(cmd)
+        cam = {"chunk_end_frame": list(range(n)), "frame_yaw": gen, "frame_pitch": [0.0] * n,
+               "cmd_yaw": cmd, "cmd_pitch": [0.0] * n, "pair_offset_deg": {}}
+        (d / "eval.json").write_text(json.dumps({"camera": cam}))
+        (d / "DONE").touch()
+    entry = {"name": "cam_bias_pause", "script": "camera_bias", "runs": str(runs), "out": str(out)}
+    assert mf.build(entry) == "built (4 files)"
+
+    import pandas as pd
+    bp = pd.read_csv(out / "by_pause.csv").set_index(["pause", "leg"])
+    assert list(bp.loc[2].index) == [1, 2, 3, 4]
+    assert bp.loc[(0, 3), "left_mean"] == pytest.approx(0.5) and bp.loc[(2, 3), "left_mean"] == pytest.approx(1.0)

@@ -9,10 +9,12 @@ leg's gain is generated over commanded yaw change. Legs under MIN_LEG_DEG of com
 (upstream paths have many tiny ones) are left out: their gain is mostly tracking noise. One panel per base scene: gains of left and right legs, for the
 original image and its mirror. A bias in the model keeps right above left (or the reverse) in
 both; a bias from the scene's layout flips with the mirror.
-Writes legs.csv (one row per leg) and summary.csv (mean gain per policy x scene x image x
+Writes legs.csv (one row per leg) and summary.csv (mean gain per policy x pause x scene x image x
 direction, and `pooled`: total generated over total commanded yaw, so long legs weigh more).
 With several cache policies (cam_bias_window.yaml) it instead plots gain by leg x cache budget
 and writes by_window.csv. A run that OOMs (`full`) ends with a short leg; `chunks` says how long.
+With still pauses between legs (cam_bias_pause.yaml) it plots the right-minus-left gap by leg,
+one line per pause and one panel per window, and writes by_pause.csv.
 """
 
 from __future__ import annotations
@@ -27,9 +29,10 @@ import style
 from load import load_camera
 from style import SERIES, TEXT_2
 
-# Workload names: cam_swing_<case>_<first>_m<0|1> (cam_swing.yaml), upstream_cam_<example>_m<0|1>
-# (upstream_cam.yaml)
+# Workload names: cam_swing_<case>_<first>_m<0|1> (cam_swing.yaml), cam_pause<n>_<case>_<first>_m<0|1>
+# (cam_pause.yaml), upstream_cam_<example>_m<0|1> (upstream_cam.yaml)
 NAME = re.compile(r"_(?P<case>\d+)(?:_(?P<first>left|right))?_m(?P<mirror>[01])$")
+PAUSE = re.compile(r"^cam_pause(\d+)_")
 MIN_LEG_DEG = 10.0
 
 
@@ -40,10 +43,11 @@ def legs(cam: pd.DataFrame) -> pd.DataFrame:
         g = g.sort_values("chunk_idx")
         cmd, gen = g.cmd_yaw.to_numpy(), g.gen_yaw.to_numpy()
         step = np.sign(np.round(np.diff(cmd), 6))          # step[i]: chunk i -> i + 1
-        m = NAME.search(wl)
+        m, p = NAME.search(wl), PAUSE.search(wl)
         run = {"workload": wl, "policy": policy, "window": g.get("policy_window", pd.Series([np.nan])).iloc[0],
                "seed": seed, "scene": m["case"] if m else wl,
-               "image": "mirrored" if m and m["mirror"] == "1" else "original", "first": m and m["first"]}
+               "image": "mirrored" if m and m["mirror"] == "1" else "original", "first": m and m["first"],
+               "pause": int(p[1]) if p else 0}
         # A leg spans chunks [start, end] over which the commanded yaw keeps one direction.
         bounds = [0] + [i for i in range(1, len(step)) if step[i] != step[i - 1]] + [len(step)]
         n = 0
@@ -134,6 +138,38 @@ def plot_windows(lg: pd.DataFrame, title: str, out: Path) -> Path:
     return style.finish(fig, title, handles, lbls, out)
 
 
+def by_pause(lg: pd.DataFrame) -> pd.DataFrame:
+    """Mean gain of left and right legs, and right - left, per window x pause x leg."""
+    g = lg.groupby(["window", "pause", "leg", "direction"]).gain.agg(["count", "mean"]).unstack("direction")
+    g.columns = [f"{d}_{stat}" for stat, d in g.columns]
+    g["gap"] = g.right_mean - g.left_mean
+    return g.reset_index()
+
+
+def plot_pause(lg: pd.DataFrame, title: str, out: Path) -> Path:
+    """One panel per window: right - left gain gap by leg, one line per pause length. Pauses
+    longer than the window (the previous turn is evicted before the next leg) are solid."""
+    bp = by_pause(lg)
+    windows, pauses = sorted(bp.window.unique()), sorted(bp.pause.unique())
+    fig, axes = style.subplots(1, len(windows), figsize=(4 * len(windows), 4.2), sharey=True, squeeze=False)
+    for ax, w in zip(axes[0], windows):
+        style.panel_title(ax, f"window {int(w)}")
+        for color, pause in zip(SERIES, pauses):
+            g = bp[(bp.window == w) & (bp.pause == pause)]
+            evicts = pause > w
+            ax.plot(g.leg, g.gap, "o", color=color, linestyle="-" if evicts else (0, (4, 2)),
+                    label=f"pause {pause}" + (" (no pause)" if pause == 0 else ""), markersize=5,
+                    **{k: v for k, v in style.LINE.items() if k != "solid_capstyle"})
+        ax.axhline(0, color=TEXT_2, linewidth=1, linestyle=(0, (4, 3)))
+        ax.annotate("symmetric", (1, 0), xycoords=("axes fraction", "data"), xytext=(-2, 3),
+                    textcoords="offset points", ha="right", fontsize=8, color=TEXT_2)
+        ax.set_xticks(sorted(bp.leg.unique()))
+        ax.set_xlabel("leg (solid: pause > window)", fontsize=9, color=TEXT_2)
+    axes[0, 0].set_ylabel("Right - left turn gain", fontsize=9, color=TEXT_2)
+    handles, labels = axes[0, 0].get_legend_handles_labels()
+    return style.finish(fig, title, handles, labels, out)
+
+
 def make(runs: Path, out: Path) -> list[Path]:
     cam = load_camera(runs)
     if cam.empty:
@@ -143,18 +179,25 @@ def make(runs: Path, out: Path) -> list[Path]:
     lg = legs(cam)
     written = [out / "legs.csv", out / "summary.csv"]
     lg.to_csv(written[0], index=False, float_format="%.4f")
-    by = lg.groupby(["policy", "scene", "image", "direction"])
+    by = lg.groupby(["policy", "pause", "scene", "image", "direction"])
     summary = by.gain.agg(["count", "mean", "std", "min", "max"])
     summary["pooled"] = by.gen_deg.sum() / by.cmd_deg.sum()
     summary.reset_index().to_csv(written[1], index=False, float_format="%.4f")
-    windows = lg.policy.nunique() > 1
-    if windows:
+    pauses = lg.pause.nunique() > 1
+    windows = lg.policy.nunique() > 1 and not pauses
+    if pauses:
+        written.append(out / "by_pause.csv")
+        by_pause(lg).to_csv(written[-1], index=False, float_format="%.4f")
+    elif windows:
         written.append(out / "by_window.csv")
         by_window(lg).to_csv(written[-1], index=False, float_format="%.4f")
     for (model, gpu), g in cam.groupby(["model", "gpu"], dropna=False):
         tag = f"{model}_{str(gpu).replace(' ', '_')}"
         sub = lg[lg.workload.isin(g.workload.unique())]
-        if windows:
+        if pauses:
+            written.append(plot_pause(sub, f"Camera following · {model} on {gpu} · does a still pause "
+                                      "reset the left/right bias? (clean)", out / f"{tag}_pause.png"))
+        elif windows:
             written.append(plot_windows(sub, f"Camera following · {model} on {gpu} · turn gain by leg and "
                                         "cache budget (clean; mean ± sd)", out / f"{tag}_window.png"))
         else:

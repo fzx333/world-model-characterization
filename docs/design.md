@@ -164,6 +164,11 @@ Results so far (LingBot, B200):
   symmetrically; the right-left gap grows with the window and saturates once it holds a whole
   leg (legs 2-4: 0.14 at window 1 -> 0.78 at 16); window 0 breaks at chunk boundaries
   ([rq2](results/rq2.md#leftright-bias-vs-kv-cache-budget-2026-10-28), `figures/cam_bias_window/`)
+- RQ2: a still pause longer than the window does not reset the cam_swing bias (window 4,
+  pause 12: legs 2-4 gap 0.48 vs leg 1 0.13); pauses shrink it as much when the turn stays in
+  cache (window 32), so it is not only the cached turns; same-seed sessions of different
+  length get different noise ([rq2](results/rq2.md#does-a-still-pause-reset-the-bias-2026-10-28),
+  `figures/cam_bias_pause/`)
 
 In progress:
 - H100 (CS cluster): upstream demo + parity test queued as of 2026-10-21, not yet run there.

@@ -219,8 +219,10 @@ and saturates once the window holds a whole leg (legs 2-4 mean gap: w1 0.14, w2 
 w8 0.59, w16 0.78, w32 0.71, full 0.69). It grows on both sides: right overshoots more and left
 undershoots more. Leg 1 stays symmetric at every window >= 1 (gap <= 0.06). The trend holds in
 each scene x image cell (gap at w1 0.05-0.24 vs w16 0.70-0.85, right > left in mirrored images
-too) and in both seeds. So the asymmetry is something LingBot builds up from the turns it can
-still see in its cache, not a fixed left/right miscalibration. Less cache also means better
+too) and in both seeds. So the asymmetry grows with the cache budget and is not a fixed
+left/right miscalibration; but it does not need the previous turn in cache (still pauses
+longer than the window don't reset it, [below](#does-a-still-pause-reset-the-bias-2026-10-28)),
+so the cached turns are not the whole mechanism. Less cache also means better
 camera following here, consistent with the rq2_sweep camera error (window 2 best).
 
 † Window 0 is not comparable: with only the sink in cache, LingBot cuts the picture at almost
@@ -235,3 +237,61 @@ are kept), untested.
 Caveats: rotation-only in-place turns on two scenes; gains scale with the assumed focal length
 (asymmetry and ordering don't). Did not test whether it is *which* turns are in the cache (e.g.
 a cache holding only right turns) or simply how many chunks of history, nor sink 0.
+
+## Does a still pause reset the bias? (2026-10-28)
+
+Question: the right-left gap grows with how much of the previous leg the cache holds (above).
+If LingBot's bias comes from the turns in its cache, a pause of still chunks longer than the
+window between legs should evict the previous turn and bring legs 2-4 back to leg 1's symmetry.
+`turn_swing(pause=N)` puts N still chunks between consecutive legs (`configs/workloads/cam_pause.yaml`,
+41 + 3N chunks). `configs/experiments/cam_bias_pause.yaml`: the 8 cam_swing scene x first x
+mirror combinations at pause 0 / 6 / 12 x `sink_window` sink 1, window 4 / 8 / 32 x seeds 0, 1
+= 144 runs.
+- Window 4: both pauses evict the previous turn. Window 8: pause 12 does, pause 6 doesn't.
+  Window 32 (control): the previous turn stays in cache across either pause, so a reset there
+  would point at time/position since the turn, not cache contents.
+- Pause 0 repeats `cam_bias_window`: all 192 legs match it within 0.0015 gain (deterministic).
+- `full` left out: it OOMs at chunk ~38, before leg 3 with any pause.
+
+Jobs 22164851-22164856 (B200, one per window x seed), camera scoring 22164857 and figures
+22164858 chained after them. (First submission 22127134-22127139 ran only the pause-0 runs:
+the cam_pause workloads hadn't been built, `scripts/build_workloads.py cam_pause`.) Output: `figures/cam_bias_pause/` (`_pause.png`: right-left gap
+by leg, one line per pause, one panel per window; `by_pause.csv`).
+
+All 144 runs completed (window 4: 56 min, 8: 69 min, 32: 130 min per 16-run job); every leg
+whole (10 chunks). One run tracks badly (cam_pause12_5_right_m1, window 32, seed 1: 80 failed
+steps, leg 4 gain 0.16); dropping it moves no cell below by more than 0.01. During pauses the
+generated camera drifts 1-2 deg per still chunk; leg gains don't include pause chunks.
+
+Right-minus-left mean gain (8 legs per direction per cell; legs 2-4 pooled):
+
+| window | leg 1, pause 0 / 6 / 12 | legs 2-4, pause 0 / 6 / 12 |
+|--------|-------------------------|----------------------------|
+| 4 | 0.04 / -0.06 / 0.13 | 0.39 / 0.29 / **0.48** |
+| 8 | 0.05 / -0.02 / 0.15 | 0.59 / 0.48 / **0.35** |
+| 32 | 0.06 / -0.02 / 0.15 | 0.71 / 0.46 / 0.39 |
+
+Bold: pause longer than the window (the previous turn is evicted before the next leg starts).
+
+**Result: a pause longer than the window does not reset the bias.** At window 4 a 12-chunk
+pause (3x the window) leaves legs 2-4 at a 0.48 gap, no smaller than without a pause (0.39),
+and far above leg 1. By leg (`_pause.png`), window 4 pauses do lower leg 2 (0.28 -> 0.10 / 0.18,
+within the leg-1 noise below), but legs 3-4 climb back to or past no-pause (pause 12: 0.46,
+0.80). Pauses do shrink the gap at windows 8 and 32, but as much at window 32,
+where the previous turn stays in cache (0.71 -> 0.39), as at window 8 where pause 12 evicts it
+(0.59 -> 0.35). So whatever shrinks it is time since the turn, not eviction. The same pattern
+holds in both seeds and in 3 of the 4 scene x image cells at window 4 (scene 88 original:
+0.29 / 0.53 / 0.72; scene 5 mirrored 0.48 / 0.42 / 0.49; scene 88 mirrored 0.40 / -0.01 /
+0.36). Reading, with the window sweep above: the turns held in the cache are not the
+whole story. Leg 2 differs from leg 1 even when the cache holds only still chunks, so the
+bias also follows something that persists outside the cache window: the scene the camera now
+looks at (model-generated, after a 72 deg turn), or the chunk's position (original RoPE
+indices are kept, so the distance to the sink keeps growing; cf. the window-0 drift above).
+Neither is tested yet.
+
+Caveat: **sessions of different length get different noise at the same seed.** The adapter
+draws the whole session's noise at once (`randn(16, lat_f, h, w)`, as upstream), so every
+channel but the first shifts with the chunk count. Leg 1 has identical commands in every
+pause variant yet its gap moves -0.06 to 0.15 and its frames differ from chunk 1 on. Read
+differences across pause lengths of ~0.15 as noise; pause 0 vs pause 0 (same length) is
+exact. This also applies to any earlier comparison across session lengths.

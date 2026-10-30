@@ -40,3 +40,8 @@ figures:
     script: camera_bias          # same, cam_swing across cache budgets: gain by leg x window
     runs: runs/cam_bias_window
     out: figures/cam_bias_window
+
+  - name: cam_bias_pause
+    script: camera_bias          # same, cam_swing with still pauses between legs: right-left gap by leg
+    runs: runs/cam_bias_pause
+    out: figures/cam_bias_pause

@@ -1,0 +1,19 @@
+# Does a still pause longer than the cache window reset LingBot's cam_swing left/right bias
+# (docs/results/rq2.md)? Pause 0 (cam_swing), 6 and 12 still chunks between legs, at window 4
+# (both pauses evict the previous turn), 8 (pause 12 evicts it, 6 doesn't) and 32 (control:
+# the previous turn stays in cache across either pause). Same scenes, images and seeds as
+# cam_bias_window. `full` would OOM at chunk ~38, before leg 3 with a pause.
+name: cam_bias_pause
+models: [lingbot]
+workloads: [cam_swing_5_left_m0, cam_swing_5_left_m1, cam_swing_5_right_m0, cam_swing_5_right_m1,
+            cam_swing_88_left_m0, cam_swing_88_left_m1, cam_swing_88_right_m0, cam_swing_88_right_m1,
+            cam_pause6_5_left_m0, cam_pause6_5_left_m1, cam_pause6_5_right_m0, cam_pause6_5_right_m1,
+            cam_pause6_88_left_m0, cam_pause6_88_left_m1, cam_pause6_88_right_m0, cam_pause6_88_right_m1,
+            cam_pause12_5_left_m0, cam_pause12_5_left_m1, cam_pause12_5_right_m0, cam_pause12_5_right_m1,
+            cam_pause12_88_left_m0, cam_pause12_88_left_m1, cam_pause12_88_right_m0, cam_pause12_88_right_m1]
+policies:
+  - {name: sink_window, sink: 1, window: 4}
+  - {name: sink_window, sink: 1, window: 8}
+  - {name: sink_window, sink: 1, window: 32}
+seeds: [0, 1]
+modes: [clean]

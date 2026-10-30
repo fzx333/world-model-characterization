@@ -1,0 +1,11 @@
+# cam_swing (cam_swing.yaml) with `pause` still chunks between legs. Does a pause longer than
+# the cache window reset the left/right bias? (The bias grows with how much of the previous
+# turn the cache holds, docs/results/rq2.md.) 41 + 3 * pause chunks.
+name: cam_pause{pause}_{case}_{first}_m{mirror:d}
+builder: turn_swing
+base_cases: [5, 88]
+grid:
+  pause: [6, 12]
+  first: [left, right]
+  mirror: [false, true]
+laps: 2

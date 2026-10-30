@@ -105,6 +105,9 @@ def test_turn_swing():
     assert yaws == [0.0] + [10.0] * 3 + [-10.0] * 3 + [10.0] * 3 + [-10.0] * 3
     assert all(a["move"] == [0, 0] for a in w.chunk_actions)
     assert (0, 6) in w.revisit_pairs and (3, 9) in w.revisit_pairs and (2, 4) in w.revisit_pairs
+    w = turn_swing(_base(), first="left", swing_deg=30, chunks_per_swing=3, laps=1, pause=2)
+    assert [a["yaw"] for a in w.chunk_actions] == [0.0] + [-10.0] * 3 + [0.0] * 2 + [10.0] * 3
+    assert w.meta["pause"] == 2 and (0, 8) in w.revisit_pairs
 
 
 def test_mirror_action():

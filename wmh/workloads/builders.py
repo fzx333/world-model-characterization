@@ -121,18 +121,21 @@ def out_and_back(base: Workload, revisit_at: list[int], name: str | None = None,
 
 
 def turn_swing(base: Workload, first: str = "left", swing_deg: float = 72.0, chunks_per_swing: int = 10,
-               laps: int = 2, name: str | None = None, min_gap: int = 2) -> Workload:
+               laps: int = 2, pause: int = 0, name: str | None = None, min_gap: int = 2) -> Workload:
     """Camera-following test: in place, turn `swing_deg` one way over `chunks_per_swing` chunks,
-    then back, `laps` times. Only the base's image and prompt are used. Rotation-only, so the
-    generated camera can be tracked from the video (wmh/eval/camera.py)."""
+    then back, `laps` times, with `pause` still chunks between consecutive legs. Only the base's
+    image and prompt are used. Rotation-only, so the generated camera can be tracked from the
+    video (wmh/eval/camera.py)."""
     sign = {"left": -1.0, "right": 1.0}[first]
     step = sign * swing_deg / chunks_per_swing
     swing = [{"move": [0, 0], "yaw": step, "pitch": 0.0}] * chunks_per_swing
-    back = [inverse_action(a) for a in swing]
-    actions = [dict(STILL)] + [dict(a) for _ in range(laps) for a in swing + back]
+    legs = [swing, [inverse_action(a) for a in swing]] * laps
+    actions = [dict(STILL)]
+    for i, leg in enumerate(legs):
+        actions += [dict(STILL) for _ in range(pause if i else 0)] + [dict(a) for a in leg]
     return _revisit_workload(base, actions, name or f"{base.name}_swing_{first}", min_gap,
                              {"builder": "turn_swing", "first": first, "swing_deg": swing_deg,
-                              "chunks_per_swing": chunks_per_swing, "laps": laps})
+                              "chunks_per_swing": chunks_per_swing, "laps": laps, "pause": pause})
 
 
 def upstream_camera(base: Workload, n_chunks: int | None = None, frames_first: int = 9,
