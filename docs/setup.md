@@ -12,6 +12,14 @@ and how the figure and scoring tooling is wired.
 - `data/` and `runs/` → `/scratch/fjy3ws/` (purged after 90 days unused).
 - Submit with `--gres=gpu:b200:1 --export=ALL,ENV=wm-lingbot-b200`.
 
+## Matrix-Game env (2026-10-29)
+
+`wm-matrixgame` (`envs/matrixgame.yml`): same torch 2.7.1+cu128 as `wm-lingbot-b200`, so the
+flash-attn 2.8.3 wheel in `/scratch/$USER/wheels/` installs as is (`--no-deps`). Only what the
+inference path imports; upstream's requirements.txt adds TensorRT, ONNX, flask, wandb etc. for
+training and the web demo. Submit with `--partition=gpu-b200 --gres=gpu:b200:1 --account=lavalab
+--export=ALL,ENV=wm-matrixgame`. Run its parity test file on its own (`wan` package clash with LingBot).
+
 ## Eval env
 
 `wm-eval` (`envs/eval.yml`) holds only torch 2.7.1+cu128 + lpips + imageio + headless OpenCV for

@@ -72,8 +72,8 @@ ctx_tokens, kv_bytes, mem_alloc/reserved/peak_bytes, t_chunk_ms, t_attn_ms, phas
 Instrumented rows also carry `extra.attn_phase_ms{phase: ms}` (attention time per phase).
 
 **`AttentionHooks`** (`wmh/core/attn_hooks.py`, instrumented mode only) — wraps each module from
-`attention_modules()`. If the module has `_wmh_attention` (the bare attention-kernel call; LingBot
-sets this), only that call is timed, so `t_attn_ms` excludes QKV/O projections, RoPE and KV writes;
+`attention_modules()`. If the module has `_wmh_attention` (the bare attention-kernel call; LingBot and
+Matrix-Game set this; for Matrix-Game it is self-attention only, not the action module's), only that call is timed, so `t_attn_ms` excludes QKV/O projections, RoPE and KV writes;
 otherwise the whole `forward` is timed. CUDA events go through the chunk's `ChunkTimer` (read only
 after its one sync) and each call is tagged with `timer.current_phase`.
 
@@ -92,6 +92,9 @@ after its one sync) and each call is tagged with `timer.current_phase`.
 | LingBot: pin v1 `lingbot-world` (Fast, 14B), not v2 | It is the model the proposal names; v2's code is nearly identical. v2 (sink 6 + window 18 native cache, or the 1.3B model with ~5x smaller KV) can be added later as another model config. |
 | LingBot adapter owns the self-attention KV cache | Upstream preallocates K/V for the whole session, which makes `kv_bytes` flat and evicting chunks impossible. The adapter swaps in a contiguous per-layer buffer of retained chunks (grown exactly one chunk at a time, timed as `kv_alloc`; compacted on eviction). Keys are cached post-RoPE, so kept chunks keep their positions. Without eviction it attends to exactly upstream's tokens, so parity is bit-exact. |
 | LingBot: conditioning built in `reset()`, decode streamed in `step()` | Mirrors upstream, which encodes `y` (image + zero frames) and draws all noise before the loop. Encoding runs 4 frames at a time, so long sessions never hold F pixel frames. Each chunk is decoded right away using the causal VAE's feature cache. T5 runs once and goes back to the CPU. |
+| Matrix-Game: the adapter owns all three per-frame caches | Besides self-attention, each action block (0-14) caches mouse K/V ([880, frames, 16, 64], ~1/3 of self-attn bytes) and keyboard K/V. All three are frame-indexed with the same 6-frame window, so a budget that only evicted self-attention would misstate memory and leave the model seeing a different history per pathway. They are one chunk-granular cache, grown and compacted in lockstep (619 MiB/chunk). The action module runs upstream code on dicts pointing into our buffers (no copied code); self-attention uses our forward, like LingBot. |
+| Matrix-Game `native` = adapter-side eviction | Upstream's native cache is a rolling window (previous chunk + current), not unbounded. With `native` the runner never calls `apply_policy`, so after each chunk the adapter itself evicts down to `local_attn_size // 3 - 1` previous chunks, unless an external policy has called `apply_policy` this session. Same path as external eviction, so parity covers both. |
+| Matrix-Game actions: WBench's sign-based keyboard/mouse mapping | WBench's reference controller mapping (`src/models/action/actions.py`): keyboard [W,S,A,D] from the sign of `move`, mouse [pitch, yaw] = ±0.1 (= upstream `CAM_VALUE`) from the sign of pitch/yaw; magnitudes ignored. `meta.action_file` (per-frame npz) overrides it; used for parity with upstream's random benchmark actions. Cached-chunk poses are the nominal canonical trajectory. |
 | Revisit pairs come from poses, not from how the path was built | `loop` and `out_and_back` integrate the actions into per-chunk end poses and pair every two chunks ≥ 2 apart whose poses match (5% of a chunk's travel, 2°). Combined move+turn chunks are only approximately undone by their inverse, and closed paths revisit in ways the construction doesn't predict (laps, later legs retracing earlier ones); matching poses catches both. |
 | Pairs compare each chunk's last frame | The last frame is at the chunk's end pose whatever the model's frames per chunk, so pairs are model-independent. It also keeps keyframes to one PNG per chunk (all frames would be ~1.4 GB per 241-chunk run). |
 | Revisit workloads start with one still chunk | Actions are per chunk but translation is per frame, and LingBot's first chunk is shorter (9 frames vs 12), so a moving chunk 0 would travel 2/3 as far as the chunk that retraces it. |
@@ -144,6 +147,10 @@ Done (plumbing, tested):
 - LingBot: submodule pinned, checkpoints in `data/checkpoints/`, `wm-lingbot` env (`envs/lingbot.yml`),
   `adapters/lingbot.py` incl. eviction; `tests/test_parity.py` bit-exact vs upstream on B200
   ([rq1](results/rq1.md#parity-and-upstream-demo-lingbot-b200-2026-10-24))
+- Matrix-Game 2.0 (universal): submodule pinned, checkpoints in `data/checkpoints/matrix-game-2.0/`,
+  `wm-matrixgame` env (`envs/matrixgame.yml`), `adapters/matrixgame.py` incl. eviction of self-attn +
+  mouse + keyboard caches; `tests/test_parity_matrixgame.py` bit-exact vs upstream on B200, native
+  and a widened window, 50 chunks each ([rq1](results/rq1.md#parity-matrix-game-20-b200-2026-10-29))
 - B200 site setup ([setup](setup.md#uva-hpc-b200-2026-10-24)); `wm-eval` env; scorers `revisit`, `camera`
 - Figures pipeline (`scripts/make_figures.py`); `rq1_scaling`, `rq2_pareto`, `cam_bias` (incl. leg x window view) implemented
 
@@ -174,7 +181,7 @@ In progress:
 - H100 (CS cluster): upstream demo + parity test queued as of 2026-10-21, not yet run there.
 
 TODO (stubs raise `NotImplementedError`):
-- Adapters: `matrixgame`, `hyworld`
+- Adapters: `hyworld`
 - `AttentionHooks.attention_mass_by_chunk` (RQ3): explicit softmax on sampled heads/queries,
   plus a way for the adapter to expose cached-chunk -> token-range layout
 - Third-person (orbit) camera paths for WBench cases
@@ -185,10 +192,10 @@ TODO (stubs raise `NotImplementedError`):
 - Policies `attn_topk`, `view_overlap`
 
 Placeholders to fill:
-- Upstream repo URLs + pinned commits — `third_party/README.md` (LingBot, WBench done)
-- Checkpoint paths, output fps — `configs/models/*.yaml` (LingBot done)
+- Upstream repo URLs + pinned commits — `third_party/README.md` (LingBot, Matrix-Game, WBench done)
+- Checkpoint paths, output fps — `configs/models/*.yaml` (LingBot, Matrix-Game done)
 - WBench case IDs — `configs/workloads/*.yaml` (`rq1_case_a_x300`: case 72; RQ2 done)
-- Upstream Python/requirements paths — `envs/*.yml` (LingBot done)
+- Upstream Python/requirements paths — `envs/*.yml` (LingBot, Matrix-Game done)
 
 ## Next steps
 
@@ -201,4 +208,4 @@ Placeholders to fill:
    aligned-pair LPIPS in `rq2_pareto`~~ (no cache benefit on aligned pairs either); ~~left/right
    bias: model or scene~~ (model; mirror experiment, `figures/cam_bias/`). Next: check the bias on
    ~~upstream's own example~~ (doesn't reproduce; LingBot barely follows later turns there); ~~bias vs cache budget~~ (grows with the window, `cam_bias_window`); pose estimator (e.g. MegaSAM) for translation loops; WBench scorers.
-5. Matrix-Game and HY-World adapters.
+5. ~~Matrix-Game adapter~~ (bit-exact); next: Matrix-Game RQ1/RQ2 runs; HY-World adapter.

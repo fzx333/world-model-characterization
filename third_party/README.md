@@ -5,7 +5,7 @@ Do not edit them in place; hook from `wmh/adapters/` or keep a diff in `../patch
 
 ```bash
 git submodule add https://github.com/Robbyant/lingbot-world.git third_party/lingbot-world
-git submodule add <matrix-game-repo-url>     third_party/Matrix-Game
+git submodule add https://github.com/SkyworkAI/Matrix-Game.git third_party/Matrix-Game
 git submodule add <hy-world-1.5-repo-url>    third_party/HY-World
 git submodule add https://github.com/meituan-longcat/WBench.git third_party/WBench
 ```
@@ -13,7 +13,7 @@ git submodule add https://github.com/meituan-longcat/WBench.git third_party/WBen
 | dir            | model / tool       | pinned commit | notes |
 |----------------|--------------------|---------------|-------|
 | lingbot-world  | LingBot-World-Fast | a43bec7 (2026-07-09) | v1 repo, now unmaintained upstream (successor: lingbot-world-v2); kept because it is the Fast model the proposal names |
-| Matrix-Game    | Matrix-Game 2.0    | TODO          |       |
+| Matrix-Game    | Matrix-Game 2.0    | 51913b2 (2026-10-29) | monorepo (Matrix-Game 1-4); we use `Matrix-Game-2/`, whose code last changed 2025-08-18 (1db138f). MIT |
 | HY-World       | HY-World 1.5       | TODO          |       |
 | WBench         | WBench             | 01cd5fc (2026-10-21) | code for scorers (eval env) and the navigation key table `wbench_loader` mirrors; MIT. Don't init its nested submodules unless the eval env needs them |
 
@@ -53,3 +53,34 @@ hf download meituan-longcat/WBench --repo-type dataset --revision bb6dee5a674cc5
 ```
 
 `wmh/workloads/wbench_loader.py` reads `data/wbench/cases/case_<id>.json`.
+
+## Matrix-Game 2.0
+
+Checkpoints (11 GB) under `data/checkpoints/matrix-game-2.0/`, HF revision pinned. Only the
+universal model is needed (`gta_drive`/`templerun` are other action spaces; `base_model/` is
+the undistilled foundation model):
+
+```bash
+hf download Skywork/Matrix-Game-2.0 --revision 08c42d1a99e57e79df60a964bb815618cdf460f8 \
+  --include "Wan2.1_VAE.pth" "models_clip_open-clip-xlm-roberta-large-vit-huge-14.pth" \
+            "xlm-roberta-large/*" "base_distilled_model/*" --local-dir data/checkpoints/matrix-game-2.0
+```
+
+The model architecture comes from the repo's `configs/distilled_model/universal/config.json`
+(it sets `local_attn_size: 6`, which the HF copy lacks), as in upstream's inference.py.
+
+Upstream demo on one GPU, no harness (150 latent frames = 597 frames, random benchmark actions):
+
+```bash
+R=$PWD
+sbatch --job-name=mg-demo --export=ALL,ENV=wm-matrixgame scripts/slurm/gpu_cmd.sbatch bash -c \
+  "cd third_party/Matrix-Game/Matrix-Game-2 && python inference.py \
+   --config_path configs/inference_yaml/inference_universal.yaml \
+   --checkpoint_path $R/data/checkpoints/matrix-game-2.0/base_distilled_model/base_distill.safetensors \
+   --pretrained_model_path $R/data/checkpoints/matrix-game-2.0 --img_path demo_images/universal/0000.png \
+   --num_output_frames 150 --seed 42 --output_folder $R/runs/upstream/matrixgame"
+```
+
+Like LingBot, upstream's `wan` package calls `torch.cuda.current_device()` at import, so
+`wmh.adapters.matrixgame` only imports on a GPU node. Both repos name their package `wan`:
+never import both adapters in one process.

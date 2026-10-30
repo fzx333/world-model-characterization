@@ -12,6 +12,20 @@ How KV bytes, memory, attention time and FPS grow with session length. Short con
   (+3.46 GiB/chunk); window: flat at 2.31 s/chunk, 13.8 GiB after chunk 3.
 - Still bit-exact after the `_wmh_attention` change (2026-10-25).
 
+## Parity (Matrix-Game 2.0, B200, 2026-10-29)
+
+- `tests/test_parity_matrixgame.py` passes bit-exact (latent and pixel max|diff| = 0), job 22179407,
+  6.6 min: upstream inference.py's `generate_videos` (universal demo image 0000, seed 42, its seeded
+  random benchmark actions, 150 latent frames = 50 chunks, 597 frames) vs the adapter replaying those
+  actions, for `native` and for `sink_window` sink 0 / window 2 vs upstream widened to 9 latent frames.
+  Videos in `runs/parity/matrixgame/`.
+- Adapter timings from that test (not a `clean` run, so indicative only): ~310 ms/chunk of 12 frames
+  (~39 fps), of which denoise (3 forwards) ~183 ms, cache update ~61 ms, VAE decode ~64 ms. Chunk 0
+  excludes the decoder's max-autotune compile, which ran during the upstream run first.
+- KV: 619 MiB/chunk (self-attn 464, mouse 155, keyboard 0.2). Native is flat at 1238 MiB (2 chunks)
+  from chunk 1, window 2 is flat at 1857 MiB from chunk 2. Compared with LingBot's 3.46 GiB/chunk,
+  Matrix-Game's per-chunk KV is ~5.7x smaller.
+
 ## Smoke run (B200, 2026-10-24)
 
 `configs/experiments/smoke.yaml` (`run.py`, canonical actions, 100 chunks, clean):

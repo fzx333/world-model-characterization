@@ -1,9 +1,42 @@
-# conda env create -f envs/matrixgame.yml && conda activate wm-matrixgame && pip install -e .
+# Matrix-Game 2.0 env. Same torch/flash-attn as wm-lingbot-b200 (torch 2.7.1+cu128, sm_100 OK),
+# so the flash-attn wheel built for that env is reused.
+#
+# module load miniforge
+# PYTHONNOUSERSITE=1 conda env create -f envs/matrixgame.yml && conda activate wm-matrixgame
+# pip install --no-deps /scratch/$USER/wheels/flash_attn-2.8.3-*.whl   # see envs/lingbot-b200.yml
+# pip install -e ".[dev]"
+#
+# Upstream's requirements.txt (third_party/Matrix-Game/Matrix-Game-2) is a superset for
+# training, TensorRT and the web demo (tensorrt, pycuda, onnx, flask, wandb, CLIP from git,
+# dashscope, ...). This is only what the inference path imports: pipeline/, wan/ (whose
+# __init__ also pulls in easydict and scipy via image2video), demo_utils/vae_block3,
+# utils/{wan_wrapper,scheduler,visualize,conditions}. flash-attn is required: the action
+# module imports flash_attn_func unconditionally.
 name: wm-matrixgame
 channels: [conda-forge]
+variables:
+  PYTHONNOUSERSITE: "1"
 dependencies:
-  - python=3.10        # TODO: match upstream requirement
+  - python=3.10
   - pip
   - pip:
-      - -r ../third_party/Matrix-Game/requirements.txt   # TODO: check path (Matrix-Game-2 subdir?)
+      - --extra-index-url https://download.pytorch.org/whl/cu128
+      - torch==2.7.1
+      - torchvision==0.22.1
+      - opencv-python>=4.9.0.80
+      - diffusers>=0.31.0
+      - transformers>=4.49.0,<=4.51.3
+      - tokenizers>=0.20.3
+      - safetensors
+      - omegaconf
+      - easydict
+      - ftfy
+      - regex
+      - einops
+      - scipy
+      - tqdm
       - imageio[ffmpeg]
+      - imageio-ffmpeg
+      - numpy>=1.23.5,<2
+      - ninja
+      - packaging

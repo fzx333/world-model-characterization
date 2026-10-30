@@ -1,8 +1,16 @@
 name: matrixgame
 adapter: matrixgame
-ckpt: data/checkpoints/matrix-game-2.0   # TODO
+# Skywork/Matrix-Game-2.0 @ 08c42d1 (HF): VAE, CLIP, xlm-roberta-large tokenizer, and the
+# universal distilled DiT in <ckpt>/base_distilled_model/ (see third_party/README.md).
+ckpt: data/checkpoints/matrix-game-2.0
+dit: base_distilled_model/base_distill.safetensors
+config: configs/inference_yaml/inference_universal.yaml   # upstream, relative to Matrix-Game-2/
 dtype: bfloat16
-fps: 16              # TODO: confirm output fps
-compile: false
-native_window_latent_frames: 6
+fps: 12              # upstream utils/visualize.py process_video
+compile_vae_decoder: true   # as inference.py (max-autotune-no-cudagraphs); the DiT is not compiled upstream
+# Canonical actions -> keyboard [W,S,A,D] / mouse [pitch, yaw] = +-cam_value by sign
+# (WBench's reference mapping; 0.1 = upstream CAM_VALUE). Ignored with meta.action_file.
+cam_value: 0.1
+# Nominal translation per video frame for cached-chunk poses (view_overlap); same as LingBot.
+move_step: 0.3
 supported_policies: [native, full, sink_window, attn_topk, view_overlap]

@@ -4,3 +4,6 @@
 [submodule "third_party/WBench"]
 	path = third_party/WBench
 	url = https://github.com/meituan-longcat/WBench.git
+[submodule "third_party/Matrix-Game"]
+	path = third_party/Matrix-Game
+	url = https://github.com/SkyworkAI/Matrix-Game.git
