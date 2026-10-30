@@ -1,16 +1,22 @@
 {
-  "fingerprint": "aa5f6caa12d5b7ca16f7145ef6982c0cf2bc6596813f9e5900d8bcc22cc6c8b1",
-  "built_at": "2026-10-28T21:35:12+00:00",
-  "git_commit": "6ad1436",
+  "fingerprint": "11652017d5da85369c45f5e354d6135ce760cdb157d3af0b311b6f584f58f1cb",
+  "built_at": "2026-10-30T19:54:03+00:00",
+  "git_commit": "23fe5e3",
   "script": "rq1_scaling",
   "runs": [
     "lingbot/rq1_case_a_x300/full/clean-seed0",
     "lingbot/rq1_case_a_x300/native/clean-seed0",
-    "lingbot/rq1_case_a_x300/native/instrumented-seed0"
+    "lingbot/rq1_case_a_x300/native/instrumented-seed0",
+    "matrixgame/rq1_case_a_x300/full/clean-seed0",
+    "matrixgame/rq1_case_a_x300/full/instrumented-seed0",
+    "matrixgame/rq1_case_a_x300/native/clean-seed0",
+    "matrixgame/rq1_case_a_x300/native/instrumented-seed0"
   ],
   "files": [
     "summary.csv",
     "lingbot_NVIDIA_B200.png",
-    "lingbot_NVIDIA_B200_attention.png"
+    "matrixgame_NVIDIA_B200.png",
+    "lingbot_NVIDIA_B200_attention.png",
+    "matrixgame_NVIDIA_B200_attention.png"
   ]
 }

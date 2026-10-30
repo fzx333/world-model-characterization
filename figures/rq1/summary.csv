@@ -1,4 +1,8 @@
 model,gpu,policy,mode,chunks_completed,oom_chunk,kv_gib_last,peak_gib_last,kv_gib_per_chunk,latency_ms_per_chunk,latency_s_first,latency_s_last,non_kv_peak_gib,attn_ms_per_chunk,attn_share_first,attn_share_peak,attn_share_peak_chunk,attn_over_half_from_chunk,attn_cache_update_frac
-lingbot,NVIDIA B200,full,clean,38,38,131.158,175.572,3.452,215.676,1.670,13.032,44.413,,,,,,
-lingbot,NVIDIA B200,native,clean,38,38,131.158,175.572,3.452,212.178,1.852,12.943,44.413,,,,,,
-lingbot,NVIDIA B200,native,instrumented,38,38,131.158,175.572,3.452,212.880,1.823,12.778,44.413,199.982,0.128,0.794,29.000,7.000,0.200
+lingbot,NVIDIA B200,full,clean,38,38.000,131.158,175.572,3.452,216.943,2.123,13.032,44.413,,,,,,
+lingbot,NVIDIA B200,native,clean,38,38.000,131.158,175.572,3.452,214.214,2.123,12.943,44.413,,,,,,
+lingbot,NVIDIA B200,native,instrumented,38,38.000,131.158,175.572,3.452,214.839,2.125,12.778,44.413,200.097,0.290,0.794,29.000,7.000,0.200
+matrixgame,NVIDIA B200,full,clean,273,273.000,165.007,176.500,0.604,19.826,0.383,7.644,11.493,,,,,,
+matrixgame,NVIDIA B200,full,instrumented,273,273.000,165.007,176.500,0.604,19.607,0.414,7.799,11.493,14.308,0.174,0.874,235.000,15.000,0.250
+matrixgame,NVIDIA B200,native,clean,300,,1.209,12.702,0.000,0.036,0.315,0.309,12.486,,,,,,
+matrixgame,NVIDIA B200,native,instrumented,300,,1.209,12.702,0.000,0.001,0.318,0.318,11.493,0.001,0.153,0.162,277.000,,0.250

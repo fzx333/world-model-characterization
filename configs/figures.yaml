@@ -10,6 +10,8 @@ figures:
     script: rq1_scaling
     runs: runs/rq1_scaling
     out: figures/rq1
+    options:
+      warmup: 2                  # chunk 0-1 include VAE decoder compile (159 s + 102 s when cold)
 
   - name: smoke
     script: rq1_scaling          # same length-scaling plots, on the smoke experiment

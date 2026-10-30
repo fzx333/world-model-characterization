@@ -177,6 +177,11 @@ Results so far (LingBot, B200):
   length get different noise ([rq2](results/rq2.md#does-a-still-pause-reset-the-bias-2026-10-28),
   `figures/cam_bias_pause/`)
 
+Results so far (Matrix-Game, B200):
+- RQ1: `native` is flat (KV 1.21 GiB, 311 ms/chunk, 38.6 fps, attention ~15.5%) for all 300 chunks; `full`
+  OOMs at chunk 273 (after fixing an adapter bug that OOMed it at 224), attention kernel >50% of chunk time from
+  chunk 15, peaking at 87% ([rq1](results/rq1.md#rq1-scaling-matrix-game-20-clean--instrumented-b200-2026-10-30))
+
 In progress:
 - H100 (CS cluster): upstream demo + parity test queued as of 2026-10-21, not yet run there.
 
@@ -208,4 +213,4 @@ Placeholders to fill:
    aligned-pair LPIPS in `rq2_pareto`~~ (no cache benefit on aligned pairs either); ~~left/right
    bias: model or scene~~ (model; mirror experiment, `figures/cam_bias/`). Next: check the bias on
    ~~upstream's own example~~ (doesn't reproduce; LingBot barely follows later turns there); ~~bias vs cache budget~~ (grows with the window, `cam_bias_window`); pose estimator (e.g. MegaSAM) for translation loops; WBench scorers.
-5. ~~Matrix-Game adapter~~ (bit-exact); next: Matrix-Game RQ1/RQ2 runs; HY-World adapter.
+5. ~~Matrix-Game adapter~~ (bit-exact); ~~Matrix-Game RQ1 runs~~ (done); next: Matrix-Game RQ2 runs; HY-World adapter.

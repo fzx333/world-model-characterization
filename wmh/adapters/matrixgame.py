@@ -340,6 +340,7 @@ class MatrixGameAdapter(ModelAdapter):
         pipe, dev = self.pipe, self.device
         c = self._chunk_idx
         start = c * CHUNK_LATENTS
+        self._unpoint_action_caches()   # else the dicts keep the old buffers alive through the grow
         with timer.phase("kv_alloc"):
             self._kv.reserve()
         self._point_action_caches(start)
@@ -379,6 +380,10 @@ class MatrixGameAdapter(ModelAdapter):
 
         self._chunk_idx += 1
         return StepOutput(frames=frames, num_frames=frames.shape[0], extra={"latent": x0[0]})
+
+    def _unpoint_action_caches(self) -> None:
+        for d, _ in self._action_kv:
+            d["k"] = d["v"] = None
 
     def _point_action_caches(self, start_frame: int) -> None:
         """Point the action module's upstream-format dicts at our buffers so its cached

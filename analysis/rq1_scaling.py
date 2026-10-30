@@ -96,7 +96,7 @@ def plot(df: pd.DataFrame, title: str, out: Path) -> Path:
                         textcoords="offset points", fontsize=8, color=TEXT_2)
         ax.set_ylim(bottom=0)
     for ax in axes[1]:
-        ax.set_xlabel("Chunk index (12 frames = 0.75 s each)", fontsize=9, color=TEXT_2)
+        ax.set_xlabel("Chunk index (12 frames each)", fontsize=9, color=TEXT_2)
     handles, labels = axes[0, 0].get_legend_handles_labels()
     handles.append(plt.Line2D([], [], marker="X", color=TEXT_2, linestyle="none", markersize=8))
     labels.append("CUDA OOM on next chunk")
@@ -133,7 +133,7 @@ def plot_attention(df: pd.DataFrame, title: str, out: Path) -> Path:
             ax_s.plot(x.iloc[-1], share.iloc[-1], color=SERIES[0], **OOM_MARKER)
         ax_t.set_ylim(bottom=0)
     for ax in axes[-1]:
-        ax.set_xlabel("Chunk index (12 frames = 0.75 s each)", fontsize=9, color=TEXT_2)
+        ax.set_xlabel("Chunk index (12 frames each)", fontsize=9, color=TEXT_2)
     handles, labels = axes[0, 0].get_legend_handles_labels()
     if df.oom_chunk.notna().any():
         handles.append(plt.Line2D([], [], marker="X", color=TEXT_2, linestyle="none", markersize=8))
@@ -143,11 +143,12 @@ def plot_attention(df: pd.DataFrame, title: str, out: Path) -> Path:
 
 def make(runs: Path, out: Path, warmup: int = 0) -> list[Path]:
     """Figures + summary.csv for every finished run under `runs`. Returns the files written."""
-    df = load_traces(runs, warmup_chunks=warmup)
+    df = load_traces(runs)
     if df.empty:
         return []
     df = df.sort_values(RUN_KEYS + ["chunk_idx"]).reset_index(drop=True)
     df["frames_per_chunk"] = df.groupby(RUN_KEYS).frames_total.diff().fillna(df.frames_total)
+    df = df[df.chunk_idx >= warmup]
 
     out.mkdir(parents=True, exist_ok=True)
     written = [out / "summary.csv"]
