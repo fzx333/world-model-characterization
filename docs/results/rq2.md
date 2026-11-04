@@ -295,3 +295,59 @@ channel but the first shifts with the chunk count. Leg 1 has identical commands 
 pause variant yet its gap moves -0.06 to 0.15 and its frames differ from chunk 1 on. Read
 differences across pause lengths of ~0.15 as noise; pause 0 vs pause 0 (same length) is
 exact. This also applies to any earlier comparison across session lengths.
+
+## Matrix-Game 2.0 sweep (B200, 2026-11-03)
+
+`rq2_sweep.yaml --filter model=matrixgame`: 175 runs (7 policies x 25 workloads), array job 22423240
+(2026-11-03 17:24-19:14, at most 16 tasks at once, ~4 got B200s; 5.6 GPU-hours, longest task 11 min,
+17 GB), revisit LPIPS by 22423241, figures by 22423242. `figures/rq2/matrixgame_NVIDIA_B200_{gap,pareto}.png`,
+rows in `summary.csv`. No `_camera.png`: the camera scorer needs `intrinsics` in the model config and
+Matrix-Game's commanded rotation isn't in degrees (sign-based mouse, `cam_value` 0.1), so it was not run.
+
+- **All 175 runs complete, no OOM.** `full` on the 241-chunk out-and-back ends at KV 145.7 GiB, peak
+  157.1 GiB, 4.6 s for the last chunk (RQ1 OOMs at 273). So unlike LingBot, every policy reaches every
+  pair: 2824 loop and 1488 out-and-back pairs, all matched.
+- `native` = sink 0 + 1 previous chunk (KV 1.21 GiB). Window 32 and `full` have the same medians on loops:
+  61 chunks, so `full`'s median chunk also holds ~32 chunks.
+
+Medians, chunks >= 2; LPIPS over matched pairs, mean per scene then across scenes:
+
+| policy | s/chunk | fps | KV GiB | peak GiB | LPIPS loops | LPIPS out-and-back |
+|--------|---------|-----|--------|----------|-------------|--------------------|
+| native | 0.31 | 38.6 | 1.2 | 12.5-13.7 | 0.626 | 0.600 |
+| window 2 | 0.31 | 38.6 | 2.4 | 13.7-13.9 | 0.584 | 0.622 |
+| window 4 | 0.32 | 37.0 | 3.6 | 15.0-15.1 | 0.557 | 0.573 |
+| window 8 | 0.38 | 31.6 | 6.0 | 17.4-17.5 | 0.517 | 0.421 |
+| window 16 | 0.51 | 23.7 | 10.9 | 22.2-22.3 | 0.527 | 0.408 |
+| window 32 | 0.71-0.76 | 15.8-17.0 | 19.3-20.6 | 30.7-32.0 | 0.445 | 0.434 |
+| full | 0.71 (loops) / 2.11 (oab) | 17.0 / 5.7 | 19.3 / 73.7 | 30.7 / 85.2 | 0.409 | 0.397 |
+
+- **Unlike LingBot, revisit LPIPS falls with the cache budget**: by 0.22 from `native` to `full` on loops,
+  0.20 on out-and-back, which levels off from window 8 (0.42) at 1/5 of `full`'s peak memory and 5.6x its
+  fps. Pairs whose first chunk is still in cache score much lower than evicted ones (`lpips_first_cached`
+  vs `_evicted` in `summary.csv`, e.g. window 8 oab 0.24 vs 0.46). Loops: window 16 is no better than
+  window 8 (worse in 11 of 20 scenes); strafe and squares gain most (`full` 0.30 / 0.37 vs `native`
+  0.67 / 0.73), turns least (0.51 vs 0.62).
+- Out-and-back dip at gaps ~44-70 (`_gap.png`): 70 of that bin's 112 pairs are mirrored around the second
+  turnaround (first + revisit = 280), which windows >= 8 keep low (all such pairs: 0.26-0.35; windows 2/4/native
+  0.57-0.66), while the neighbouring 33-43 bin is mostly pairs across legs (`full` 0.53). A change in which
+  pairs fall in the bin, not a property of the gap.
+- **But a still video scores well too, and Matrix-Game nearly stops changing with more cache.** Mean
+  |frame difference| between consecutive chunk-end frames (0-255), out-and-back chunks 41-240: `native`
+  7-51, window 8 3-14, `full` 2-18; `full` after chunk 100: 2-7 in four scenes, 7-13 in scene 141. Control: each revisit pair against a same-gap pair from the same run that is not a revisit
+  (pixel MAE on the 160x88 keyframes, ~11k loop + ~10k oab pairs, one random control each; script
+  not committed). Revisit / control MAE:
+
+  | | native | w2 | w4 | w8 | w16 | w32 | full |
+  |---|---|---|---|---|---|---|---|
+  | loops | 0.92 | 0.92 | 0.93 | 0.98 | 0.99 | 0.96 | 0.96 |
+  | out-and-back | 0.93 | 0.92 | 0.93 | 1.00 | 1.02 | 1.02 | 1.03 |
+
+  Revisits are no closer than any two frames the same distance apart, at every budget. **So the LPIPS
+  gain from more cache is the video changing less, not the model recognising places it has seen;** if
+  anything the small windows show the small revisit-specific advantage (0.92). This is pixel MAE, not
+  LPIPS; the same control in LPIPS (a `revisit` scorer option) is needed before quoting a number in RQ2.
+- Caveats: revisit pairs come from nominal canonical poses; Matrix-Game turns at a fixed rate per frame
+  whatever the commanded magnitude, so turn and square paths may not close where the poses say
+  (strafe/forward and straight out-and-back legs are unaffected by magnitude). Camera following not
+  measured. One seed.
