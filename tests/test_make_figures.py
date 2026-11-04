@@ -86,9 +86,10 @@ def test_attention_figure_from_instrumented_runs(tmp_path):
     assert pd.isna(summary.loc["clean"].attn_ms_per_chunk)
 
 
-def _fake_rq2_run(root, workload, policy, lpips, n_chunks=12, oom=None, yaw_gain=None):
+def _fake_rq2_run(root, workload, policy, lpips, n_chunks=12, oom=None, yaw_gain=None, control=None):
     """Clean run with eval.json scoring pairs (0, b), (a, a + 2) and (a, a + 5);
-    lpips(first, gap) gives the score."""
+    lpips(first, gap) gives the score. With `control`, gap-5 pairs get two controls scoring
+    `control` and every chunk a frame change of control / 10 (LPIPS) and `control` x 100 (MAE)."""
     s = RunSpec("rq2", {"name": "lingbot"}, {"name": workload}, policy, 0, "clean")
     d = root / s.run_id
     d.mkdir(parents=True)
@@ -104,6 +105,11 @@ def _fake_rq2_run(root, workload, policy, lpips, n_chunks=12, oom=None, yaw_gain
     pairs = [(0, b) for b in range(2, n_chunks)] + [(a, a + g) for g in (2, 5) for a in range(1, n_chunks - g)]
     scores = {f"{a}->{b}": lpips(a, b - a) for a, b in pairs if b < last}
     ev = {"revisit_lpips": scores}
+    if control is not None:
+        ev["revisit_control"] = {k: ({"0->5": control, "1->6": control} if b - a == 5 else {})
+                                 for k in scores for a, b in [map(int, k.split("->"))]}
+        ev["frame_change"] = {"lpips": {str(c): control / 10 for c in range(1, last)},
+                              "mae": {str(c): control * 100 for c in range(1, last)}}
     if yaw_gain is not None:   # camera turns yaw_gain x 10 deg per chunk where 10 deg was commanded
         ends = [12 * (i + 1) - 1 for i in range(last)]
         frame_yaw = [yaw_gain * 10 * (f + 1) / 12 for f in range(12 * last)]
@@ -119,11 +125,11 @@ def _fake_rq2_run(root, workload, policy, lpips, n_chunks=12, oom=None, yaw_gain
 def test_rq2_pareto_figures_and_summary(tmp_path):
     runs, out = tmp_path / "runs", tmp_path / "fig"
     for wl in ("rq2_loop_1", "rq2_loop_2"):
-        _fake_rq2_run(runs, wl, {"name": "full"}, lambda first, gap: 0.2, oom=8, yaw_gain=1.5)
+        _fake_rq2_run(runs, wl, {"name": "full"}, lambda first, gap: 0.2, oom=8, yaw_gain=1.5, control=0.3)
         _fake_rq2_run(runs, wl, {"name": "sink_window", "sink": 1, "window": 2},
-                      lambda first, gap: 0.2 if first == 0 or gap <= 2 else 0.5)
+                      lambda first, gap: 0.2 if first == 0 or gap <= 2 else 0.5, control=0.6)
         _fake_rq2_run(runs, wl, {"name": "sink_window", "sink": 1, "window": 4},
-                      lambda first, gap: 0.2 if first == 0 or gap <= 4 else 0.4)
+                      lambda first, gap: 0.2 if first == 0 or gap <= 4 else 0.4, control=0.6)
     entry = {"name": "rq2", "script": "rq2_pareto", "runs": str(runs), "out": str(out)}
     assert mf.build(entry) == "built (4 files)"
     assert (out / "lingbot_Fake_GPU_gap.png").exists() and (out / "lingbot_Fake_GPU_pareto.png").exists()
@@ -147,6 +153,15 @@ def test_rq2_pareto_figures_and_summary(tmp_path):
     assert full.pairs_aligned == 2 * 6 and full.aligned_frac == pytest.approx(6 / 13, abs=1e-4)
     assert pd.isna(w2.camera_err_median_deg) and pd.isna(w2.lpips_aligned)
     assert s.loc["sink_window-sink1-window4"].pairs == w2.pairs > full.pairs
+    # Control: only gap-5 pairs have one, all the run reached: (0, 5) .. (6, 11) per scene, (0, 5) .. (2, 7)
+    # for `full`. (0, 5) scores 0.2 (sink), the others 0.5 for window 2, 0.2 for full.
+    assert w2.pairs_controlled == 2 * 7 and full.pairs_controlled == 2 * 3
+    assert w2.lpips_control == pytest.approx(0.6) and full.lpips_control == pytest.approx(0.3)
+    assert w2.lpips_controlled == pytest.approx(3.2 / 7, abs=1e-4)
+    assert w2.revisit_minus_control == pytest.approx(3.2 / 7 - 0.6, abs=1e-4)
+    assert full.revisit_minus_control == pytest.approx(-0.1, abs=1e-4)
+    # Frame change over chunks 1..7, the ones `full` reached.
+    assert w2.frame_change_lpips == pytest.approx(0.06) and full.frame_change_mae == pytest.approx(30)
 
 
 def test_camera_bias_legs(tmp_path):

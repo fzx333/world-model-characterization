@@ -61,15 +61,18 @@ def load_evals(root: str | Path) -> pd.DataFrame:
     for ev in sorted(Path(root).rglob("eval.json")):
         with open(ev) as f:
             scores = json.load(f)
-        scores.pop("revisit_lpips", None)
+        for k in ("revisit_lpips", "revisit_control", "frame_change"):
+            scores.pop(k, None)
         flat = pd.json_normalize(scores).iloc[0].to_dict() if scores else {}
         rows.append({**_run_columns(ev.parent), **flat})
     return pd.DataFrame(rows)
 
 
 def load_revisit(root: str | Path) -> pd.DataFrame:
-    """One row per scored revisit pair: run columns + first, revisit, gap (chunks), lpips, and
-    offset_deg (actual angle between the two views, from the camera scorer; NaN without it)."""
+    """One row per scored revisit pair: run columns + first, revisit, gap (chunks), lpips,
+    lpips_control (mean LPIPS of the pair's same-gap non-revisit control pairs; NaN if it has
+    none or the run predates controls), n_control, and offset_deg (actual angle between the
+    two views, from the camera scorer; NaN without it)."""
     rows = []
     for ev in sorted(Path(root).rglob("eval.json")):
         with open(ev) as f:
@@ -78,11 +81,31 @@ def load_revisit(root: str | Path) -> pd.DataFrame:
         if not scores:
             continue
         offsets = (ev_json.get("camera") or {}).get("pair_offset_deg", {})
+        controls = ev_json.get("revisit_control") or {}
         run = _run_columns(ev.parent)
         for key, value in scores.items():
             first, revisit = map(int, key.split("->"))
+            ctl = list((controls.get(key) or {}).values())
             rows.append({**run, "first": first, "revisit": revisit, "gap": revisit - first, "lpips": value,
+                         "lpips_control": float(np.mean(ctl)) if ctl else float("nan"), "n_control": len(ctl),
                          "offset_deg": offsets.get(key, float("nan"))})
+    return pd.DataFrame(rows)
+
+
+def load_frame_change(root: str | Path) -> pd.DataFrame:
+    """One row per chunk with a previous chunk-end frame: run columns + chunk_idx,
+    frame_change_lpips and frame_change_mae (mean |pixel difference|, 0-255) between that
+    chunk's last frame and the previous chunk's (revisit scorer)."""
+    rows = []
+    for ev in sorted(Path(root).rglob("eval.json")):
+        with open(ev) as f:
+            fc = json.load(f).get("frame_change")
+        if not fc:
+            continue
+        run = _run_columns(ev.parent)
+        for c, v in fc["lpips"].items():
+            rows.append({**run, "chunk_idx": int(c), "frame_change_lpips": v,
+                         "frame_change_mae": fc["mae"].get(c, float("nan"))})
     return pd.DataFrame(rows)
 
 

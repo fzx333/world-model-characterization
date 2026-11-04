@@ -7,7 +7,10 @@ Per (model, GPU), from clean runs with revisit LPIPS in eval.json:
   <tag>_gap.png     mean revisit LPIPS vs revisit gap (chunks between first view and revisit),
                     one line per policy, one panel per workload family (rq2_loop, rq2_oab).
                     A dot on each sink_window line marks gap = window, the last gap at which
-                    the first view is still cached.
+                    the first view is still cached. Dotted: the same-gap control (LPIPS of
+                    non-revisit pairs from the same run at the same gap, wmh/eval/revisit.py);
+                    second row: revisit minus control over pairs that have one (below 0 =
+                    revisits are closer than any two frames that far apart).
   <tag>_pareto.png  mean revisit LPIPS against peak memory and against throughput, one point
                     per policy, Pareto-optimal policies joined. LPIPS here is averaged over the
                     pairs every policy has (`full` OOMs, so only its early pairs exist), first
@@ -19,7 +22,13 @@ Per (model, GPU), from clean runs with revisit LPIPS in eval.json:
                     the place was redrawn the same, not where the camera ended up.
   summary.csv       one row per (model, GPU, family, policy): systems medians and LPIPS
                     (matched pairs, all pairs, first view cached vs evicted, aligned pairs),
-                    plus camera error and aligned fraction where the camera was scored.
+                    revisit minus same-gap control (`revisit_minus_control`, over all of the
+                    run's pairs that have a control, not matched pairs: a run's controls come
+                    from its own chunks, so an OOM run's are from early in the session only),
+                    frame change between consecutive chunk-end frames (`frame_change_lpips`,
+                    `frame_change_mae` in 0-255 pixel units, over chunks every policy reached,
+                    like lpips_matched), plus camera error and aligned fraction where the camera
+                    was scored.
 
 Systems numbers are medians over chunks >= `warmup` (chunk 0 is short, chunk 1 compiles).
 LingBot doesn't follow commanded camera motion, so nominal-pose LPIPS mixes camera error with
@@ -35,7 +44,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import style
-from load import load_camera, load_revisit, load_traces
+from load import load_camera, load_frame_change, load_revisit, load_traces
 from style import GIB, LINE, OOM_MARKER, SERIES, TEXT, TEXT_2
 
 RUN_KEYS = ["model", "gpu", "workload", "policy"]
@@ -45,6 +54,7 @@ WINDOW_RAMP = ["#86b6ef", "#5598e7", "#2a78d6", "#1c5cab", "#104281"]
 GAP_BINS = [2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256]
 ALIGNED_DEG = 5.0      # a revisit pair whose two views are within this angle counts as aligned
 MIN_BIN_PAIRS = 5      # gap bins with fewer aligned pairs are left out of the aligned-LPIPS line
+CONTROL_LINE = {"linewidth": 1.2, "linestyle": (0, (1, 2)), "dash_capstyle": "round"}
 
 
 def _bin_x(bins) -> list[float]:
@@ -112,13 +122,21 @@ def matched(pairs: pd.DataFrame) -> pd.DataFrame:
     return pairs[n_have == n_pol]
 
 
-def _scene_mean(pairs: pd.DataFrame) -> pd.Series:
+def _scene_mean(pairs: pd.DataFrame, col: str = "lpips") -> pd.Series:
     """Mean per workload, then across workloads, per policy."""
-    return pairs.groupby(["policy", "workload"]).lpips.mean().groupby("policy").mean()
+    return pairs.groupby(["policy", "workload"])[col].mean().groupby("policy").mean()
 
 
-def summarize(pairs: pd.DataFrame, runs: pd.DataFrame) -> pd.DataFrame:
+def _matched_chunks(fc: pd.DataFrame) -> pd.DataFrame:
+    """Frame-change rows for chunks every policy of the workload reached (OOM runs stop early)."""
+    run = ["model", "gpu", "workload"]
+    last = fc.groupby(run + ["policy"], dropna=False).chunk_idx.max().groupby(run, dropna=False).min()
+    return fc[fc.chunk_idx.values <= fc.join(last.rename("last"), on=run)["last"].values]
+
+
+def summarize(pairs: pd.DataFrame, runs: pd.DataFrame, fc: pd.DataFrame | None = None) -> pd.DataFrame:
     rows = []
+    fc = fc if fc is not None and not fc.empty else None
     for (model, gpu, fam), g in pairs.groupby(["model", "gpu", "family"], dropna=False):
         r = runs[(runs.model == model) & (runs.gpu == gpu) & (runs.family == fam)]
         sysm = r.groupby("policy")[["s_per_chunk", "fps", "kv_gib", "peak_gib"]].median()
@@ -128,6 +146,15 @@ def summarize(pairs: pd.DataFrame, runs: pd.DataFrame) -> pd.DataFrame:
         cached = g[g.first_cached].groupby("policy").lpips.mean()
         evicted = g[~g.first_cached].groupby("policy").lpips.mean()
         full = lp_matched.get(next((p for p in lp_matched.index if p.startswith("full")), None), np.nan)
+        # All pairs with a control, not matched ones: controls are drawn from the run's own chunks,
+        # so restricting an OOM-free run's revisits to an OOM run's horizon would compare them
+        # with controls from a different part of the session.
+        ctl = g[g.lpips_control.notna()].assign(diff=lambda d: d.lpips - d.lpips_control)
+        lp_ctl, lp_ctl_rev, lp_diff = (_scene_mean(ctl, c) for c in ("lpips_control", "lpips", "diff"))
+        f = None
+        if fc is not None:
+            f = fc[(fc.model == model) & (fc.gpu == gpu) & (fc.family == fam)]
+            f = _matched_chunks(f) if len(f) else None
         for policy in _policy_order(g.drop_duplicates("policy")):
             rows.append({
                 "model": model, "gpu": gpu, "family": fam, "policy": policy,
@@ -138,25 +165,41 @@ def summarize(pairs: pd.DataFrame, runs: pd.DataFrame) -> pd.DataFrame:
                 "lpips_matched": lp_matched.get(policy), "lpips_matched_minus_full": lp_matched.get(policy) - full,
                 "lpips_all": lp_all.get(policy),
                 "lpips_first_cached": cached.get(policy), "lpips_first_evicted": evicted.get(policy),
+                "pairs_controlled": int((ctl.policy == policy).sum()),
+                "lpips_controlled": lp_ctl_rev.get(policy), "lpips_control": lp_ctl.get(policy),
+                "revisit_minus_control": lp_diff.get(policy),
+                "frame_change_lpips": _scene_mean(f, "frame_change_lpips").get(policy) if f is not None else np.nan,
+                "frame_change_mae": _scene_mean(f, "frame_change_mae").get(policy) if f is not None else np.nan,
             })
     return pd.DataFrame(rows)
 
 
+def _bin_mean(p: pd.DataFrame, col: str) -> pd.Series:
+    """Mean per (workload, gap bin), then across workloads, so long scenes don't dominate."""
+    p = p[p[col].notna()]
+    return p.groupby(["bin", "workload"], observed=True)[col].mean().groupby("bin", observed=True).mean()
+
+
 def plot_gap(pairs: pd.DataFrame, pol: pd.DataFrame, title: str, out: Path) -> Path:
     fams = sorted(pairs.family.unique())
-    fig, axes = style.subplots(1, len(fams), figsize=(5.2 * len(fams), 4.6), sharey=True, squeeze=False)
+    has_ctl = pairs.lpips_control.notna().any()
+    nrows = 2 if has_ctl else 1
+    fig, axes = style.subplots(nrows, len(fams), figsize=(5.2 * len(fams), 4.6 + 3.2 * (nrows - 1)),
+                               sharey="row", sharex="col", squeeze=False,
+                               gridspec_kw={"height_ratios": [4, 2.6][:nrows]})
     colors, order = _colors(pol), _policy_order(pol)
     win = pol.set_index("policy").policy_window
-    for ax, fam in zip(axes[0], fams):
+    for col, fam in enumerate(fams):
+        ax = axes[0, col]
         g = pairs[pairs.family == fam].copy()
         g["bin"] = pd.cut(g.gap, GAP_BINS, right=False)
+        g["diff"] = g.lpips - g.lpips_control
         style.panel_title(ax, f"{fam} · {g.workload.nunique()} scenes")
         for policy in order:
             p = g[g.policy == policy]
             if p.empty:
                 continue
-            # Mean per (workload, bin), then across workloads, so long scenes don't dominate.
-            m = p.groupby(["bin", "workload"], observed=True).lpips.mean().groupby("bin", observed=True).mean()
+            m = _bin_mean(p, "lpips")
             x = _bin_x(m.index)
             dashed = {"linestyle": (0, (4, 3))} if policy.startswith("full") else {}
             ax.plot(x, m.values, color=colors[policy], label=_label(policy, win.get(policy)),
@@ -167,13 +210,30 @@ def plot_gap(pairs: pd.DataFrame, pol: pd.DataFrame, title: str, out: Path) -> P
             if pd.notna(w) and len(x) > 1 and x[0] <= w <= x[-1]:
                 ax.plot(w, np.interp(w, x, m.values), "o", color=colors[policy], markersize=8,
                         markeredgecolor=style.SURFACE, markeredgewidth=2)
-        _gap_axis(ax, g.gap.max())
+            if has_ctl:
+                c, d = _bin_mean(p, "lpips_control"), _bin_mean(p, "diff")
+                ax.plot(_bin_x(c.index), c.values, color=colors[policy], **CONTROL_LINE)
+                axes[1, col].plot(_bin_x(d.index), d.values, color=colors[policy],
+                                  **{**LINE, **({"linestyle": (0, (4, 3))} if policy.startswith("full") else {})})
+        for a in axes[:, col]:
+            _gap_axis(a, g.gap.max())
+        if has_ctl:
+            axes[0, col].set_xlabel("")
+            axes[1, col].axhline(0, color=TEXT_2, linewidth=1, zorder=1)
+            n_c = int(g[g.lpips_control.notna()].drop_duplicates(["workload", "first", "revisit"]).shape[0])
+            n_all = int(g.drop_duplicates(["workload", "first", "revisit"]).shape[0])
+            style.panel_title(axes[1, col], f"Revisit minus same-gap control · {n_c} of {n_all} pairs have one")
     axes[0, 0].set_ylabel("Revisit LPIPS (lower = more consistent)", fontsize=9, color=TEXT_2)
     axes[0, 0].set_ylim(bottom=0)
+    if has_ctl:
+        axes[1, 0].set_ylabel("LPIPS difference (< 0: revisit closer)", fontsize=9, color=TEXT_2)
     handles, labels = axes[0, 0].get_legend_handles_labels()
     handles += [plt.Line2D([], [], marker="o", color=TEXT_2, linestyle="none", markersize=7),
                 plt.Line2D([], [], marker="X", color=TEXT_2, linestyle="none", markersize=8)]
     labels += ["gap = window", "OOM: no later pairs"]
+    if has_ctl:
+        handles.append(plt.Line2D([], [], color=TEXT_2, **CONTROL_LINE))
+        labels.append("same-gap control (non-revisit pairs)")
     return style.finish(fig, title, handles, labels, out, ncol=5)
 
 
@@ -299,6 +359,9 @@ def make(runs: Path, out: Path, warmup: int = 2) -> list[Path]:
     # sink_window keeps the `sink` oldest chunks and the `window` latest before the one being made.
     pairs["first_cached"] = ~(pairs.policy_name == "sink_window") | (pairs.gap <= window) | (pairs["first"] < sink)
     pairs["oom_chunk"] = pairs.oom_chunk.astype(float)
+    for c in ("lpips_control", "n_control"):     # eval.json from before the control existed
+        if c not in pairs:
+            pairs[c] = np.nan
     sysm = systems(traces, warmup)
     sysm["family"] = sysm.workload.map(family)
 
@@ -307,8 +370,13 @@ def make(runs: Path, out: Path, warmup: int = 2) -> list[Path]:
         cam = cam[cam["mode"] == "clean"].copy()
         cam["family"] = cam.workload.map(family)
 
+    fc = load_frame_change(runs)
+    if not fc.empty:
+        fc = fc[fc["mode"] == "clean"].copy()
+        fc["family"] = fc.workload.map(family)
+
     out.mkdir(parents=True, exist_ok=True)
-    summary = summarize(pairs, sysm).merge(camera_summary(pairs, cam), how="left",
+    summary = summarize(pairs, sysm, fc).merge(camera_summary(pairs, cam), how="left",
                                            on=["model", "gpu", "family", "policy"])
     written = [out / "summary.csv"]
     summary.to_csv(written[0], index=False, float_format="%.4f")

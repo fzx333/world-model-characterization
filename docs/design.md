@@ -125,6 +125,10 @@ after its one sync) and each call is tagged with `timer.current_phase`.
 - **Commanded camera ≠ generated camera.** LingBot doesn't follow camera commands exactly, so
   nominal-pose revisit pairs often show different views. Compare policies against `full`, not 0,
   and use camera-aligned pairs where possible (`docs/results/rq2.md`).
+- **Low revisit LPIPS ≠ memory.** A video that changes slowly scores low on every pair. Read revisit
+  LPIPS against the same-gap control (`revisit_minus_control`) and frame change. The control is drawn
+  from the whole run, so where change rate drifts over the session (Matrix-Game oab) check that the
+  controls come from equally calm stretches (`docs/results/rq2.md`, 2026-11-04).
 - **`PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True`** (set in the sbatch scripts): growing KV
   one chunk at a time otherwise fragments the caching allocator and inflates `reserved`.
 
@@ -151,7 +155,8 @@ Done (plumbing, tested):
   `wm-matrixgame` env (`envs/matrixgame.yml`), `adapters/matrixgame.py` incl. eviction of self-attn +
   mouse + keyboard caches; `tests/test_parity_matrixgame.py` bit-exact vs upstream on B200, native
   and a widened window, 50 chunks each ([rq1](results/rq1.md#parity-matrix-game-20-b200-2026-10-29))
-- B200 site setup ([setup](setup.md#uva-hpc-b200-2026-10-24)); `wm-eval` env; scorers `revisit`, `camera`
+- B200 site setup ([setup](setup.md#uva-hpc-b200-2026-10-24)); `wm-eval` env; scorers `revisit` (incl. same-gap
+  non-revisit control pairs and consecutive-frame change), `camera`
 - Figures pipeline (`scripts/make_figures.py`); `rq1_scaling`, `rq2_pareto`, `cam_bias` (incl. leg x window view) implemented
 
 Results so far (LingBot, B200):
@@ -186,6 +191,14 @@ Results so far (Matrix-Game, B200):
   same-gap frame pair (pixel MAE ratio 0.92-1.03): more cache makes the video change less, not remember places
   ([rq2](results/rq2.md#matrix-game-20-sweep-b200-2026-11-03), `figures/rq2/matrixgame_*`)
 
+Results so far (both models, B200):
+- RQ2 same-gap control in LPIPS (all 350 `rq2_sweep` runs): Matrix-Game windows >= 8 revisits are no closer than
+  same-gap non-revisit pairs (loops -0.006..+0.001), and its LPIPS gain tracks frame change (0.36-0.38 -> 0.18-0.21
+  LPIPS/chunk); both models keep a small revisit advantage (~-0.03, from gaps < ~16) that is the same at every
+  budget. Matrix-Game oab windows >= 8 read +0.02-0.03 only because controls come from calmer parts of the session
+  (phase-matched: -0.028) ([rq2](results/rq2.md#same-gap-revisit-control-lingbot--matrix-game-b200-2026-11-04),
+  `figures/rq2/*_gap.png`, `summary.csv` `revisit_minus_control`, `frame_change_*`)
+
 In progress:
 - H100 (CS cluster): upstream demo + parity test queued as of 2026-10-21, not yet run there.
 
@@ -218,4 +231,5 @@ Placeholders to fill:
    bias: model or scene~~ (model; mirror experiment, `figures/cam_bias/`). Next: check the bias on
    ~~upstream's own example~~ (doesn't reproduce; LingBot barely follows later turns there); ~~bias vs cache budget~~ (grows with the window, `cam_bias_window`); pose estimator (e.g. MegaSAM) for translation loops; WBench scorers.
 5. ~~Matrix-Game adapter~~ (bit-exact); ~~Matrix-Game RQ1 runs~~ (done); ~~Matrix-Game RQ2 runs~~ (done; LPIPS gain is a
-   static-video effect); next: same-gap LPIPS control in the `revisit` scorer; HY-World adapter.
+   static-video effect); ~~same-gap LPIPS control in the `revisit` scorer~~ (done: confirms it; small cache-independent
+   short-gap advantage in both models); next: phase-matched control (draw controls near the revisit in time); HY-World adapter.

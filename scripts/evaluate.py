@@ -5,7 +5,8 @@
     python scripts/evaluate.py runs/rq2_sweep --force             # recompute existing scores
     python scripts/evaluate.py runs/rq2_sweep --scorers camera --jobs 28   # CPU, runs in parallel
 
-Scorers: `revisit` (LPIPS per revisit pair; GPU helps), `camera` (generated camera rotation
+Scorers: `revisit` (LPIPS per revisit pair, its same-gap control pairs, and frame change between
+consecutive chunk-end frames; GPU helps), `camera` (generated camera rotation
 from the video, rotation-only workloads; CPU), `wbench`.
 
 Scores already in eval.json are kept, so a scorer can be added later without recomputing
@@ -23,7 +24,9 @@ from wmh.config import load_yaml, workload_path
 from wmh.workloads.schema import Workload
 
 SCORERS = ("revisit", "camera", "wbench")
-RESULT_KEY = {"revisit": "revisit_lpips", "camera": "camera", "wbench": "wbench"}
+# eval.json keys each scorer writes; a scorer reruns when any of its keys is missing.
+RESULT_KEYS = {"revisit": ("revisit_lpips", "revisit_control", "frame_change"), "camera": ("camera",),
+               "wbench": ("wbench",)}
 
 
 def evaluate(run: Path, scorers: list[str], done: dict) -> dict:
@@ -33,9 +36,9 @@ def evaluate(run: Path, scorers: list[str], done: dict) -> dict:
     if "wbench" in scorers and "wbench" not in result:
         from wmh.eval.wbench_metrics import score_run
         result["wbench"] = score_run(run)
-    if "revisit" in scorers and "revisit_lpips" not in result and workload.revisit_pairs:
-        from wmh.eval.revisit import revisit_lpips
-        result["revisit_lpips"] = revisit_lpips(run, workload.revisit_pairs)
+    if "revisit" in scorers and not all(k in result for k in RESULT_KEYS["revisit"]) and workload.revisit_pairs:
+        from wmh.eval.revisit import score_run
+        result.update(score_run(run, workload.revisit_pairs))
     # Workloads replaying an upstream camera path carry that path's intrinsics.
     intrinsics = workload.meta.get("intrinsics") or cfg["model"].get("intrinsics")
     if "camera" in scorers and "camera" not in result and intrinsics:
@@ -52,7 +55,8 @@ def score_and_write(run: Path, scorers: list[str], force: bool) -> bool:
     if out.exists():
         with open(out) as f:
             done = json.load(f)
-    keep = {k: v for k, v in done.items() if not (force and k in {RESULT_KEY[s] for s in scorers})}
+    stale = {k for s in scorers for k in RESULT_KEYS[s]} if force else set()
+    keep = {k: v for k, v in done.items() if k not in stale}
     result = evaluate(run, scorers, keep)
     if result == done:
         return False
