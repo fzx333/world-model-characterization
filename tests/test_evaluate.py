@@ -16,7 +16,7 @@ def test_force_recomputes_only_selected_scorers(tmp_path, monkeypatch):
     assert json.loads((tmp_path / "eval.json").read_text()) == {"revisit_lpips": {"0->2": 0.3}, "camera": {"new": 1}}
 
 
-def test_control_pairs_same_gap_not_revisit_seeded():
+def test_control_pairs_same_gap_not_revisit_nearest_in_time():
     from wmh.eval.revisit import control_pairs
 
     revisits = [(1, 5), (2, 6), (0, 3)]
@@ -25,10 +25,37 @@ def test_control_pairs_same_gap_not_revisit_seeded():
     for (a, b), ps in ctl.items():
         assert len(ps) == 3 and len(set(ps)) == 3
         assert all(d - c == b - a and (c, d) not in revisits and d <= 8 for c, d in ps)
-    assert ctl == control_pairs(revisits, set(range(9)), n_control=3)       # deterministic
+    # Nearest in time to the revisit, earlier first on ties; (2, 6) is a revisit, so (1, 5) skips it.
+    assert ctl[1, 5] == [(0, 4), (3, 7), (4, 8)]
+    assert ctl[2, 6] == [(3, 7), (0, 4), (4, 8)]
+    # Within max_shift chunks only.
+    assert control_pairs([(0, 3)], set(range(20)), max_shift=2) == {(0, 3): [(1, 4), (2, 5)]}
     # Pairs whose keyframes are missing are skipped; a gap with no non-revisit pair gets [].
     assert control_pairs([(0, 2), (1, 3)], {0, 1, 2, 3}) == {(0, 2): [], (1, 3): []}
     assert control_pairs([(0, 2)], {0, 1}) == {}
+
+
+def test_control_pairs_skip_near_place():
+    import numpy as np
+
+    from wmh.eval.revisit import control_pairs
+    from wmh.workloads.builders import chunk_end_poses, pose_revisit_pairs
+
+    # Pitch up 4 chunks and back down at 3.6 deg/chunk (chunk-end pitch 0, 3.6, ..., 14.4, ..., 0).
+    # Revisit (2, 6); its shift-1 neighbours (1, 5) and (3, 7) are only 7.2 deg apart, i.e. near
+    # the same place, so with poses the controls are the shift-2 pairs, 14.4 deg apart.
+    up, down = {"move": [0, 0], "yaw": 0.0, "pitch": 3.6}, {"move": [0, 0], "yaw": 0.0, "pitch": -3.6}
+    actions = [{"move": [0, 0], "yaw": 0.0, "pitch": 0.0}] + ([up] * 4 + [down] * 4) * 2
+    poses = chunk_end_poses(actions)
+    revisits = pose_revisit_pairs(poses)
+    available = set(range(len(actions)))
+    assert (2, 6) in revisits
+    assert control_pairs(revisits, available)[2, 6][:2] == [(1, 5), (3, 7)]
+    near = control_pairs(revisits, available, poses.reshape(len(poses), -1))[2, 6]
+    assert near[:2] == [(0, 4), (4, 8)]
+    for c, d in near:
+        rel = poses[c, :3, :3].T @ poses[d, :3, :3]
+        assert np.degrees(np.arccos(np.clip((np.trace(rel) - 1) / 2, -1, 1))) >= 10
 
 
 def test_revisit_reruns_when_control_missing(tmp_path, monkeypatch):
@@ -42,7 +69,7 @@ def test_revisit_reruns_when_control_missing(tmp_path, monkeypatch):
         revisit_pairs, meta, chunk_actions, poses = [(0, 2)], {}, [], None
     monkeypatch.setattr(ev, "workload_path", lambda name: name)
     monkeypatch.setattr(ev.Workload, "load", staticmethod(lambda p: W))
-    monkeypatch.setattr(rv, "score_run", lambda r, p: {"revisit_lpips": {"0->2": 0.3}, "revisit_control": {"0->2": {}},
+    monkeypatch.setattr(rv, "score_run", lambda r, p, poses: {"revisit_lpips": {"0->2": 0.3}, "revisit_control": {"0->2": {}},
                                                        "frame_change": {"lpips": {}, "mae": {}}})
     assert ev.score_and_write(run, ["revisit"], force=False) is True
     assert set(json.loads((run / "eval.json").read_text())) == {"revisit_lpips", "revisit_control", "frame_change"}

@@ -8,7 +8,8 @@ Per (model, GPU), from clean runs with revisit LPIPS in eval.json:
                     one line per policy, one panel per workload family (rq2_loop, rq2_oab).
                     A dot on each sink_window line marks gap = window, the last gap at which
                     the first view is still cached. Dotted: the same-gap control (LPIPS of
-                    non-revisit pairs from the same run at the same gap, wmh/eval/revisit.py);
+                    non-revisit pairs from the same run at the same gap, nearest the revisit
+                    in time and not at the same place, wmh/eval/revisit.py);
                     second row: revisit minus control over pairs that have one (below 0 =
                     revisits are closer than any two frames that far apart).
   <tag>_pareto.png  mean revisit LPIPS against peak memory and against throughput, one point
@@ -23,8 +24,8 @@ Per (model, GPU), from clean runs with revisit LPIPS in eval.json:
   summary.csv       one row per (model, GPU, family, policy): systems medians and LPIPS
                     (matched pairs, all pairs, first view cached vs evicted, aligned pairs),
                     revisit minus same-gap control (`revisit_minus_control`, over all of the
-                    run's pairs that have a control, not matched pairs: a run's controls come
-                    from its own chunks, so an OOM run's are from early in the session only),
+                    run's pairs that have a control, not just matched pairs; each control sits
+                    within a few chunks of its revisit, so it is phase-matched either way),
                     frame change between consecutive chunk-end frames (`frame_change_lpips`,
                     `frame_change_mae` in 0-255 pixel units, over chunks every policy reached,
                     like lpips_matched), plus camera error and aligned fraction where the camera
@@ -146,9 +147,9 @@ def summarize(pairs: pd.DataFrame, runs: pd.DataFrame, fc: pd.DataFrame | None =
         cached = g[g.first_cached].groupby("policy").lpips.mean()
         evicted = g[~g.first_cached].groupby("policy").lpips.mean()
         full = lp_matched.get(next((p for p in lp_matched.index if p.startswith("full")), None), np.nan)
-        # All pairs with a control, not matched ones: controls are drawn from the run's own chunks,
-        # so restricting an OOM-free run's revisits to an OOM run's horizon would compare them
-        # with controls from a different part of the session.
+        # All pairs with a control, not only matched ones (more pairs). Controls are drawn within a
+        # few chunks of their revisit (phase-matched), so this doesn't mix session phases. Before
+        # 2026-11-05 they came from anywhere in the run, which made matched pairs misleading.
         ctl = g[g.lpips_control.notna()].assign(diff=lambda d: d.lpips - d.lpips_control)
         lp_ctl, lp_ctl_rev, lp_diff = (_scene_mean(ctl, c) for c in ("lpips_control", "lpips", "diff"))
         f = None
@@ -233,7 +234,7 @@ def plot_gap(pairs: pd.DataFrame, pol: pd.DataFrame, title: str, out: Path) -> P
     labels += ["gap = window", "OOM: no later pairs"]
     if has_ctl:
         handles.append(plt.Line2D([], [], color=TEXT_2, **CONTROL_LINE))
-        labels.append("same-gap control (non-revisit pairs)")
+        labels.append("same-gap control (nearby non-revisit pairs)")
     return style.finish(fig, title, handles, labels, out, ncol=5)
 
 

@@ -5,7 +5,7 @@
     python scripts/evaluate.py runs/rq2_sweep --force             # recompute existing scores
     python scripts/evaluate.py runs/rq2_sweep --scorers camera --jobs 28   # CPU, runs in parallel
 
-Scorers: `revisit` (LPIPS per revisit pair, its same-gap control pairs, and frame change between
+Scorers: `revisit` (LPIPS per revisit pair, its phase-matched same-gap control pairs, and frame change between
 consecutive chunk-end frames; GPU helps), `camera` (generated camera rotation
 from the video, rotation-only workloads; CPU), `wbench`.
 
@@ -38,7 +38,7 @@ def evaluate(run: Path, scorers: list[str], done: dict) -> dict:
         result["wbench"] = score_run(run)
     if "revisit" in scorers and not all(k in result for k in RESULT_KEYS["revisit"]) and workload.revisit_pairs:
         from wmh.eval.revisit import score_run
-        result.update(score_run(run, workload.revisit_pairs))
+        result.update(score_run(run, workload.revisit_pairs, workload.poses))
     # Workloads replaying an upstream camera path carry that path's intrinsics.
     intrinsics = workload.meta.get("intrinsics") or cfg["model"].get("intrinsics")
     if "camera" in scorers and "camera" not in result and intrinsics:

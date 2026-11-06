@@ -6,12 +6,16 @@ same nominal pose. Pairs whose revisit chunk was never generated (an OOM run) ar
 
 Two references come with the revisit scores, both from the same keyframes:
 
-- Same-gap control (`control_pairs`): for each revisit pair (a, b), up to `n_control`
-  pairs (c, c + b - a) from the same run that are not revisit pairs, drawn at random
-  (seeded by the pair, so every policy of a workload gets the same controls when their
-  keyframes allow). A revisit only shows memory of the place if it scores below its
-  control; a video that simply changes less scores low on both. Pairs with no candidate
-  get no control: in the closed loops every pair at a lap-multiple gap is a revisit.
+- Phase-matched same-gap control (`control_pairs`): for each revisit pair (a, b), the
+  `n_control` pairs (c, c + b - a) nearest in time (smallest |c - a|, at most `max_shift`
+  chunks away) from the same run that are neither revisit pairs nor near the same place
+  (end poses closer than `min_pos` units and `min_rot_deg` degrees; a near-revisit would
+  bias the control low). Each control spans almost the same part of the session as its
+  revisit, so it changes about as fast: a video that changes slowly there scores low on
+  both. A revisit only shows memory of the place if it scores below its control. Pairs
+  with no candidate get no control: in the closed loops every pair at a lap-multiple gap
+  is a revisit. (Until 2026-11-05 controls were drawn at random from the whole run, which
+  mismatched session phase where the change rate drifts; docs/results/rq2.md.)
 - Frame change (`frame_change`): LPIPS and mean |pixel difference| (0-255) between each
   chunk's last frame and the previous chunk's, i.e. how fast the video changes.
 """
@@ -25,27 +29,41 @@ import numpy as np
 from wmh.core.media import keyframe_path
 
 N_CONTROL = 4
+MAX_SHIFT = 8          # chunks between a control's first chunk and the revisit's
+MIN_POS = 1.0          # a control's two end poses differ by >= 1 chunk of forward travel
+MIN_ROT_DEG = 10.0     # ... or by >= 10 degrees
 
 
 def pair_key(first: int, revisit: int) -> str:
     return f"{first}->{revisit}"
 
 
-def control_pairs(revisit_pairs: list[tuple[int, int]], available: set[int], n_control: int = N_CONTROL,
-                  seed: int = 0) -> dict[tuple[int, int], list[tuple[int, int]]]:
+def _near_place(poses: np.ndarray, c: int, d: int, min_pos: float, min_rot_deg: float) -> bool:
+    pc, pd_ = poses[c], poses[d]
+    d_pos = np.linalg.norm(pc[:3, 3] - pd_[:3, 3])
+    cos = (np.trace(pc[:3, :3].T @ pd_[:3, :3]) - 1) / 2
+    return d_pos < min_pos and np.degrees(np.arccos(np.clip(cos, -1.0, 1.0))) < min_rot_deg
+
+
+def control_pairs(revisit_pairs: list[tuple[int, int]], available: set[int], poses=None,
+                  n_control: int = N_CONTROL, max_shift: int = MAX_SHIFT, min_pos: float = MIN_POS,
+                  min_rot_deg: float = MIN_ROT_DEG) -> dict[tuple[int, int], list[tuple[int, int]]]:
     """For each revisit pair with both chunks in `available`, up to `n_control` same-gap
-    non-revisit pairs (c, c + gap) with both chunks available, drawn without replacement."""
+    pairs (c, c + gap) with both chunks available that are not revisit pairs and, given
+    `poses` ((C, 4, 4) or (C, 16) nominal end poses), not near the same place; nearest
+    in time first (|c - a|, earlier on ties), within `max_shift` chunks."""
     revisits = {(int(a), int(b)) for a, b in revisit_pairs}
+    if poses is not None:
+        poses = np.asarray(poses, dtype=float).reshape(-1, 4, 4)
     out = {}
     for a, b in sorted(revisits):
         if a not in available or b not in available:
             continue
         gap = b - a
-        cand = [(c, c + gap) for c in sorted(available)
-                if c + gap in available and (c, c + gap) not in revisits]
-        rng = np.random.default_rng([seed, a, b])
-        pick = sorted(rng.choice(len(cand), size=min(n_control, len(cand)), replace=False)) if cand else []
-        out[(a, b)] = [cand[i] for i in pick]
+        cand = [(c, c + gap) for c in range(a - max_shift, a + max_shift + 1)
+                if c != a and c in available and c + gap in available and (c, c + gap) not in revisits
+                and (poses is None or not _near_place(poses, c, c + gap, min_pos, min_rot_deg))]
+        out[(a, b)] = sorted(cand, key=lambda p: (abs(p[0] - a), p[0]))[:n_control]
     return out
 
 
@@ -82,8 +100,8 @@ class _Scorer:
         return out
 
 
-def score_run(run_dir: Path, revisit_pairs: list[tuple[int, int]], net: str = "alex", batch_size: int = 32,
-              n_control: int = N_CONTROL, seed: int = 0) -> dict:
+def score_run(run_dir: Path, revisit_pairs: list[tuple[int, int]], poses=None, net: str = "alex",
+              batch_size: int = 32, **control_opts) -> dict:
     """eval.json entries for one run:
         revisit_lpips    {"<a>-><b>": lpips}
         revisit_control  {"<a>-><b>": {"<c>-><d>": lpips, ...}}   ({} where no control exists)
@@ -91,7 +109,7 @@ def score_run(run_dir: Path, revisit_pairs: list[tuple[int, int]], net: str = "a
     """
     kf = Path(run_dir) / "keyframes"
     available = {int(p.stem.removeprefix("chunk")) for p in kf.glob("chunk*.png")}
-    controls = control_pairs(revisit_pairs, available, n_control, seed)
+    controls = control_pairs(revisit_pairs, available, poses, **control_opts)
     if not controls:
         return {}
     steps = [(c - 1, c) for c in sorted(available) if c - 1 in available]

@@ -70,7 +70,7 @@ def load_evals(root: str | Path) -> pd.DataFrame:
 
 def load_revisit(root: str | Path) -> pd.DataFrame:
     """One row per scored revisit pair: run columns + first, revisit, gap (chunks), lpips,
-    lpips_control (mean LPIPS of the pair's same-gap non-revisit control pairs; NaN if it has
+    lpips_control (mean LPIPS of the pair's same-gap, phase-matched control pairs; NaN if it has
     none or the run predates controls), n_control, and offset_deg (actual angle between the
     two views, from the camera scorer; NaN without it)."""
     rows = []

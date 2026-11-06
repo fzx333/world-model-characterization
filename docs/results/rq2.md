@@ -44,9 +44,12 @@ Status; this file holds methods, numbers, job IDs and caveats. Newest entries la
 - Revisit LPIPS (`eval/revisit.py`): AlexNet LPIPS per pair on the saved last frames, skipping
   pairs past an OOM. All 175 runs took 7 min on a B200 (job 21954250); the login-node CPU is
   ~2.5 s/pair, so score on a GPU.
-  Since 2026-11-04 the same scorer also writes `revisit_control` (for each pair, 4 random same-gap
-  pairs from the same run that are not revisits, seeded by the pair; none where every pair at that
-  gap is a revisit, i.e. lap-multiple gaps in the loops, ~43% of loop pairs) and `frame_change`
+  Since 2026-11-04 the same scorer also writes `revisit_control` and `frame_change`. Since 2026-11-05
+  the control is phase-matched: for each pair (a, b), the 4 same-gap pairs (c, c + b - a) nearest in
+  time (|c - a| <= 8 chunks, earlier first on ties) that are neither revisits nor near the same place
+  (end poses < 1 unit and < 10 deg apart); none where no candidate exists (lap-multiple gaps in the
+  loops, 46% of loop pairs; 10% of oab pairs). From 2026-11-04 to 11-05 it was 4 random same-gap
+  non-revisit pairs from anywhere in the run (see the two sections at the end). The scorer also writes `frame_change`
   (LPIPS and mean |pixel difference| 0-255 between consecutive chunk-end frames). That is ~5x the
   LPIPS calls: both models' 350 runs took ~3.5 B200-hours with `--jobs 6-8` (CPU-bound on PNG
   decoding), so give the job 4 h. `load_revisit()` has `lpips_control`; `load_frame_change()`
@@ -416,4 +419,69 @@ window 32's revisits to `full`'s horizon while its controls span 241 chunks gave
 - Caveats: one random draw of 4 controls per pair, so the per-gap-bin lines are noisy for small
   bins; ~43% of loop pairs (lap-multiple gaps) have no control, so the loop numbers are over gaps
   that aren't lap multiples. Phase is not matched in the scorer; a control drawn from chunks near the
-  revisit (but not near the place) would remove the oab artefact without the post-hoc filter.
+  revisit (but not near the place) would remove the oab artefact without the post-hoc filter. (Done 2026-11-05, next section: it does.)
+
+## Phase-matched revisit control (B200, 2026-11-05)
+
+The random same-gap control (previous section) mixed session phases where the change rate drifts.
+The `revisit` scorer now draws each pair's controls from near the revisit in time but not near the
+same place (`wmh/eval/revisit.py` `control_pairs`): the 4 same-gap pairs (c, c + gap) with the
+smallest |c - a| (<= 8 chunks), skipping revisit pairs and pairs whose two end poses are < 1 unit
+(one chunk of forward travel) and < 10 deg apart. The nearest-in-time candidates are often
+near-revisits themselves (61% in the pitch loops, where shift-1 pairs are 7.2 deg apart; 9-38% in oab),
+so a time-only rule would bias the control low. Controls sit 1.7 chunks from their revisit on average in
+the loops (max 4) and 2.7 in oab (max 8). Pairs with a control: loops 1523 of 2824 (random: 1595), oab
+1343 of 1488 (1483). The cap matters only for oab: 4 -> 79%, 8 -> 90%, 16 -> 96% of pairs.
+
+Rescored all 350 `rq2_sweep` runs, `evaluate.py --scorers revisit --force`, one job per model (22519773
+LingBot 1:38 h, 22519774 Matrix-Game 2:08 h, 16 CPUs, `--jobs 8`); figures rebuilt on the login node.
+Revisit LPIPS and frame change are unchanged (max difference 1.2e-7); every run's controls are exactly
+what `control_pairs` gives for its keyframes. The random-control eval.json files and summary.csv are kept
+in `/scratch/fjy3ws/wmh-evalbackup/`.
+
+Phase matching works: mean |frame change over the revisit's span - over its controls' spans| drops from
+0.017-0.064 LPIPS/chunk (random) to 0.003-0.013, below the 0.02 cut the post-hoc filter used
+(Matrix-Game oab windows >= 8: 0.034-0.056 -> 0.003-0.007).
+
+Revisit - control (`summary.csv` `revisit_minus_control`, mean per scene then across scenes):
+
+| | native | w2 | w4 | w8 | w16 | w32 | full |
+|---|---|---|---|---|---|---|---|
+| LingBot loops, phase-matched | -0.037 | -0.025 | -0.022 | -0.020 | -0.029 | -0.029 | -0.036 |
+| LingBot loops, random | -0.043 | -0.030 | -0.028 | -0.025 | -0.035 | -0.036 | -0.042 |
+| LingBot oab, phase-matched | -0.021 | -0.016 | -0.016 | -0.021 | -0.015 | -0.014 | -0.021 |
+| LingBot oab, random | -0.037 | -0.016 | -0.019 | -0.019 | -0.012 | -0.008 | -0.037 |
+| Matrix-Game loops, phase-matched | -0.032 | -0.026 | -0.018 | -0.004 | +0.001 | -0.002 | -0.002 |
+| Matrix-Game loops, random | -0.040 | -0.039 | -0.022 | -0.006 | 0.000 | -0.002 | 0.000 |
+| Matrix-Game oab, phase-matched | -0.048 | -0.036 | -0.020 | -0.000 | -0.001 | -0.000 | +0.001 |
+| Matrix-Game oab, random | -0.034 | -0.036 | -0.018 | +0.026 | +0.022 | +0.007 | +0.031 |
+
+Matrix-Game oab, windows >= 8 pooled over pairs, by gap (revisit - control):
+
+| | n | gaps 2-7 | 8-47 | >= 48 | all |
+|---|---|---|---|---|---|
+| random | 5932 | +0.022 | +0.191 | -0.094 | +0.024 |
+| random, post-hoc filter (\|dFC\| < 0.02) | 3582 | +0.001 | +0.132 | -0.093 | -0.028 |
+| phase-matched | 5372 | -0.003 | +0.006 | -0.002 | +0.000 |
+
+- **The Matrix-Game oab artefact goes away without the filter.** Windows >= 8 go from +0.007..+0.031 to
+  -0.001..+0.001, and every gap bin is within 0.01 of zero. The filter's -0.028 was not right either: it
+  still left gaps 8-47 at +0.13 and gaps >= 48 at -0.09, and averaged them. Matching the mean change rate
+  over the span doesn't make two pairs from different parts of the session comparable; drawing the
+  control from (almost) the same span does.
+- **So Matrix-Game with windows >= 8 has no revisit advantage at all, at any gap** (loops -0.004..+0.001,
+  oab -0.001..+0.001), not the ~-0.03 the filter suggested. Its LPIPS gain from cache is all the video
+  changing less (frame change 0.05-0.21 vs 0.34-0.40 LPIPS/chunk for windows <= 4, previous section).
+- **The short-gap advantage survives where it was before, so the control is not blind.** Revisit -
+  control at gaps 2-4: LingBot -0.11..-0.13 at every budget; Matrix-Game native/w2/w4 -0.10 (loops),
+  -0.21 (oab); it reaches ~0 by gap 16. Matrix-Game windows >= 8: -0.004..-0.006 at gaps 2-4. The
+  overall per-policy number for small windows barely changes (Matrix-Game -0.018..-0.048, LingBot
+  -0.014..-0.037).
+- LingBot moves by <= 0.016 (oab native/full -0.037 -> -0.021, 141 pairs each since both OOM at 38).
+  Still no budget dependence: loops -0.020..-0.037, oab -0.014..-0.021.
+- Caveat: a phase-matched control is a few chunks from its revisit, so its two frames are typically
+  1-6 units or 10-30 deg apart (straight oab legs: 2s units at shift s), not across the scene as the
+  random ones were. It asks "is the revisit closer than a pair a few chunks off the same place, at
+  the same point in the session", which is the stricter question. A model with weak place memory
+  would show a smaller negative number than with random controls; LingBot and small-window
+  Matrix-Game show the short-gap effect is still visible at -0.1 to -0.2.
