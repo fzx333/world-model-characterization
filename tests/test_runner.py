@@ -147,3 +147,28 @@ def test_instrumented_run_records_attention(spec):
 def test_clean_run_has_no_attention_timing(spec):
     out = runner.run_one(spec, AttendingAdapter())
     assert all(r["t_attn_ms"] is None and r["extra"] == {} for r in read_trace(out / "trace.jsonl"))
+
+
+class RetrievingAdapter(FakeAdapter):
+    """Chooses its context inside step() (like HY-World): chunk i attends to chunks 0 and i - 1."""
+
+    def reset(self, workload, seed):
+        super().reset(workload, seed)
+        self._ctx = []
+
+    def step(self, actions, timer):
+        i = self.steps
+        self._ctx = [ChunkMeta(idx=j, num_tokens=10, nbytes=100) for j in sorted({0, i - 1}) if 0 <= j < i]
+        out = super().step(actions, timer)
+        out.ctx = list(self._ctx)
+        return out
+
+    def cached_chunks(self):
+        return list(self._ctx)   # before step i: chunk i - 1's context
+
+
+def test_step_reported_context_is_recorded(spec):
+    out = runner.run_one(spec, RetrievingAdapter())
+    rows = read_trace(out / "trace.jsonl")
+    assert [r["ctx_chunks_attended"] for r in rows] == [0, 1, 2, 2, 2]
+    assert [r["ctx_tokens"] for r in rows] == [0, 10, 20, 20, 20]

@@ -1,9 +1,44 @@
-# conda env create -f envs/hyworld.yml && conda activate wm-hyworld && pip install -e .
+# HY-World 1.5 (WorldPlay, HunyuanVideo-1.5 backbone) env. Same torch as wm-lingbot-b200 /
+# wm-matrixgame (torch 2.7.1+cu128, sm_100 OK); upstream pins torch>=2.6 with torchvision 0.21,
+# which has no sm_100 build, so torchvision follows torch here.
+#
+# module load miniforge
+# PYTHONNOUSERSITE=1 conda env create -f envs/hyworld.yml && conda activate wm-hyworld
+# pip install -e ".[dev]"
+#
+# Upstream's requirements.txt (third_party/HY-World) also covers training, prompt rewriting
+# (openai / tencentcloud), super-resolution and the keyboard overlay. This is what the
+# autoregressive inference path imports: hyvideo/{pipelines,models,commons,utils,prope,
+# schedulers} plus hyvideo/generate.py (pose_to_input; it imports moviepy and scipy at module
+# level). flash-attn is not needed: the AR path calls F.scaled_dot_product_attention (flash-attn
+# is imported lazily, only by the bidirectional / SR paths). sageattention and fp8 gemm
+# (angelslim, DeepGEMM) are off in upstream's run.sh and not installed.
 name: wm-hyworld
 channels: [conda-forge]
+variables:
+  PYTHONNOUSERSITE: "1"
 dependencies:
-  - python=3.10        # TODO: match upstream requirement
+  - python=3.10
   - pip
   - pip:
-      - -r ../third_party/HY-World/requirements.txt   # TODO: check path after adding submodule
-      - imageio[ffmpeg]
+      - --extra-index-url https://download.pytorch.org/whl/cu128
+      - torch==2.7.1
+      - torchvision==0.22.1
+      - diffusers==0.35.0
+      - transformers[accelerate]==4.56.0
+      - safetensors==0.4.5
+      - huggingface-hub==0.34.0
+      - peft==0.17.0
+      - einops==0.8.0
+      - loguru==0.7.3
+      - numpy==1.26.4
+      - pillow==11.3.0
+      - imageio==2.37.0
+      - imageio-ffmpeg==0.6.0
+      - omegaconf>=2.3.0
+      - scipy
+      - moviepy==1.0.3
+      - webcolors
+      - ftfy
+      - protobuf
+      - modelscope        # only to fetch Glyph-SDXL-v2 (download_models.py does the same)

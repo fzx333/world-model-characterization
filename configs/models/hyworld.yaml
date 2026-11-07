@@ -1,8 +1,15 @@
 name: hyworld
 adapter: hyworld
-ckpt: data/checkpoints/hy-world-1.5   # TODO
+# HunyuanVideo-1.5 base layout (vae, scheduler, transformer/480p_i2v, text_encoder/{llm,byt5-small,
+# Glyph-SDXL-v2}, vision_encoder/siglip) in <ckpt>/<base>/, the HY-World 1.5 autoregressive
+# distilled DiT (tencent/HY-WorldPlay) in <ckpt>/<action_ckpt>. See third_party/README.md.
+ckpt: data/checkpoints/hy-world-1.5
+base: hunyuanvideo-1.5
+action_ckpt: worldplay/ar_distilled_action_model/model.safetensors
 dtype: bfloat16
-fps: 16              # TODO: confirm output fps
-compile: false
-chunk_frames: 16
+fps: 24              # generate.py save_video
+height: 480          # as WBench's HY-WorldPlay adapter (and run.sh's ar command)
+width: 832
+compile: false       # upstream's enable_torch_compile default
+chunk_frames: 16     # 4 latent frames (13 video frames for the first chunk)
 supported_policies: [native]   # built-in retrieval memory only

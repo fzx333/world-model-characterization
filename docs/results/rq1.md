@@ -58,6 +58,9 @@ not because attention slows. Instrumented `full` (index 3) not run: same run as 
   `summary.csv` gains `attn_ms_per_chunk`, `attn_share_first/peak/peak_chunk`,
   `attn_over_half_from_chunk`, `attn_cache_update_frac` (blank for clean runs). `load_traces`
   flattens `extra.attn_phase_ms` into `t_attn_<phase>_ms`.
+- 2026-11-07: the stacked chunk-time plot adds whichever of `kv_alloc` / `retrieve` a model records as its own
+  layer, the x label takes frames per chunk from the data, and `summary.csv` gains `retrieve_ms_per_chunk`,
+  `retrieve_ms_last` (HY-World).
 
 ## RQ1 scaling, Matrix-Game 2.0, clean + instrumented (B200, 2026-10-30)
 
@@ -97,3 +100,52 @@ rows in `figures/rq1/summary.csv`.
   `figures/rq1/` and `summary.csv` leave out chunks 0-1 for all models (LingBot's slopes and first-chunk
   latency shift slightly). Chunk 239 of the same run is a one-off 976 ms, at the same chunk its allocated
   memory drops by ~1 GiB; cause not checked.
+
+## Parity (HY-World 1.5, B200, 2026-11-07)
+
+- `tests/test_parity_hyworld.py` passes bit-exact (latent and pixel max|diff| = 0), job 22631155,
+  9 min: upstream `hyvideo/generate.py` `generate_video` with run.sh's distilled settings (ar, 4
+  steps, 480x832, `assets/img/test.png` + run.sh prompt, seed 1) on the pose string
+  `w-15, right-16, left-16, s-16, a-16, d-16, up-8, down-8, left-16` (128 latents = 32 chunks, 509
+  frames) vs the adapter replaying it via `meta.pose`. Videos in `runs/parity/hyworld/`. Also passes:
+  canonical actions -> poses equal WBench's `navigation_to_poses` (4 latents per action).
+  (Job 22568687 failed on a test bug: wrong `video_length`, so upstream rejected it before generating.)
+- Retrieval is exercised: e.g. chunk 12 attends to chunks [0, 3, 9, 10, 11], chunk 28 to [0, 17, 25, 26, 27].
+- Adapter timings from that test (instrumented-style phase timing, so indicative only): chunk 0 1.8 s
+  (no context); from chunk 5 on ~7.9-8.0 s per 16-frame chunk (~2 fps): context rebuild (`cache_update`,
+  one forward over 20 latent frames) ~3.28 s, denoise (4 forwards over 4 frames attending to text + 20
+  context frames) ~3.98 s, VAE decode ~0.57 s, retrieval 29 ms at chunk 8 -> 171 ms at chunk 28
+  (~7 ms per chunk of history). Upstream's real-time claims use sequence parallelism over 8 GPUs,
+  SageAttention and fp8 GEMMs, all off here (run.sh defaults on one GPU).
+- KV: 5.14 GiB per chunk (1.29 GiB per latent frame: RoPE + ProPE copies of K and V, 54 layers);
+  grows 5.14 -> 20.6 GiB over chunks 1-4, then flat at 25.7 GiB (5 chunks = 20 latent frames).
+  Text K/V (computed once per session, excluded from `kv_bytes`): 360 MiB.
+
+## RQ1 scaling, HY-World 1.5, clean + instrumented (B200, 2026-11-07)
+
+`rq1_case_a_x300`, seed 0, `native` only (retrieval memory), 16 frames per chunk (13 for chunk 0), 24 fps output.
+Job 22632248 (index 0 clean, 1 instrumented; node udc-ba11-27, ~46 min each). Both complete, 300 chunks.
+`figures/rq1/hyworld_NVIDIA_B200*.png`, rows in `figures/rq1/summary.csv`.
+
+| Policy | Chunks | KV | Peak mem | Clean time per chunk | Attention kernel share |
+|--------|--------|----|----------|----------------------|------------------------|
+| `native` | 300 (complete) | 5.14 GiB/chunk to chunk 5, then flat 25.7 GiB | flat 81.2 GiB from chunk 6 | 8.01 s at chunks 5-15 (2.0 fps), +7.5 ms per chunk to 10.08 s at chunk 299 (1.59 fps) | peak 55% at chunk 7, >50% from chunk 4, falls to 43% at chunk 299 |
+
+- **Memory is bounded; time is not.** The context is always chunk 0 + 3 most recent + 1 retrieved (20 latent frames),
+  so KV, peak memory and attention time (4.37 s per chunk, flat) stop growing at chunk 5. Chunk time still grows
+  linearly, and all of the growth is context retrieval: `retrieve` grows 7.6 ms per chunk (53 ms at chunk 10, 0.71 s at
+  100, 2.24 s at 299 = 22% of the chunk), and chunk time minus `retrieve` is flat (7.85 s, slope -0.05 ms/chunk).
+  Upstream's `select_aligned_memory_frames` scores every past chunk (2 frames x 4 query frames FOV overlaps over 50k
+  Monte-Carlo points each), so its cost is linear in session length, with no cap. Extrapolated, retrieval would equal
+  the 7.85 s of model work at ~1,030 chunks (~11.5 min of 24 fps video).
+- Phase medians, chunks 10-299 (instrumented): context rebuild (`cache_update`, one forward over the 20 context frames)
+  3.29 s, denoise (4 steps over 4 frames) 3.99 s, VAE decode 0.57 s. Attention is 2.18 s in each of `cache_update`
+  and `denoise` (`attn_cache_update_frac` 0.50). Without retrieval, attention is 56% of the remaining time.
+- Peak minus KV is 55.5 GiB: 26.5 GiB resident (DiT weights, text K/V, VAE, conditioning) + 25.7 GiB because the old
+  cache stays referenced while the new one is rebuilt (as upstream) + ~3 GiB activations. So the rebuild doubles the
+  KV footprint at peak.
+- Clean vs instrumented: median per-chunk difference 0.4%. Clean runs don't record phases, so the retrieval slope
+  comes from the instrumented run; the clean chunk-time slope (7.5 ms/chunk) matches it.
+- Against the other models (same GPU, workload): HY-World never OOMs, like Matrix-Game `native`, but runs at ~19x lower fps
+  (2.0 vs 38.6 fps at the start), its KV is 21x larger (25.7 vs 1.21 GiB), and it is the only one whose time grows
+  under its native policy. LingBot `native` OOMs at chunk 38.

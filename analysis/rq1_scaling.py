@@ -8,7 +8,8 @@ latency and FPS against chunk index, one line per policy, OOM chunks marked.
 Writes summary.csv next to the figures (the table view of the same numbers).
 Latency/FPS come from `clean` runs only; attention share needs `instrumented` runs,
 which get their own figure per (model, GPU): chunk time split into attention kernel,
-KV-buffer growth (`kv_alloc`) and everything else, plus attention's share of it.
+KV-buffer growth (`kv_alloc`, LingBot / Matrix-Game), context retrieval (`retrieve`, HY-World)
+and everything else, plus attention's share of it.
 """
 
 from __future__ import annotations
@@ -26,6 +27,8 @@ from style import GIB, LINE, OOM_MARKER, SERIES, TEXT_2
 # Chunks just before an OOM run against the allocator limit; leave them out of fitted slopes.
 NEAR_OOM = 5
 RUN_KEYS = ["model", "gpu", "policy", "mode"]
+# Non-attention phases drawn as their own layer when a model has them (attention-free work).
+EXTRA_PHASES = {"kv_alloc": "KV buffer growth (kv_alloc)", "retrieve": "Context retrieval (retrieve)"}
 
 
 def _slope(x, y) -> float:
@@ -68,7 +71,14 @@ def _attn_columns(g: pd.DataFrame, fit: pd.DataFrame) -> dict:
     }
     if "t_attn_cache_update_ms" in g:
         cols["attn_cache_update_frac"] = float(g.t_attn_cache_update_ms.sum() / g.t_attn_ms.sum())
+    if "t_retrieve_ms" in g and g.t_retrieve_ms.notna().any():
+        cols["retrieve_ms_per_chunk"] = _slope(fit.chunk_idx, fit.t_retrieve_ms.fillna(0))
+        cols["retrieve_ms_last"] = float(g.t_retrieve_ms.iloc[-1])
     return cols
+
+
+def _chunk_label(df: pd.DataFrame) -> str:
+    return f"Chunk index ({df.frames_per_chunk.median():.0f} frames each)"
 
 
 def plot(df: pd.DataFrame, title: str, out: Path) -> Path:
@@ -96,7 +106,7 @@ def plot(df: pd.DataFrame, title: str, out: Path) -> Path:
                         textcoords="offset points", fontsize=8, color=TEXT_2)
         ax.set_ylim(bottom=0)
     for ax in axes[1]:
-        ax.set_xlabel("Chunk index (12 frames each)", fontsize=9, color=TEXT_2)
+        ax.set_xlabel(_chunk_label(df), fontsize=9, color=TEXT_2)
     handles, labels = axes[0, 0].get_legend_handles_labels()
     handles.append(plt.Line2D([], [], marker="X", color=TEXT_2, linestyle="none", markersize=8))
     labels.append("CUDA OOM on next chunk")
@@ -108,32 +118,36 @@ def plot_attention(df: pd.DataFrame, title: str, out: Path) -> Path:
     policies = sorted(df.policy.unique())
     fig, axes = style.subplots(len(policies), 2, figsize=(10, 3.4 * len(policies) + 0.6),
                                sharex=True, squeeze=False)
-    parts = ["Attention kernel", "KV buffer growth (kv_alloc)", "Everything else"]
+    extra = {p: name for p, name in EXTRA_PHASES.items() if f"t_{p}_ms" in df and df[f"t_{p}_ms"].notna().any()}
+    parts = ["Attention kernel", *extra.values(), "Everything else"]
     for row, policy in zip(axes, policies):
         g = df[df.policy == policy]
         x = g.chunk_idx
         attn = g.t_attn_ms / 1000
-        kv_alloc = g.get("t_kv_alloc_ms", pd.Series(0.0, index=g.index)).fillna(0) / 1000
-        rest = (g.t_chunk_ms / 1000 - attn - kv_alloc).clip(lower=0)
+        layers = [g[f"t_{p}_ms"].fillna(0) / 1000 for p in extra]
+        rest = (g.t_chunk_ms / 1000 - attn - sum(layers, 0 * attn)).clip(lower=0)
         ax_t, ax_s = row
         style.panel_title(ax_t, f"Chunk time breakdown (s) · {policy}")
-        ax_t.stackplot(x, attn, kv_alloc, rest, colors=SERIES, labels=parts,
+        ax_t.stackplot(x, attn, *layers, rest, colors=SERIES, labels=parts,
                        edgecolor=style.SURFACE, linewidth=1)
         style.panel_title(ax_s, f"Attention share of chunk time (%) · {policy}")
         share = 100 * attn / (g.t_chunk_ms / 1000)
         ax_s.plot(x, share, color=SERIES[0], **LINE)
         ax_s.axhline(50, color=TEXT_2, linewidth=1, linestyle=(0, (4, 3)))
-        ax_s.annotate("50%", (x.iloc[0], 50), xytext=(2, 3), textcoords="offset points",
-                      fontsize=8, color=TEXT_2)
+        ax_s.annotate("50%", (x.iloc[-1], 50), xytext=(0, 3), textcoords="offset points",
+                      ha="right", fontsize=8, color=TEXT_2)
         peak = share.idxmax()
+        # Anchor the label away from the axis edges (an early peak would run off the left).
+        pos = (x[peak] - x.min()) / max(x.max() - x.min(), 1)
+        ha = "left" if pos < 0.25 else "right" if pos > 0.75 else "center"
         ax_s.annotate(f"peak {share[peak]:.0f}% at chunk {g.chunk_idx[peak]}", (x[peak], share[peak]),
-                      xytext=(0, 6), textcoords="offset points", ha="center", fontsize=8, color=TEXT_2)
+                      xytext=(0, 6), textcoords="offset points", ha=ha, fontsize=8, color=TEXT_2)
         ax_s.set_ylim(0, 100)
         if g.oom_chunk.notna().any():
             ax_s.plot(x.iloc[-1], share.iloc[-1], color=SERIES[0], **OOM_MARKER)
         ax_t.set_ylim(bottom=0)
     for ax in axes[-1]:
-        ax.set_xlabel("Chunk index (12 frames each)", fontsize=9, color=TEXT_2)
+        ax.set_xlabel(_chunk_label(df), fontsize=9, color=TEXT_2)
     handles, labels = axes[0, 0].get_legend_handles_labels()
     if df.oom_chunk.notna().any():
         handles.append(plt.Line2D([], [], marker="X", color=TEXT_2, linestyle="none", markersize=8))

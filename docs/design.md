@@ -71,9 +71,14 @@ their last frames, the only frames saved to `keyframes/chunk<idx>.png`.
 ctx_tokens, kv_bytes, mem_alloc/reserved/peak_bytes, t_chunk_ms, t_attn_ms, phase_ms{...}, extra{...}`.
 Instrumented rows also carry `extra.attn_phase_ms{phase: ms}` (attention time per phase).
 
+**`StepOutput.ctx`** — optional list of `ChunkMeta`: the chunks this step attended to, for adapters that
+choose their context inside `step()` (HY-World's retrieval). If set, the runner records it as the chunk's
+context instead of what `cached_chunks()` reported before the step.
+
 **`AttentionHooks`** (`wmh/core/attn_hooks.py`, instrumented mode only) — wraps each module from
-`attention_modules()`. If the module has `_wmh_attention` (the bare attention-kernel call; LingBot and
-Matrix-Game set this; for Matrix-Game it is self-attention only, not the action module's), only that call is timed, so `t_attn_ms` excludes QKV/O projections, RoPE and KV writes;
+`attention_modules()`. If the module has `_wmh_attention` (the bare attention-kernel call; LingBot,
+Matrix-Game and HY-World set this; HY-World's vision attention reaches it through a patched copy of upstream's
+`sequence_parallel_attention_vision`, active only inside `step()`; for Matrix-Game it is self-attention only, not the action module's), only that call is timed, so `t_attn_ms` excludes QKV/O projections, RoPE and KV writes;
 otherwise the whole `forward` is timed. CUDA events go through the chunk's `ChunkTimer` (read only
 after its one sync) and each call is tagged with `timer.current_phase`.
 
@@ -95,6 +100,10 @@ after its one sync) and each call is tagged with `timer.current_phase`.
 | Matrix-Game: the adapter owns all three per-frame caches | Besides self-attention, each action block (0-14) caches mouse K/V ([880, frames, 16, 64], ~1/3 of self-attn bytes) and keyboard K/V. All three are frame-indexed with the same 6-frame window, so a budget that only evicted self-attention would misstate memory and leave the model seeing a different history per pathway. They are one chunk-granular cache, grown and compacted in lockstep (619 MiB/chunk). The action module runs upstream code on dicts pointing into our buffers (no copied code); self-attention uses our forward, like LingBot. |
 | Matrix-Game `native` = adapter-side eviction | Upstream's native cache is a rolling window (previous chunk + current), not unbounded. With `native` the runner never calls `apply_policy`, so after each chunk the adapter itself evicts down to `local_attn_size // 3 - 1` previous chunks, unless an external policy has called `apply_policy` this session. Same path as external eviction, so parity covers both. |
 | Matrix-Game actions: WBench's sign-based keyboard/mouse mapping | WBench's reference controller mapping (`src/models/action/actions.py`): keyboard [W,S,A,D] from the sign of `move`, mouse [pitch, yaw] = ±0.1 (= upstream `CAM_VALUE`) from the sign of pitch/yaw; magnitudes ignored. `meta.action_file` (per-frame npz) overrides it; used for parity with upstream's random benchmark actions. Cached-chunk poses are the nominal canonical trajectory. |
+| HY-World: upstream builds the conditioning, the adapter runs the loop | `reset()` runs upstream's pipeline `__call__` with `ar_rollout` mocked to capture its arguments (text/image/byT5/SigLIP embeddings, noise, camera tensors), so conditioning is upstream's own code. `step()` then repeats one `ar_rollout` iteration per chunk: retrieval, context rebuild, denoise, plus a streamed VAE decode (per latent frame with the causal feature cache, bit-identical to upstream's decode at the end). |
+| HY-World `kv_bytes` = vision K/V only | Text K/V (360 MiB) is computed once per session and never changes. The vision cache is rebuilt from scratch each chunk over the retrieved frames; the old one stays referenced during the rebuild, as upstream, so peak memory includes both. |
+| HY-World retrieval points are seeded | Upstream draws the 50k FOV Monte-Carlo points from the unseeded global CPU RNG, so retrieval (and output) varies run to run. The adapter (and the parity test, for upstream) draws them from the session seed. |
+| HY-World actions: WBench's HY-WorldPlay mapping | Sign-based, per latent frame: ±0.08 forward/right, ±3° yaw/pitch, integrated by upstream's `generate_camera_trajectory_local` into poses, then upstream `pose_to_input`. `meta.pose` (upstream pose string or JSON) overrides it; used for parity. |
 | Revisit pairs come from poses, not from how the path was built | `loop` and `out_and_back` integrate the actions into per-chunk end poses and pair every two chunks ≥ 2 apart whose poses match (5% of a chunk's travel, 2°). Combined move+turn chunks are only approximately undone by their inverse, and closed paths revisit in ways the construction doesn't predict (laps, later legs retracing earlier ones); matching poses catches both. |
 | Pairs compare each chunk's last frame | The last frame is at the chunk's end pose whatever the model's frames per chunk, so pairs are model-independent. It also keeps keyframes to one PNG per chunk (all frames would be ~1.4 GB per 241-chunk run). |
 | Revisit workloads start with one still chunk | Actions are per chunk but translation is per frame, and LingBot's first chunk is shorter (9 frames vs 12), so a moving chunk 0 would travel 2/3 as far as the chunk that retraces it. |
@@ -156,6 +165,10 @@ Done (plumbing, tested):
   `wm-matrixgame` env (`envs/matrixgame.yml`), `adapters/matrixgame.py` incl. eviction of self-attn +
   mouse + keyboard caches; `tests/test_parity_matrixgame.py` bit-exact vs upstream on B200, native
   and a widened window, 50 chunks each ([rq1](results/rq1.md#parity-matrix-game-20-b200-2026-10-29))
+- HY-World 1.5 (WorldPlay, ar distilled): submodule pinned, checkpoints in `data/checkpoints/hy-world-1.5/`,
+  `wm-hyworld` env (`envs/hyworld.yml`), `adapters/hyworld.py` (`native` only); `tests/test_parity_hyworld.py`
+  bit-exact vs upstream `generate_video` on B200, 32 chunks with retrieval exercised
+  ([rq1](results/rq1.md#parity-hy-world-15-b200-2026-11-07), [setup](setup.md#hy-world-env-2026-11-07))
 - B200 site setup ([setup](setup.md#uva-hpc-b200-2026-10-24)); `wm-eval` env; scorers `revisit` (incl. phase-matched
   same-gap control pairs and consecutive-frame change), `camera`
 - Figures pipeline (`scripts/make_figures.py`); `rq1_scaling`, `rq2_pareto`, `cam_bias` (incl. leg x window view) implemented
@@ -192,6 +205,11 @@ Results so far (Matrix-Game, B200):
   same-gap frame pair (pixel MAE ratio 0.92-1.03): more cache makes the video change less, not remember places
   ([rq2](results/rq2.md#matrix-game-20-sweep-b200-2026-11-03), `figures/rq2/matrixgame_*`)
 
+Results so far (HY-World, B200):
+- RQ1: `native` completes 300 chunks; KV flat at 25.7 GiB and peak at 81.2 GiB from chunk 5-6, but chunk time grows
+  8.0 -> 10.1 s (2.0 -> 1.6 fps), all from context retrieval (+7.6 ms per chunk of history, 2.24 s at chunk 299);
+  attention peaks at 55% of chunk time ([rq1](results/rq1.md#rq1-scaling-hy-world-15-clean--instrumented-b200-2026-11-07))
+
 Results so far (both models, B200):
 - RQ2 same-gap control in LPIPS (all 350 `rq2_sweep` runs): Matrix-Game windows >= 8 revisits are no closer than
   same-gap non-revisit pairs (loops -0.006..+0.001), and its LPIPS gain tracks frame change (0.36-0.38 -> 0.18-0.21
@@ -209,7 +227,6 @@ In progress:
 - H100 (CS cluster): upstream demo + parity test queued as of 2026-10-21, not yet run there.
 
 TODO (stubs raise `NotImplementedError`):
-- Adapters: `hyworld`
 - `AttentionHooks.attention_mass_by_chunk` (RQ3): explicit softmax on sampled heads/queries,
   plus a way for the adapter to expose cached-chunk -> token-range layout
 - Third-person (orbit) camera paths for WBench cases
@@ -220,10 +237,10 @@ TODO (stubs raise `NotImplementedError`):
 - Policies `attn_topk`, `view_overlap`
 
 Placeholders to fill:
-- Upstream repo URLs + pinned commits — `third_party/README.md` (LingBot, Matrix-Game, WBench done)
-- Checkpoint paths, output fps — `configs/models/*.yaml` (LingBot, Matrix-Game done)
+- Upstream repo URLs + pinned commits — `third_party/README.md` (LingBot, Matrix-Game, HY-World, WBench done)
+- Checkpoint paths, output fps — `configs/models/*.yaml` (all three done)
 - WBench case IDs — `configs/workloads/*.yaml` (`rq1_case_a_x300`: case 72; RQ2 done)
-- Upstream Python/requirements paths — `envs/*.yml` (LingBot, Matrix-Game done)
+- Upstream Python/requirements paths — `envs/*.yml` (all three done)
 
 ## Next steps
 
@@ -239,4 +256,5 @@ Placeholders to fill:
 5. ~~Matrix-Game adapter~~ (bit-exact); ~~Matrix-Game RQ1 runs~~ (done); ~~Matrix-Game RQ2 runs~~ (done; LPIPS gain is a
    static-video effect); ~~same-gap LPIPS control in the `revisit` scorer~~ (done: confirms it; small cache-independent
    short-gap advantage in both models); ~~phase-matched control~~ (done: removes the Matrix-Game oab artefact; large windows
-   show no revisit advantage); next: HY-World adapter.
+   show no revisit advantage); ~~HY-World adapter~~ (bit-exact); ~~HY-World RQ1~~ (done: bounded memory, retrieval
+   time linear in session length); next: HY-World RQ2 (`native` only, so one point per workload).

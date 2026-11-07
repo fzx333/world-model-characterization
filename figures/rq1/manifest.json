@@ -1,9 +1,11 @@
 {
-  "fingerprint": "11652017d5da85369c45f5e354d6135ce760cdb157d3af0b311b6f584f58f1cb",
-  "built_at": "2026-10-30T19:54:03+00:00",
-  "git_commit": "23fe5e3",
+  "fingerprint": "2b232d3a8dea244e89bca2fdd2ac757675a0d4bd7b21d0546ef4eaa2409d12c9",
+  "built_at": "2026-11-07T20:52:10+00:00",
+  "git_commit": "75154e5",
   "script": "rq1_scaling",
   "runs": [
+    "hyworld/rq1_case_a_x300/native/clean-seed0",
+    "hyworld/rq1_case_a_x300/native/instrumented-seed0",
     "lingbot/rq1_case_a_x300/full/clean-seed0",
     "lingbot/rq1_case_a_x300/native/clean-seed0",
     "lingbot/rq1_case_a_x300/native/instrumented-seed0",
@@ -14,8 +16,10 @@
   ],
   "files": [
     "summary.csv",
+    "hyworld_NVIDIA_B200.png",
     "lingbot_NVIDIA_B200.png",
     "matrixgame_NVIDIA_B200.png",
+    "hyworld_NVIDIA_B200_attention.png",
     "lingbot_NVIDIA_B200_attention.png",
     "matrixgame_NVIDIA_B200_attention.png"
   ]

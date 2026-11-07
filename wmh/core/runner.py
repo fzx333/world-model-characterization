@@ -87,6 +87,8 @@ def run_one(spec: RunSpec, adapter: ModelAdapter, force: bool = False) -> Path:
                 chunk_ms, phase_ms = timer.results()
                 mem = memory.snapshot()
                 frames_total += result.num_frames
+                if result.ctx is not None:   # context chosen inside step() (retrieval)
+                    ctx = result.ctx
 
                 tw.write(ChunkRecord(
                     chunk_idx=i,

@@ -20,6 +20,18 @@ inference path imports; upstream's requirements.txt adds TensorRT, ONNX, flask, 
 training and the web demo. Submit with `--partition=gpu-b200 --gres=gpu:b200:1 --account=lavalab
 --export=ALL,ENV=wm-matrixgame`. Run its parity test file on its own (`wan` package clash with LingBot).
 
+## HY-World env (2026-11-07)
+
+`wm-hyworld` (`envs/hyworld.yml`): torch 2.7.1+cu128 like the other model envs (upstream's
+torchvision 0.21 pin has no sm_100 build), diffusers 0.35, transformers 4.56. No flash-attn: the
+AR path uses SDPA. Checkpoints (~90 GB) in `data/checkpoints/hy-world-1.5/` (`third_party/README.md`);
+the SigLIP image encoder comes from the gated `black-forest-labs/FLUX.1-Redux-dev`, so its download
+needs an HF token with the license accepted (`$HF_HOME/token`, HF_HOME = `/scratch/fjy3ws/huggingface_cache`).
+Downloads on the login node were killed twice (Qwen2.5-VL, byt5-small); rerun with `--max-workers 2`.
+Submit with `--partition=gpu-b200 --gres=gpu:b200:1 --account=lavalab --mem=192G
+--export=ALL,ENV=wm-hyworld` (load holds the 34 GB fp32 DiT state dict and the offloaded Qwen2.5-VL
+on the CPU). Load takes ~30 s on B200 nodes.
+
 ## Eval env
 
 `wm-eval` (`envs/eval.yml`) holds only torch 2.7.1+cu128 + lpips + imageio + headless OpenCV for

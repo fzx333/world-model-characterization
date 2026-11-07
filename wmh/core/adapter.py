@@ -33,6 +33,9 @@ class StepOutput:
     frames: Any                              # decoded frames for this chunk, (T, H, W, C) uint8
     num_frames: int
     extra: dict = field(default_factory=dict)
+    # Chunks this step attended to, for adapters that choose their context inside step()
+    # (HY-World's retrieval). None: the chunks cached_chunks() reported before the step.
+    ctx: list[ChunkMeta] | None = None
 
 
 class ModelAdapter(ABC):

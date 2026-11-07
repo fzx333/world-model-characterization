@@ -7,3 +7,6 @@
 [submodule "third_party/Matrix-Game"]
 	path = third_party/Matrix-Game
 	url = https://github.com/SkyworkAI/Matrix-Game.git
+[submodule "third_party/HY-World"]
+	path = third_party/HY-World
+	url = https://github.com/Tencent-Hunyuan/HY-WorldPlay.git
