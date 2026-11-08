@@ -559,3 +559,44 @@ frame change 0.41 / 0.47 LPIPS per chunk (40.6 / 43.7 MAE), as high as LingBot's
   views only; retrieval picks by view overlap, so a retrieved chunk can show the place from elsewhere and
   count as "not in context". Separating chunk 0 / recent / retrieved needs an ablation (e.g. retrieval off),
   which `native`-only doesn't allow. (3) One seed; one native policy, so no budget axis for HY-World.
+
+## HY-World context ablation: which source gives the long-gap advantage? (B200, 2026-11-07)
+
+The previous section left open where HY-World's long-gap revisit advantage comes from: it holds without an
+earlier view of the place in context, and `native` is the only HY-World policy. Each chunk's context (from
+chunk 6 on) is chunk 0, the 3 most recent chunks and one older chunk retrieved by view overlap; the SigLIP
+embedding of the start image also sits in the text K/V for the whole session (not ablated).
+
+**Design.** Policy `ctx_sources` (`wmh/policies/ctx_sources.py`, adapter section "Context ablation") with
+`sink`, `recent`, `retrieved` in {0, 1}: the full 2^3 factorial (`configs/experiments/rq2_hy_ablation.yaml`,
+same 25 workloads, seed 0, clean; 200 runs).
+- Each variant's context is a subset of what upstream would select: the adapter tags each chunk of upstream's
+  selection by role (chunk 0 = `sink`; chunks c-3..c-1 = `recent`; anything else = `retrieved`, including
+  chunk 1 at c = 5, the only retrieval candidate there) and keeps a chunk if any of its roles is on. So
+  chunk 0 is dropped by `sink: 0` only from chunk 4 on (before that it is a recent chunk), and the recent
+  window is identical in every variant that keeps it. Retrieval depends only on the camera path, so the
+  retrieved chunk is the same in every variant that keeps it.
+- With `retrieved: 0` retrieval is not run, so systems numbers are each variant's own.
+- Kept frames go through upstream's cache rebuild unchanged, positions reassigned 0..n-1 as upstream
+  always does; a short context is the same situation as upstream's own first chunks. An empty context
+  (e.g. `none`, or `retrieved` alone before chunk 5) generates from text + SigLIP K/V, like chunk 0.
+- What each comparison answers: `sink`+`recent` vs native = retrieval's contribution; `recent`+`retrieved`
+  vs native = chunk 0's; `recent` alone = neither long-range source (any long-gap advantage left is the
+  model + camera conditioning + SigLIP image); `retrieved` / `sink` alone, with and without `recent` = can a
+  long-range source alone produce consistent revisits; `none` = the prior. Plus a sharper retrieval
+  test: split pairs by `place_retrieved` (the chunk retrieval picks for the revisit chunk, read from the
+  all-on run, is an earlier view of the place) and compare retrieval on vs off on each subset.
+- Analysis: `analysis/hy_ablation.py` (`figures/rq2_hy_ablation/`): gap curves, `ablation_summary.csv`
+  (revisit minus phase-matched control at gaps 2-4 / 5-15 / >= 16, LPIPS, frame change, systems),
+  `ablation_effects.csv` (main effects, mean over the 4 variants with a source minus the 4 without,
+  per scene then across scenes; retrieval effect by `place_retrieved`).
+
+**Parity** (job 22660340, 20 min, `tests/test_parity_hyworld.py`, 10 passed): `native` still matches upstream
+`generate_video` bit-for-bit (32 chunks, latent and pixel max |diff| 0); `ctx_sources` all on equals `native`
+bit-for-bit (latents, frames, KV bytes, context); each of the 7 other variants attends to exactly native's
+context minus the dropped roles for 12 chunks, and is bit-identical to native up to the first chunk whose
+context differs (chunk 5 for no-retrieval, 4 for no-sink and recent-only, 2 for variants without recent).
+
+**Runs.** Array 22660341 (`%8`; the B200 partition was busy, one task running at first), revisit scoring
+22660342 (`--scorers revisit --jobs 8`, after the array). The no-context variant runs at 1.9 s/chunk.
+Results: pending.

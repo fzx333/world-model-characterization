@@ -54,7 +54,7 @@ analysis/rq*.py             -> figures/
 `attention_modules()`, `phases()`.
 
 **`CachePolicy`** (`wmh/policies/base.py`) — `select(cached, step) -> idx to keep`.
-Policies: `native`, `full`, `sink_window` (done); `attn_topk`, `view_overlap` (RQ3, stubs).
+Policies: `native`, `full`, `sink_window`, `ctx_sources` (HY-World context ablation) (done); `attn_topk`, `view_overlap` (RQ3, stubs).
 
 **Runner loop** (`wmh/core/runner.py`), per chunk:
 read cache → `policy.select` → reset peak memory → [timed: `apply_policy` + `step`]
@@ -88,7 +88,7 @@ after its one sync) and each call is tagged with `timer.current_phase`.
 | Decision | Reason |
 |----------|--------|
 | `native` policy separate from `full` | RQ1 measures each model's *own* design (`native`); `full` forces unbounded history. With `native`, the runner never calls `apply_policy`. |
-| HY-World supports only `native` | Its retrieval memory is the design under study; we don't override it. Set via `supported_policies` in the model config; the grid expansion skips unsupported combinations. |
+| HY-World: `native` plus `ctx_sources` only | Its retrieval memory is the design under study, so no budget policies. `ctx_sources` ablates it from inside: it keeps a subset of the context upstream would select (chunk 0, the 3 recent chunks, the retrieved chunk), tagged by role in `step()`, so every variant's context is a subset of native's and native's retrieval choice is unchanged. Adapters that pick context in `step()` set `context_in_step` and get the policy via `set_context_policy`, not `apply_policy`. Positions stay upstream's "temporal reframing" (0..n-1 over the kept frames), which is what upstream itself does with a short context. |
 | Two modes: `clean` and `instrumented` | Per-call CUDA events and attention wrapping add syncs and may break `torch.compile`/CUDA graphs. Report FPS/latency from `clean`; attention share and attention mass from `instrumented`. |
 | Only `clean` runs are scored by `evaluate.py` | Instrumented runs exist for timing breakdown; scoring both is duplicate work. |
 | Trace is JSON lines, flushed per chunk | Partial traces survive crashes/preemption; no pyarrow dependency in model envs. |
@@ -231,6 +231,9 @@ Results so far (both models, B200):
   ([rq2](results/rq2.md#phase-matched-revisit-control-b200-2026-11-05))
 
 In progress:
+- HY-World context ablation (`ctx_sources` policy: chunk 0 / 3 recent / retrieved, 2^3 variants, all on = native
+  bit-for-bit, parity job 22660340): `rq2_hy_ablation` on the 25 rq2 workloads, array 22660341, scoring 22660342
+  ([rq2](results/rq2.md#hy-world-context-ablation-which-source-gives-the-long-gap-advantage-b200-2026-11-07))
 - H100 (CS cluster): upstream demo + parity test queued as of 2026-10-21, not yet run there.
 
 TODO (stubs raise `NotImplementedError`):
@@ -265,5 +268,5 @@ Placeholders to fill:
    short-gap advantage in both models); ~~phase-matched control~~ (done: removes the Matrix-Game oab artefact; large windows
    show no revisit advantage); ~~HY-World adapter~~ (bit-exact); ~~HY-World RQ1~~ (done: bounded memory, retrieval
    time linear in session length); ~~HY-World RQ2~~ (done: long-gap revisit advantage, mostly not from the retrieved
-   view; camera following differs by model). Next: separate chunk 0 / recent / retrieved context in HY-World (an
-   ablation, needs a non-`native` policy for it); camera following for Matrix-Game.
+   view; camera following differs by model). Next: HY-World context ablation (running: `ctx_sources`,
+   `rq2_hy_ablation`); camera following for Matrix-Game.
