@@ -1,0 +1,18 @@
+# RQ2 follow-up: which of HY-World's context sources gives its long-gap revisit advantage?
+# Each chunk's context is chunk 0 (sink), the 3 most recent chunks, and one older chunk retrieved by
+# view overlap (docs/results/rq2.md, HY-World sweep). `ctx_sources` drops any subset of the three
+# (wmh/policies/ctx_sources.py, wmh/adapters/hyworld.py "Context ablation"): the full 2^3 factorial.
+# sink1-recent1-retrieved1 is native bit-for-bit (tests/test_parity_hyworld.py), so its runs must
+# reproduce rq2_sweep's hyworld/native ones. Same 25 workloads as rq2_sweep.
+name: rq2_hy_ablation
+models: [hyworld]
+workloads: [rq2_oab_83, rq2_oab_103, rq2_oab_141, rq2_oab_151, rq2_oab_168,
+            rq2_loop_5, rq2_loop_53, rq2_loop_73, rq2_loop_78, rq2_loop_88,
+            rq2_loop_12, rq2_loop_48, rq2_loop_54, rq2_loop_85, rq2_loop_89,
+            rq2_loop_51, rq2_loop_55, rq2_loop_87, rq2_loop_91,
+            rq2_loop_33, rq2_loop_36, rq2_loop_86, rq2_loop_102,
+            rq2_loop_72, rq2_loop_179]
+policies:
+  - {name: ctx_sources, sink: [0, 1], recent: [0, 1], retrieved: [0, 1]}
+seeds: [0]
+modes: [clean]

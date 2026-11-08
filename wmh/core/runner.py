@@ -41,6 +41,10 @@ def run_one(spec: RunSpec, adapter: ModelAdapter, force: bool = False) -> Path:
     instrumented = spec.mode == "instrumented"
 
     adapter.reset(workload, spec.seed)
+    # Adapters that pick their context in step() apply the policy there, to their own candidates.
+    evict = policy.external and not adapter.context_in_step
+    if adapter.context_in_step:
+        adapter.set_context_policy(policy if policy.external else None)
     timer = ChunkTimer(adapter.phases(), enabled_phases=instrumented)
     hooks = AttentionHooks(adapter.attention_modules(), timer,
                            capture_mass=spec.options.get("capture_attn_mass", False)) if instrumented else None
@@ -55,7 +59,7 @@ def run_one(spec: RunSpec, adapter: ModelAdapter, force: bool = False) -> Path:
              VideoWriter(out / "video.mp4", fps=spec.model.get("fps", 16)) as vw:
             for i, actions in enumerate(workload.chunk_actions):
                 cached = adapter.cached_chunks()
-                keep = policy.select(cached, i) if policy.external else [c.idx for c in cached]
+                keep = policy.select(cached, i) if evict else [c.idx for c in cached]
                 keep_set = set(keep)
                 ctx = [c for c in cached if c.idx in keep_set]
 
@@ -65,7 +69,7 @@ def run_one(spec: RunSpec, adapter: ModelAdapter, force: bool = False) -> Path:
                 kv_before = adapter.kv_cache_bytes()
                 try:
                     with timer.chunk():
-                        if policy.external:
+                        if evict:
                             adapter.apply_policy(keep)
                         result = adapter.step(actions, timer)
                 except Exception as e:

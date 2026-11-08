@@ -1,0 +1,4 @@
+name: ctx_sources    # HY-World context ablation: 1 = keep that source, 0 = drop it (all 1 = native)
+sink: 1              # chunk 0, once it is no longer one of the recent chunks
+recent: 1            # the 3 chunks before the current one
+retrieved: 1         # the older chunk retrieval picks by view overlap

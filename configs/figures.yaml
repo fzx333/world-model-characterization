@@ -47,3 +47,8 @@ figures:
     script: camera_bias          # same, cam_swing with still pauses between legs: right-left gap by leg
     runs: runs/cam_bias_pause
     out: figures/cam_bias_pause
+
+  - name: rq2_hy_ablation
+    script: hy_ablation          # HY-World context ablation: chunk 0 / recent / retrieved, 2^3 variants
+    runs: runs/rq2_hy_ablation
+    out: figures/rq2_hy_ablation

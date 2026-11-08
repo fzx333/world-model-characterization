@@ -42,6 +42,9 @@ class ModelAdapter(ABC):
     """Wraps one upstream world model behind a chunk-by-chunk interface."""
 
     name: str = "base"
+    # True for adapters that choose each chunk's context inside step() (HY-World's retrieval):
+    # the runner then gives external policies to set_context_policy() instead of calling apply_policy().
+    context_in_step: bool = False
 
     def __init__(self, cfg: dict):
         self.cfg = cfg
@@ -73,6 +76,12 @@ class ModelAdapter(ABC):
         Models with built-in memory management (HY-World) may leave this a no-op.
         """
         raise NotImplementedError(f"{self.name} does not support external cache policies")
+
+    def set_context_policy(self, policy) -> None:
+        """(`context_in_step` adapters) From the next step() on, filter each chunk's own context
+        choice with `policy.select(candidates, chunk_idx)`; None = the model's native context.
+        Called by the runner after reset(), for every session."""
+        raise NotImplementedError(f"{self.name} does not choose its context in step()")
 
     @abstractmethod
     def kv_cache_bytes(self) -> int:

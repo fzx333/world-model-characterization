@@ -173,3 +173,26 @@ def test_step_reported_context_is_recorded(spec):
     assert [r["ctx_chunks_attended"] for r in rows] == [0, 1, 2, 2, 2]
     assert [r["ctx_tokens"] for r in rows] == [0, 10, 20, 20, 20]
     assert [r["extra"]["ctx_chunks"] for r in rows] == [[], [0], [0, 1], [0, 2], [0, 3]]
+
+
+class ContextInStepAdapter(FakeAdapter):
+    """Chooses its context inside step(), like HY-World: gets the policy, never apply_policy."""
+
+    context_in_step = True
+
+    def set_context_policy(self, policy):
+        self.policy = policy
+
+    def apply_policy(self, keep):
+        raise AssertionError("apply_policy called on a context_in_step adapter")
+
+
+@pytest.mark.parametrize("policy, external", [({"name": "native"}, False),
+                                              ({"name": "ctx_sources", "retrieved": 0}, True)])
+def test_context_in_step_adapter_gets_the_policy(spec, policy, external):
+    a = ContextInStepAdapter()
+    runner.run_one(dataclasses.replace(spec, policy=policy), a)
+    assert a.steps == N_CHUNKS
+    assert (a.policy is not None) == external
+    if external:
+        assert a.policy.sources == {"sink", "recent"}

@@ -1,6 +1,7 @@
 """HY-World 1.5 (WorldPlay, autoregressive distilled model): reconstituted context memory.
 
-Run as-is with its built-in memory (native policy only; apply_policy is not supported).
+Run with its built-in memory (`native`), or with the `ctx_sources` ablation of that memory
+(`apply_policy` is not supported: the context is chosen inside `step()`, see "Context ablation").
 Upstream: third_party/HY-World (`HunyuanVideo_1_5_Pipeline._ar_rollout_inner` in
 hyvideo/pipelines/worldplay_video_pipeline.py, driven by hyvideo/generate.py as in run.sh's
 distilled command).
@@ -39,6 +40,20 @@ Differences from upstream, none of which change the math:
   is `block._wmh_attention` for `attn_hooks`; outside `step()` the original runs.
 - The 50k Monte-Carlo points used by retrieval are drawn from a CPU generator seeded with the
   session seed. Upstream draws them from the (never seeded) global CPU RNG.
+
+Context ablation (`ctx_sources` policy, given to `set_context_policy`): each context chunk of
+upstream's selection is tagged with the roles it plays for chunk c (`ChunkMeta.extra["sources"]`):
+`sink` (chunk 0), `recent` (chunks c-3..c-1) and `retrieved` (anything else: the chunk retrieval
+picked by view overlap, or chunk 1 at c = 5, where upstream still keeps every earlier frame and
+chunk 1 is the only retrieval candidate). The policy keeps a chunk if any of its roles is enabled;
+the kept frames then go through upstream's cache rebuild unchanged (positions reassigned 0..n-1 as
+upstream always does, so a shorter context is the same situation as upstream's first chunks). When
+`retrieved` is off, retrieval is not run at all (its result would be dropped), so systems numbers
+are the variant's own; the frames are what upstream selects minus the retrieved chunk. An empty
+context (e.g. sink and recent off before the first retrieval) generates the chunk from text and
+SigLIP image K/V alone, as chunk 0 is. With every source on, the output is native's bit-for-bit
+(tests/test_parity_hyworld.py). Not ablated: the SigLIP embedding of the start image, which sits in
+the text K/V for the whole session.
 
 Canonical actions follow WBench's HY-WorldPlay reference adapter
 (third_party/WBench/examples/hy_worldplay/navigation_to_poses.py), which is upstream's pose-string
@@ -155,6 +170,7 @@ def _vision_attention(query, key, value, block_idx=None, kv_cache=None, cache_vi
 
 class HYWorldAdapter(ModelAdapter):
     name = "hyworld"
+    context_in_step = True
 
     def load(self) -> None:
         ckpt = Path(self.cfg["ckpt"])
@@ -185,6 +201,11 @@ class HYWorldAdapter(ModelAdapter):
         self._kv = None
         self._ctx_frames: list[int] = []
         self._chunk_idx = 0
+        self._policy = None
+
+    def set_context_policy(self, policy) -> None:
+        """None: upstream's context. Otherwise `policy.select` filters it every chunk (`ctx_sources`)."""
+        self._policy = policy
 
     # ---- session setup (upstream __call__ up to ar_rollout, then _ar_rollout_inner's text pass) ----
 
@@ -261,24 +282,33 @@ class HYWorldAdapter(ModelAdapter):
                 selected = []
                 if c > 0:
                     with timer.phase("retrieve"):
-                        for chunk_start in range(start, end, 4):
-                            selected += select_aligned_memory_frames(
-                                viewmats[0].cpu().detach().numpy(), chunk_start, memory_frames=MEMORY_FRAMES,
-                                temporal_context_size=TEMPORAL_CONTEXT, pred_latent_size=4,
-                                points_local=self.points_local, device=dev)
-                        selected = [x for x in sorted(set(selected)) if x not in range(start, end)]
-                    with timer.phase("cache_update"), autocast():
-                        ctx = torch.concat([latents[:, :, selected], cond_latents[:, :, selected]], dim=1)
-                        self._kv = self.transformer(
-                            bi_inference=False, ar_txt_inference=False, ar_vision_inference=True,
-                            hidden_states=ctx,
-                            timestep=torch.full((len(selected),), STABILIZATION_LEVEL - 1, device=dev,
-                                                dtype=timesteps.dtype),
-                            timestep_r=None, mask_type=task_type, return_dict=False,
-                            viewmats=viewmats[:, selected].to(dev).to(dt), Ks=Ks[:, selected].to(dev).to(dt),
-                            action=action[:, selected].to(dev).to(dt),
-                            kv_cache=self._kv, cache_vision=True,
-                            rope_temporal_size=ctx.shape[2], start_rope_start_idx=0)
+                        if self._policy is None or "retrieved" in getattr(self._policy, "sources", {"retrieved"}):
+                            for chunk_start in range(start, end, 4):
+                                selected += select_aligned_memory_frames(
+                                    viewmats[0].cpu().detach().numpy(), chunk_start, memory_frames=MEMORY_FRAMES,
+                                    temporal_context_size=TEMPORAL_CONTEXT, pred_latent_size=4,
+                                    points_local=self.points_local, device=dev)
+                            selected = [x for x in sorted(set(selected)) if x not in range(start, end)]
+                        else:   # upstream's selection without its retrieved chunk, without retrieving
+                            selected = [f for f in range(start) if f < L or f >= start - TEMPORAL_CONTEXT]
+                        if self._policy is not None:
+                            keep = set(self._policy.select(self._ctx_meta(selected, c), c))
+                            selected = [f for f in selected if f // L in keep]
+                    if selected:
+                        with timer.phase("cache_update"), autocast():
+                            ctx = torch.concat([latents[:, :, selected], cond_latents[:, :, selected]], dim=1)
+                            self._kv = self.transformer(
+                                bi_inference=False, ar_txt_inference=False, ar_vision_inference=True,
+                                hidden_states=ctx,
+                                timestep=torch.full((len(selected),), STABILIZATION_LEVEL - 1, device=dev,
+                                                    dtype=timesteps.dtype),
+                                timestep_r=None, mask_type=task_type, return_dict=False,
+                                viewmats=viewmats[:, selected].to(dev).to(dt), Ks=Ks[:, selected].to(dev).to(dt),
+                                action=action[:, selected].to(dev).to(dt),
+                                kv_cache=self._kv, cache_vision=True,
+                                rope_temporal_size=ctx.shape[2], start_rope_start_idx=0)
+                    else:   # nothing kept: the chunk sees only the text K/V, like chunk 0
+                        self._kv = [{**layer, "k_vision": None, "v_vision": None} for layer in self._kv]
                     pipe.scheduler.set_timesteps(pipe.num_inference_steps, device=dev)
                 self._ctx_frames = selected
 
@@ -330,16 +360,21 @@ class HYWorldAdapter(ModelAdapter):
     def cached_chunks(self) -> list[ChunkMeta]:
         """The chunks whose K/V the cache holds: the context retrieved for the last step (that
         step's own chunk is never cached; the next step rebuilds the cache)."""
-        per_frame = self._frame_kv_bytes()
+        return self._ctx_meta(self._ctx_frames, self._chunk_idx - 1, self._frame_kv_bytes())
+
+    def _ctx_meta(self, frames: list[int], c: int, per_frame: int = 0) -> list[ChunkMeta]:
+        """Context latent frames of chunk `c` -> one ChunkMeta per chunk, tagged with the roles it
+        plays in upstream's selection (`extra["sources"]`, see "Context ablation")."""
         tokens = (self.height // 16) * (self.width // 16)
-        recent = set(range(self._chunk_idx - 1 - TEMPORAL_CONTEXT // CHUNK_LATENTS, self._chunk_idx - 1))
+        recent = range(c - TEMPORAL_CONTEXT // CHUNK_LATENTS, c)
         out = []
-        for idx in sorted({f // CHUNK_LATENTS for f in self._ctx_frames}):
-            n = sum(1 for f in self._ctx_frames if f // CHUNK_LATENTS == idx)
+        for idx in sorted({f // CHUNK_LATENTS for f in frames}):
+            n = sum(1 for f in frames if f // CHUNK_LATENTS == idx)
+            sources = [s for s, on in (("sink", idx == 0), ("recent", idx in recent)) if on] or ["retrieved"]
             out.append(ChunkMeta(idx=idx, num_tokens=n * tokens, nbytes=n * per_frame,
                                  pose=self._c2w[idx * CHUNK_LATENTS + CHUNK_LATENTS // 2].tolist(),
                                  is_sink=idx == 0,
-                                 extra={"retrieved": idx != 0 and idx not in recent}))
+                                 extra={"retrieved": sources == ["retrieved"], "sources": sources}))
         return out
 
     def _frame_kv_bytes(self) -> int:

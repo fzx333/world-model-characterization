@@ -11,6 +11,11 @@ older chunks for many of them; the adapter replays it through the workload's `me
 Compared exactly: the latents upstream's `ar_rollout` returns vs the adapter's, and the uint8
 frames (upstream's `save_video` conversion of its decoded video) vs the adapter's streamed decode.
 Videos go to runs/parity/hyworld/ for a visual check.
+
+The `ctx_sources` context ablation is checked against the same native run: with every source on it
+must be native bit-for-bit; each other combination must attend to exactly native's context minus the
+chunks whose roles it drops (retrieval depends only on the camera path, so the retrieved chunk is the
+same), and be bit-identical to native up to the first chunk whose context differs.
 """
 
 import importlib.util
@@ -84,17 +89,23 @@ def _run_upstream(adapter):
     return captured["latents"][0], captured["frames"]
 
 
-def _run_adapter(adapter):
-    """The runner's per-chunk loop, minus the trace."""
+@pytest.fixture(scope="module")
+def native_run(adapter):
+    return _run_adapter(adapter)
+
+
+def _run_adapter(adapter, policy=None, n_steps=N_CHUNKS):
+    """The runner's per-chunk loop, minus the trace (first `n_steps` chunks of the session)."""
     from wmh.core.timing import ChunkTimer
     from wmh.workloads.schema import Workload
 
     wl = Workload(name="parity_hyworld_test", source="upstream:assets/img/test.png", init_image=str(IMAGE),
                   prompt=PROMPT, chunk_actions=[{}] * N_CHUNKS, meta={"pose": POSE})
     adapter.reset(wl, SEED)
+    adapter.set_context_policy(policy)
     timer = ChunkTimer(adapter.phases())
     latents, frames, kv_bytes, ctx = [], [], [], []
-    for i, a in enumerate(wl.chunk_actions):
+    for i, a in enumerate(wl.chunk_actions[:n_steps]):
         with timer.chunk():
             out = adapter.step(a, timer)
         chunk_ms, phase_ms = timer.results()
@@ -109,11 +120,11 @@ def _run_adapter(adapter):
     return torch.cat(latents, dim=1), np.concatenate(frames), kv_bytes, ctx
 
 
-def test_hyworld_native_matches_upstream(adapter):
+def test_hyworld_native_matches_upstream(adapter, native_run):
     from wmh.core.media import VideoWriter
 
     ref_lat, ref_frames = _run_upstream(adapter)
-    lat, frames, kv_bytes, ctx = _run_adapter(adapter)
+    lat, frames, kv_bytes, ctx = native_run
     for tag, f in (("upstream", ref_frames), ("harness", frames)):
         with VideoWriter(OUT / f"native_{tag}.mp4", fps=24) as vw:
             vw.append(f)
@@ -156,3 +167,39 @@ def test_canonical_actions_match_wbench_mapping():
     for k in ref:
         np.testing.assert_allclose(ours[k]["extrinsic"], ref[k]["extrinsic"], atol=1e-12)
         assert ours[k]["K"] == ref[k]["K"]
+
+
+def _policy(sink, recent, retrieved):
+    from wmh.policies import build_policy
+    return build_policy({"name": "ctx_sources", "sink": sink, "recent": recent, "retrieved": retrieved})
+
+
+def test_ctx_sources_all_on_is_native(adapter, native_run):
+    lat, frames, kv_bytes, ctx = _run_adapter(adapter, _policy(1, 1, 1))
+    ref_lat, ref_frames, ref_kv, ref_ctx = native_run
+    assert (lat.float() - ref_lat.float()).abs().max().item() == 0
+    assert np.array_equal(frames, ref_frames)
+    assert kv_bytes == ref_kv
+    assert [[c.idx for c in x] for x in ctx] == [[c.idx for c in x] for x in ref_ctx]
+
+
+ABLATIONS = [(1, 1, 0), (0, 1, 1), (0, 1, 0), (1, 0, 1), (1, 0, 0), (0, 0, 1), (0, 0, 0)]
+N_ABLATION = 12   # retrieval picks older chunks from chunk 6 on
+
+
+@pytest.mark.parametrize("sources", ABLATIONS, ids=lambda s: "sink{}-recent{}-retrieved{}".format(*s))
+def test_ctx_sources_ablation_context(adapter, native_run, sources):
+    policy = _policy(*sources)
+    lat, frames, kv_bytes, ctx = _run_adapter(adapter, policy, n_steps=N_ABLATION)
+    ref_lat, ref_frames, _, ref_ctx = native_run
+    want = [[c.idx for c in x if policy.sources & set(c.extra["sources"])] for x in ref_ctx[:N_ABLATION]]
+    got = [[c.idx for c in x] for x in ctx]
+    assert got == want, (got, want)
+    for x, kv in zip(ctx, kv_bytes):
+        assert (kv == 0) == (not x)                      # empty context: no vision K/V at all
+    first_diff = next(i for i, (g, r) in enumerate(zip(got, ref_ctx)) if g != [c.idx for c in r])
+    L = 4                                                # latent frames per chunk
+    n_same = first_diff * L
+    assert (lat[:, :n_same].float() - ref_lat[:, :n_same].float()).abs().max().item() == 0
+    print(f"{policy.sources}: same as native through chunk {first_diff - 1}, "
+          f"ctx sizes {[len(g) for g in got]}")

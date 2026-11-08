@@ -12,4 +12,4 @@ height: 480          # as WBench's HY-WorldPlay adapter (and run.sh's ar command
 width: 832
 compile: false       # upstream's enable_torch_compile default
 chunk_frames: 16     # 4 latent frames (13 video frames for the first chunk)
-supported_policies: [native]   # built-in retrieval memory only
+supported_policies: [native, ctx_sources]   # its retrieval memory, or an ablation of its context sources
