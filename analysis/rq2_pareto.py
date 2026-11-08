@@ -25,7 +25,11 @@ Per (model, GPU), from clean runs with revisit LPIPS in eval.json:
                     (matched pairs, all pairs, first view cached vs evicted, aligned pairs),
                     revisit minus same-gap control (`revisit_minus_control`, over all of the
                     run's pairs that have a control, not just matched pairs; each control sits
-                    within a few chunks of its revisit, so it is phase-matched either way),
+                    within a few chunks of its revisit, so it is phase-matched either way; split
+                    by whether the first view was in context, `rmc_first_cached` / `_evicted`,
+                    pooled over pairs). "In context": within the sink_window, or, for adapters
+                    that pick context in step() (HY-World retrieval), in the revisit chunk's
+                    recorded `ctx_chunks`; `full`/`native` count as cached otherwise,
                     frame change between consecutive chunk-end frames (`frame_change_lpips`,
                     `frame_change_mae` in 0-255 pixel units, over chunks every policy reached,
                     like lpips_matched), plus camera error and aligned fraction where the camera
@@ -152,6 +156,7 @@ def summarize(pairs: pd.DataFrame, runs: pd.DataFrame, fc: pd.DataFrame | None =
         # 2026-11-05 they came from anywhere in the run, which made matched pairs misleading.
         ctl = g[g.lpips_control.notna()].assign(diff=lambda d: d.lpips - d.lpips_control)
         lp_ctl, lp_ctl_rev, lp_diff = (_scene_mean(ctl, c) for c in ("lpips_control", "lpips", "diff"))
+        diff_cached, diff_evicted = (ctl[ctl.first_cached == c].groupby("policy")["diff"].mean() for c in (True, False))
         f = None
         if fc is not None:
             f = fc[(fc.model == model) & (fc.gpu == gpu) & (fc.family == fam)]
@@ -169,6 +174,8 @@ def summarize(pairs: pd.DataFrame, runs: pd.DataFrame, fc: pd.DataFrame | None =
                 "pairs_controlled": int((ctl.policy == policy).sum()),
                 "lpips_controlled": lp_ctl_rev.get(policy), "lpips_control": lp_ctl.get(policy),
                 "revisit_minus_control": lp_diff.get(policy),
+                "pairs_first_cached": int(((g.policy == policy) & g.first_cached).sum()),
+                "rmc_first_cached": diff_cached.get(policy), "rmc_first_evicted": diff_evicted.get(policy),
                 "frame_change_lpips": _scene_mean(f, "frame_change_lpips").get(policy) if f is not None else np.nan,
                 "frame_change_mae": _scene_mean(f, "frame_change_mae").get(policy) if f is not None else np.nan,
             })
@@ -359,6 +366,14 @@ def make(runs: Path, out: Path, warmup: int = 2) -> list[Path]:
     window = pairs.get("policy_window", pd.Series(np.nan, index=pairs.index))
     # sink_window keeps the `sink` oldest chunks and the `window` latest before the one being made.
     pairs["first_cached"] = ~(pairs.policy_name == "sink_window") | (pairs.gap <= window) | (pairs["first"] < sink)
+    # Retrieval (HY-World) records which chunks each chunk attended to: cached = retrieved or recent.
+    if "ctx_chunks" in traces:
+        t = traces[traces.ctx_chunks.notna()]
+        ctx = {k: set(v) for k, v in zip(zip(*(t[c] for c in RUN_KEYS + ["chunk_idx"])), t.ctx_chunks)}
+        keys = list(zip(*(pairs[c] for c in RUN_KEYS + ["revisit"])))
+        known = np.array([k in ctx for k in keys], dtype=bool)
+        hit = np.array([f in ctx.get(k, ()) for f, k in zip(pairs["first"], keys)], dtype=bool)
+        pairs.loc[known, "first_cached"] = hit[known]
     pairs["oom_chunk"] = pairs.oom_chunk.astype(float)
     for c in ("lpips_control", "n_control"):     # eval.json from before the control existed
         if c not in pairs:

@@ -87,8 +87,10 @@ def run_one(spec: RunSpec, adapter: ModelAdapter, force: bool = False) -> Path:
                 chunk_ms, phase_ms = timer.results()
                 mem = memory.snapshot()
                 frames_total += result.num_frames
+                extra = _attn_extra(hooks)
                 if result.ctx is not None:   # context chosen inside step() (retrieval)
                     ctx = result.ctx
+                    extra["ctx_chunks"] = [c.idx for c in ctx]   # which chunks, not only how many
 
                 tw.write(ChunkRecord(
                     chunk_idx=i,
@@ -102,7 +104,7 @@ def run_one(spec: RunSpec, adapter: ModelAdapter, force: bool = False) -> Path:
                     t_chunk_ms=chunk_ms,
                     t_attn_ms=hooks.attn_ms() if hooks else None,
                     phase_ms=phase_ms,
-                    extra=_attn_extra(hooks),
+                    extra=extra,
                 ))
                 vw.append(result.frames)
                 if i in revisit_chunks:

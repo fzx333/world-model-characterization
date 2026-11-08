@@ -172,3 +172,4 @@ def test_step_reported_context_is_recorded(spec):
     rows = read_trace(out / "trace.jsonl")
     assert [r["ctx_chunks_attended"] for r in rows] == [0, 1, 2, 2, 2]
     assert [r["ctx_tokens"] for r in rows] == [0, 10, 20, 20, 20]
+    assert [r["extra"]["ctx_chunks"] for r in rows] == [[], [0], [0, 1], [0, 2], [0, 3]]
