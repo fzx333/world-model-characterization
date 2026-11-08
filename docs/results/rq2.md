@@ -485,3 +485,77 @@ Matrix-Game oab, windows >= 8 pooled over pairs, by gap (revisit - control):
   the same point in the session", which is the stricter question. A model with weak place memory
   would show a smaller negative number than with random controls; LingBot and small-window
   Matrix-Game show the short-gap effect is still visible at -0.1 to -0.2.
+
+## HY-World 1.5 sweep: does retrieval memory give a revisit advantage? (B200, 2026-11-07)
+
+`rq2_sweep.yaml --filter model=hyworld`: 25 runs (`native` only, retrieval memory), array job 22635221
+(2026-11-07 16:29-19:32, at most 7 B200s at once; 5.8 GPU-hours, out-and-back 37 min, loops 9 min), revisit
+scoring (phase-matched control + frame change) by 22635222 (16 min), figures by 22635223 and rebuilt on the
+login node after adding `models_gap.png`. `figures/rq2/hyworld_NVIDIA_B200_{gap,pareto}.png`,
+`figures/rq2/models_gap.png`, rows in `summary.csv`. (A first submission, 22635194, was cancelled after 13 s to
+add the retrieved chunks to the trace, below.)
+
+- **Trace now records what retrieval picked.** The runner writes `extra.ctx_chunks` (chunk indices the chunk
+  attended to) when the adapter chooses its context in `step()`; `load_traces` exposes it as `ctx_chunks`, and
+  `rq2_pareto` uses it for `first_cached` (first view in the revisit chunk's context) and `place_in_ctx` (any
+  earlier view of the revisit's place, i.e. any first of a pair with that revisit, other than chunk 0). New
+  `summary.csv` columns for all models: `pairs_first_cached`, `rmc_first_cached` / `rmc_first_evicted`
+  (revisit minus control by whether the first view was in context, pooled over pairs).
+- All 25 runs complete, every pair scored (2824 loop, 1488 oab). Systems as in RQ1: 8.1 s/chunk on loops, 8.8 s
+  on oab (1.97 / 1.81 fps; retrieval time grows with session length), KV 25.7 GiB, peak 81.0-81.2 GiB.
+- Every workload pair is still a revisit on HY-World's own commanded path (sign-based ±3°/latent frame = 12°
+  per chunk vs the canonical 7.2°, 0.32 units per chunk): 4311 of 4312 pairs within 5% of a chunk and 2°.
+
+Revisit minus phase-matched control by gap (mean per scene, then across scenes; `models_gap.png`):
+
+| | gaps 2-4 | 5-15 | >= 16 | pairs >= 16 |
+|---|---|---|---|---|
+| HY-World loops | -0.212 | -0.237 | **-0.160** | 857 |
+| LingBot loops, window 2 / 32 / full | -0.120 / -0.128 / -0.133 | -0.027 / -0.035 / -0.028 | -0.003 / -0.005 / -0.002 | 857 / 857 / 239 |
+| Matrix-Game loops, native / window 8 / full | -0.128 / -0.016 / +0.001 | -0.050 / -0.009 / -0.002 | -0.004 / 0.000 / -0.003 | 857 |
+| HY-World oab | -0.137 | -0.125 | **-0.038** | 1024 |
+| LingBot oab, window 2 / 32 / full | -0.089 / -0.085 / -0.088 | -0.028 / -0.014 / -0.003 | -0.004 / -0.007 / -0.011 | 1024 / 1024 / 60 |
+| Matrix-Game oab, native / window 8 / full | -0.226 / -0.020 / +0.001 | -0.079 / 0.000 / -0.003 | -0.027 / +0.001 / +0.002 | 1024 |
+
+Per run (`summary.csv`): HY-World revisit - control -0.191 loops, -0.057 oab; revisit LPIPS 0.358 loops
+(LingBot 0.586-0.602, Matrix-Game 0.409-0.626), 0.581 oab (LingBot 0.561-0.571, Matrix-Game 0.397-0.622);
+frame change 0.41 / 0.47 LPIPS per chunk (40.6 / 43.7 MAE), as high as LingBot's (0.42-0.46).
+
+- **Yes, HY-World has a long-gap revisit advantage the other two lack.** At gaps >= 16 its revisits are
+  0.16 LPIPS closer than nearby same-gap pairs on loops (below zero in all 20 scenes) and 0.04 on out-and-back
+  (5 of 5 scenes); LingBot at every budget and Matrix-Game at every budget are within 0.01 of zero there, except
+  Matrix-Game `native` on oab (-0.027). By loop type, gaps >= 16: pitch -0.23, strafe -0.19, turn -0.17,
+  forward/back -0.12, squares -0.05. It is not a static-video effect (Matrix-Game's case): HY-World changes
+  as fast per chunk as LingBot.
+- **But it is mostly not the retrieved view.** Split by whether any earlier view of the revisit's place (other
+  than chunk 0) was in the revisit chunk's context, gaps > 3: loops -0.185 (538 pairs) vs -0.193 (907) without
+  it; oab -0.088 (427) vs -0.049 (863). Whether the pair's own first view was retrieved: loops -0.238 (20) vs
+  -0.190 (1425), oab -0.089 (140) vs -0.058 (1150). Retrieval brings back an exact earlier view of the place for
+  43% of loop revisit chunks (415 of 975) and 27% of oab ones (201 of 758; gap > 3), since each step adds only one retrieved chunk on top of
+  chunk 0 and the 3 most recent. So retrieval adds ~0.04 on oab and nothing measurable on loops; most of the
+  advantage holds without the place's view in context.
+- It fades with distance from the start: oab revisits whose end pose is > 20 units (60+ chunks of travel) from
+  the start -0.031, 5-20 units -0.053, 0.5-5 units -0.092. Loops never leave the neighbourhood of the start
+  (-0.16 to -0.23 at every distance). Consistent with the scene being anchored on chunk 0 (always in HY-World's
+  context) plus the recent chunks, which retrieval picks by view overlap, not exact pose. LingBot (sink 1) and
+  Matrix-Game (`full`) also keep chunk 0 and show nothing at long gaps.
+- **HY-World follows camera commands; LingBot doesn't.** Camera scorer (one-off; script
+  `/scratch/fjy3ws/wmh-hycam/hy_cam.py`, output in `out/`, job 22655064; not in eval.json, since `evaluate.py`
+  would take the canonical 7.2°/chunk poses as the command) on the 9 rotation-only loops with upstream's default
+  intrinsics (fx = fy = 969.7 at 1920x1080) and HY-World's own commanded poses. HY-World under-rotates (gain 0.81
+  turn, 0.52 pitch; median error 19° at chunk ends) but symmetrically, so its revisits line up: 83-86% of
+  pairs within 5° (median offset 2.5°), vs 3-8% for LingBot (median offset 19-51°). Revisit - control,
+  HY-World: aligned pairs -0.27 (gaps < 16) / -0.24 (>= 16), non-aligned -0.08 / -0.12. LingBot has at most 10
+  aligned pairs at gaps >= 16 for any budget (0-2 with a control), so **for LingBot the long-gap question can't
+  be answered from these runs**: its long-gap revisits are not the same view. Matrix-Game's camera is not
+  measured (no intrinsics; sign-based mouse).
+- Short gaps: HY-World's 2-4 advantage (-0.21 loops) is larger than LingBot's (-0.12..-0.13) and
+  Matrix-Game small windows' (-0.13); its 3 recent chunks are always in context.
+- Cost: HY-World pays 81 GiB peak and ~1.9 fps for this (LingBot window 2: 58 GiB, 5.2 fps; Matrix-Game
+  `full` on loops: 31 GiB, 17 fps), and retrieval time grows linearly with session length (RQ1).
+- Caveats: (1) HY-World turns 12° per chunk vs the canonical 7.2°, so in turn/pitch loops its phase-matched
+  controls are ~1.7x further apart in angle than LingBot's, which inflates its number there; translation
+  loops (strafe -0.19, forward/back -0.12 at gaps >= 16) don't have this. (2) `place_in_ctx` counts exact-pose
+  views only; retrieval picks by view overlap, so a retrieved chunk can show the place from elsewhere and
+  count as "not in context". Separating chunk 0 / recent / retrieved needs an ablation (e.g. retrieval off),
+  which `native`-only doesn't allow. (3) One seed; one native policy, so no budget axis for HY-World.

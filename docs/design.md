@@ -69,7 +69,8 @@ their last frames, the only frames saved to `keyframes/chunk<idx>.png`.
 
 **Trace row** (`wmh/core/trace.py`) — `chunk_idx, frames_total, ctx_chunks_attended,
 ctx_tokens, kv_bytes, mem_alloc/reserved/peak_bytes, t_chunk_ms, t_attn_ms, phase_ms{...}, extra{...}`.
-Instrumented rows also carry `extra.attn_phase_ms{phase: ms}` (attention time per phase).
+Instrumented rows also carry `extra.attn_phase_ms{phase: ms}` (attention time per phase); rows of adapters that
+choose their context in `step()` carry `extra.ctx_chunks` (the chunk indices attended to).
 
 **`StepOutput.ctx`** — optional list of `ChunkMeta`: the chunks this step attended to, for adapters that
 choose their context inside `step()` (HY-World's retrieval). If set, the runner records it as the chunk's
@@ -171,7 +172,7 @@ Done (plumbing, tested):
   ([rq1](results/rq1.md#parity-hy-world-15-b200-2026-11-07), [setup](setup.md#hy-world-env-2026-11-07))
 - B200 site setup ([setup](setup.md#uva-hpc-b200-2026-10-24)); `wm-eval` env; scorers `revisit` (incl. phase-matched
   same-gap control pairs and consecutive-frame change), `camera`
-- Figures pipeline (`scripts/make_figures.py`); `rq1_scaling`, `rq2_pareto`, `cam_bias` (incl. leg x window view) implemented
+- Figures pipeline (`scripts/make_figures.py`); `rq1_scaling`, `rq2_pareto` (incl. cross-model `models_gap.png`), `cam_bias` (incl. leg x window view) implemented
 
 Results so far (LingBot, B200):
 - RQ1: `native`/`full` OOM at chunk 38; attention kernel is >50% of chunk time from chunk 7,
@@ -209,6 +210,12 @@ Results so far (HY-World, B200):
 - RQ1: `native` completes 300 chunks; KV flat at 25.7 GiB and peak at 81.2 GiB from chunk 5-6, but chunk time grows
   8.0 -> 10.1 s (2.0 -> 1.6 fps), all from context retrieval (+7.6 ms per chunk of history, 2.24 s at chunk 299);
   attention peaks at 55% of chunk time ([rq1](results/rq1.md#rq1-scaling-hy-world-15-clean--instrumented-b200-2026-11-07))
+- RQ2: all 25 `native` runs complete; HY-World has a long-gap revisit advantage the others lack (revisit - control at
+  gaps >= 16: loops -0.16, all 20 scenes; oab -0.04; LingBot and Matrix-Game within 0.01 of 0 at every budget), but it
+  is mostly not the retrieved view (loops -0.185 with an earlier view of the place in context vs -0.193 without; oab
+  -0.088 vs -0.049), and it follows camera commands (83-86% of rotation-loop revisits within 5° vs 3-8% for LingBot), so
+  LingBot's long-gap null is untestable rather than negative ([rq2](results/rq2.md#hy-world-15-sweep-does-retrieval-memory-give-a-revisit-advantage-b200-2026-11-07),
+  `figures/rq2/models_gap.png`)
 
 Results so far (both models, B200):
 - RQ2 same-gap control in LPIPS (all 350 `rq2_sweep` runs): Matrix-Game windows >= 8 revisits are no closer than
@@ -257,4 +264,6 @@ Placeholders to fill:
    static-video effect); ~~same-gap LPIPS control in the `revisit` scorer~~ (done: confirms it; small cache-independent
    short-gap advantage in both models); ~~phase-matched control~~ (done: removes the Matrix-Game oab artefact; large windows
    show no revisit advantage); ~~HY-World adapter~~ (bit-exact); ~~HY-World RQ1~~ (done: bounded memory, retrieval
-   time linear in session length); next: HY-World RQ2 (`native` only, so one point per workload).
+   time linear in session length); ~~HY-World RQ2~~ (done: long-gap revisit advantage, mostly not from the retrieved
+   view; camera following differs by model). Next: separate chunk 0 / recent / retrieved context in HY-World (an
+   ablation, needs a non-`native` policy for it); camera following for Matrix-Game.

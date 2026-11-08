@@ -21,6 +21,11 @@ Per (model, GPU), from clean runs with revisit LPIPS in eval.json:
                     nominal revisit pairs whose views actually line up (within ALIGNED_DEG);
                     and LPIPS vs gap on those aligned pairs only, where LPIPS measures whether
                     the place was redrawn the same, not where the camera ended up.
+  models_gap.png    (more than one model) revisit minus control vs gap for each model's own
+                    design and the budgeted models' smallest/largest full-session budgets; second
+                    row (runs that record their context, i.e. HY-World retrieval): pairs split by
+                    whether any earlier view of the revisit's place, other than the always-kept
+                    chunk 0, was in the revisit chunk's context (`place_in_ctx`).
   summary.csv       one row per (model, GPU, family, policy): systems medians and LPIPS
                     (matched pairs, all pairs, first view cached vs evicted, aligned pairs),
                     revisit minus same-gap control (`revisit_minus_control`, over all of the
@@ -73,7 +78,7 @@ def _gap_axis(ax, max_gap) -> None:
     ax.set_xticks(ticks)
     ax.set_xticklabels([str(t) for t in ticks])
     ax.set_xlim(2, max_gap + 1)
-    ax.set_xlabel("Revisit gap (chunks; 1 chunk = 0.75 s)", fontsize=9, color=TEXT_2)
+    ax.set_xlabel("Revisit gap (chunks; chunk length differs by model)", fontsize=9, color=TEXT_2)
 
 
 def family(workload: str) -> str:
@@ -294,6 +299,69 @@ def plot_pareto(summary: pd.DataFrame, pol: pd.DataFrame, title: str, out: Path)
     return style.finish(fig, title, handles, labels, out, ncol=5)
 
 
+# Lines on models_gap.png: (model, policy, label, dashed). Each model's own design plus, for the
+# budgeted models, their smallest and largest budgets that run the whole session.
+MODEL_LINES = [("hyworld", "native", "HY-World (retrieval)", False),
+               ("lingbot", "sink_window-sink1-window32", "LingBot window 32", False),
+               ("lingbot", "sink_window-sink1-window2", "LingBot window 2", True),
+               ("matrixgame", "full", "Matrix-Game full", False),
+               ("matrixgame", "native", "Matrix-Game native", True)]
+MODEL_COLORS = {"hyworld": SERIES[2], "lingbot": SERIES[0], "matrixgame": SERIES[1]}
+
+
+def plot_models(pairs: pd.DataFrame, out: Path) -> Path:
+    """Revisit minus phase-matched control vs gap, models side by side (one GPU: the most common)."""
+    gpu = pairs.gpu.mode().iloc[0]
+    p = pairs[(pairs.gpu == gpu) & pairs.lpips_control.notna()].assign(diff=lambda d: d.lpips - d.lpips_control)
+    fams = sorted(p.family.unique())
+    has_place = "place_in_ctx" in p and p.place_in_ctx.notna().any()
+    nrows = 2 if has_place else 1
+    fig, axes = style.subplots(nrows, len(fams), figsize=(5.2 * len(fams), 3.8 * nrows + 0.6),
+                               sharey="row", sharex="col", squeeze=False)
+    handles, labels = [], []
+    for col, fam in enumerate(fams):
+        g = p[p.family == fam].copy()
+        g["bin"] = pd.cut(g.gap, GAP_BINS, right=False)
+        ax = axes[0, col]
+        style.panel_title(ax, f"{fam} · revisit minus same-gap control")
+        for model, policy, label, dashed in MODEL_LINES:
+            m = g[(g.model == model) & (g.policy == policy)]
+            if m.empty:
+                continue
+            d = _bin_mean(m, "diff")
+            h, = ax.plot(_bin_x(d.index), d.values, color=MODEL_COLORS[model], label=label,
+                         **{**LINE, **({"linestyle": (0, (4, 3))} if dashed else {})})
+            if label not in labels:
+                handles.append(h)
+                labels.append(label)
+        if has_place:
+            ax2 = axes[1, col]
+            h_ = g[g.place_in_ctx.notna()]
+            for flag, dashed in ((True, False), (False, True)):
+                m = h_[h_.place_in_ctx.astype(bool) == flag]
+                if m.empty:
+                    continue
+                d = _bin_mean(m, "diff")
+                ax2.plot(_bin_x(d.index), d.values, color=MODEL_COLORS.get(m.model.iloc[0], TEXT),
+                         **{**LINE, **({"linestyle": (0, (4, 3))} if dashed else {})})
+            n_in = int(h_.place_in_ctx.astype(bool).sum())
+            style.panel_title(ax2, f"{fam} · HY-World by retrieval · {n_in} / {len(h_) - n_in} pairs")
+        for a in axes[:, col]:
+            _gap_axis(a, g.gap.max())
+            a.axhline(0, color=TEXT_2, linewidth=1, zorder=1)
+        if has_place:
+            axes[0, col].set_xlabel("")
+    for a in axes[:, 0]:
+        a.set_ylabel("LPIPS difference (< 0: revisit closer)", fontsize=9, color=TEXT_2)
+    if has_place:
+        c = MODEL_COLORS["hyworld"]
+        handles += [plt.Line2D([], [], color=c, **LINE),
+                    plt.Line2D([], [], color=c, **{**LINE, "linestyle": (0, (4, 3))})]
+        labels += ["HY-World, an earlier view of the place in context", "HY-World, none in context (chunk 0 aside)"]
+    return style.finish(fig, f"RQ2 · revisit advantage by model on {gpu} (clean, phase-matched control)",
+                        handles, labels, out, ncol=4)
+
+
 def camera_summary(pairs: pd.DataFrame, cam: pd.DataFrame) -> pd.DataFrame:
     """Per (model, GPU, family, policy): camera error and aligned-pair LPIPS, camera-scored runs only."""
     keys = ["model", "gpu", "family", "policy"]
@@ -374,6 +442,11 @@ def make(runs: Path, out: Path, warmup: int = 2) -> list[Path]:
         known = np.array([k in ctx for k in keys], dtype=bool)
         hit = np.array([f in ctx.get(k, ()) for f, k in zip(pairs["first"], keys)], dtype=bool)
         pairs.loc[known, "first_cached"] = hit[known]
+        # Was any earlier view of the revisit's place (any first of a pair with this revisit) other
+        # than chunk 0, which retrieval always keeps, in its context? NaN where context isn't recorded.
+        firsts = pairs.groupby(RUN_KEYS + ["revisit"])["first"].agg(set)
+        place = {k: bool((fs - {0}) & ctx[k]) for k, fs in firsts.items() if k in ctx}
+        pairs["place_in_ctx"] = [place.get(k, np.nan) for k in keys]
     pairs["oom_chunk"] = pairs.oom_chunk.astype(float)
     for c in ("lpips_control", "n_control"):     # eval.json from before the control existed
         if c not in pairs:
@@ -409,6 +482,8 @@ def make(runs: Path, out: Path, warmup: int = 2) -> list[Path]:
         if not c.empty:
             written.append(plot_camera(c, g, pol, f"RQ2 · {model} on {gpu} · camera following and "
                                        f"aligned revisits (rotation-only loops, clean)", out / f"{tag}_camera.png"))
+    if pairs.model.nunique() > 1:
+        written.append(plot_models(pairs, out / "models_gap.png"))
     return written
 
 
