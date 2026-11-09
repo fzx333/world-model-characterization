@@ -172,7 +172,7 @@ Done (plumbing, tested):
   ([rq1](results/rq1.md#parity-hy-world-15-b200-2026-11-07), [setup](setup.md#hy-world-env-2026-11-07))
 - B200 site setup ([setup](setup.md#uva-hpc-b200-2026-10-24)); `wm-eval` env; scorers `revisit` (incl. phase-matched
   same-gap control pairs and consecutive-frame change), `camera`
-- Figures pipeline (`scripts/make_figures.py`); `rq1_scaling`, `rq2_pareto` (incl. cross-model `models_gap.png`), `cam_bias` (incl. leg x window view) implemented
+- Figures pipeline (`scripts/make_figures.py`); `rq1_scaling`, `rq2_pareto` (incl. cross-model `models_gap.png`), `cam_bias` (incl. leg x window view), `hy_ablation` implemented
 
 Results so far (LingBot, B200):
 - RQ1: `native`/`full` OOM at chunk 38; attention kernel is >50% of chunk time from chunk 7,
@@ -216,6 +216,11 @@ Results so far (HY-World, B200):
   -0.088 vs -0.049), and it follows camera commands (83-86% of rotation-loop revisits within 5° vs 3-8% for LingBot), so
   LingBot's long-gap null is untestable rather than negative ([rq2](results/rq2.md#hy-world-15-sweep-does-retrieval-memory-give-a-revisit-advantage-b200-2026-11-07),
   `figures/rq2/models_gap.png`)
+- RQ2 context ablation (`ctx_sources`, 2^3 variants x 25 workloads, all on = native bit-for-bit): chunk 0 adds nothing
+  at gaps >= 16 (dropping it: loops -0.165 vs -0.160, oab -0.060 vs -0.038, 11 GiB less peak); retrieval carries about half
+  the loop advantage (off: -0.079), as much when it doesn't retrieve the place itself; recent chunks alone leave -0.042
+  (`none` ~0); long-range sources only help on top of the recent chunks
+  ([rq2](results/rq2.md#hy-world-context-ablation-which-source-gives-the-long-gap-advantage-b200-2026-11-07), `figures/rq2_hy_ablation/`)
 
 Results so far (both models, B200):
 - RQ2 same-gap control in LPIPS (all 350 `rq2_sweep` runs): Matrix-Game windows >= 8 revisits are no closer than
@@ -231,9 +236,6 @@ Results so far (both models, B200):
   ([rq2](results/rq2.md#phase-matched-revisit-control-b200-2026-11-05))
 
 In progress:
-- HY-World context ablation (`ctx_sources` policy: chunk 0 / 3 recent / retrieved, 2^3 variants, all on = native
-  bit-for-bit, parity job 22660340): `rq2_hy_ablation` on the 25 rq2 workloads, array 22660341, scoring 22660342
-  ([rq2](results/rq2.md#hy-world-context-ablation-which-source-gives-the-long-gap-advantage-b200-2026-11-07))
 - H100 (CS cluster): upstream demo + parity test queued as of 2026-10-21, not yet run there.
 
 TODO (stubs raise `NotImplementedError`):
@@ -268,5 +270,6 @@ Placeholders to fill:
    short-gap advantage in both models); ~~phase-matched control~~ (done: removes the Matrix-Game oab artefact; large windows
    show no revisit advantage); ~~HY-World adapter~~ (bit-exact); ~~HY-World RQ1~~ (done: bounded memory, retrieval
    time linear in session length); ~~HY-World RQ2~~ (done: long-gap revisit advantage, mostly not from the retrieved
-   view; camera following differs by model). Next: HY-World context ablation (running: `ctx_sources`,
-   `rq2_hy_ablation`); camera following for Matrix-Game.
+   view; camera following differs by model). ~~HY-World context ablation~~ (done: retrieval and
+   recent chunks, not chunk 0). Next: camera following for Matrix-Game; WBench quality metrics to check what
+   dropping chunk 0 costs beyond revisits.

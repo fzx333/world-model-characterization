@@ -29,6 +29,7 @@ import argparse
 from pathlib import Path
 
 import matplotlib.pyplot as plt
+from matplotlib.ticker import MaxNLocator
 import numpy as np
 import pandas as pd
 import style
@@ -166,6 +167,7 @@ def plot_dots(summary: pd.DataFrame, title: str, out: Path) -> Path:
         for col, color, marker in (("rmc_2-4", SERIES[1], "o"), ("rmc_>=16", SERIES[0], "D")):
             ax.plot(s[col], y, marker, color=color, markersize=8, markeredgecolor=style.SURFACE, markeredgewidth=1.5)
         ax.axvline(0, color=TEXT_2, linewidth=1, zorder=1)
+        ax.xaxis.set_major_locator(MaxNLocator(5))
         ax.set_yticks(y)
         ax.set_yticklabels(s.variant, fontsize=9, color=TEXT)
         style.panel_title(ax, f"{fam} · {int(s.workloads.max())} scenes")

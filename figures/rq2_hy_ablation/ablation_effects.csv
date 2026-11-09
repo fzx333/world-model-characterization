@@ -1,0 +1,31 @@
+family,gaps,source,subset,effect,pairs
+rq2_loop,2-4,sink,all pairs,0.0152,1408
+rq2_loop,2-4,recent,all pairs,-0.2407,1408
+rq2_loop,2-4,retrieved,all pairs,-0.0142,1408
+rq2_loop,2-4,retrieved,place retrieved,-0.0149,720
+rq2_loop,2-4,retrieved,place not retrieved,-0.0118,688
+rq2_loop,5-15,sink,all pairs,-0.0072,3920
+rq2_loop,5-15,recent,all pairs,-0.2032,3920
+rq2_loop,5-15,retrieved,all pairs,-0.0403,3920
+rq2_loop,5-15,retrieved,place retrieved,-0.0326,1560
+rq2_loop,5-15,retrieved,place not retrieved,-0.0453,2360
+rq2_loop,>=16,sink,all pairs,-0.0022,6856
+rq2_loop,>=16,recent,all pairs,-0.1180,6856
+rq2_loop,>=16,retrieved,all pairs,-0.0659,6856
+rq2_loop,>=16,retrieved,place retrieved,-0.0467,1904
+rq2_loop,>=16,retrieved,place not retrieved,-0.0733,4952
+rq2_oab,2-4,sink,all pairs,0.0090,848
+rq2_oab,2-4,recent,all pairs,-0.1447,848
+rq2_oab,2-4,retrieved,all pairs,-0.0110,848
+rq2_oab,2-4,retrieved,place retrieved,-0.0262,296
+rq2_oab,2-4,retrieved,place not retrieved,-0.0031,552
+rq2_oab,5-15,sink,all pairs,-0.0146,1704
+rq2_oab,5-15,recent,all pairs,-0.0860,1704
+rq2_oab,5-15,retrieved,all pairs,-0.0288,1704
+rq2_oab,5-15,retrieved,place retrieved,-0.0302,416
+rq2_oab,5-15,retrieved,place not retrieved,-0.0261,1288
+rq2_oab,>=16,sink,all pairs,-0.0039,8192
+rq2_oab,>=16,recent,all pairs,0.0141,8192
+rq2_oab,>=16,retrieved,all pairs,-0.0380,8192
+rq2_oab,>=16,retrieved,place retrieved,-0.0284,2288
+rq2_oab,>=16,retrieved,place not retrieved,-0.0432,5904

@@ -597,6 +597,58 @@ bit-for-bit (latents, frames, KV bytes, context); each of the 7 other variants a
 context minus the dropped roles for 12 chunks, and is bit-identical to native up to the first chunk whose
 context differs (chunk 5 for no-retrieval, 4 for no-sink and recent-only, 2 for variants without recent).
 
-**Runs.** Array 22660341 (`%8`; the B200 partition was busy, one task running at first), revisit scoring
-22660342 (`--scorers revisit --jobs 8`, after the array). The no-context variant runs at 1.9 s/chunk.
-Results: pending.
+**Runs.** Array 22660341 (2026-11-07 21:59 - 11-08 02:02, `%8`, 29.4 GPU-hours), all 200 runs complete (no
+OOM); revisit scoring 22660342 (`--scorers revisit --jobs 8`, 2:05 h); figures on the login node
+(`figures/rq2_hy_ablation/`: `ablation_gap.png`, `ablation_dots.png`, `ablation_summary.csv`,
+`ablation_effects.csv`). The all-on cell reproduces `rq2_sweep` `hyworld/native` exactly at full scale: 2422 of
+2422 keyframes byte-identical, identical `ctx_chunks` in every trace, max |LPIPS difference| 0.
+
+Revisit minus phase-matched control (mean per scene, then across scenes), frame change and systems (medians,
+chunks >= 2):
+
+| variant | loops 2-4 | loops >= 16 | oab 2-4 | oab >= 16 | frame change loops / oab | peak GiB | fps loops / oab |
+|---|---|---|---|---|---|---|---|
+| chunk 0 + recent + retrieved (native) | -0.212 | **-0.160** | -0.137 | **-0.038** | 0.41 / 0.48 | 81.0 | 1.99 / 1.84 |
+| chunk 0 + recent (no retrieval) | -0.222 | -0.079 | -0.149 | -0.017 | 0.41 / 0.44 | 70.0 | 2.52 / 2.52 |
+| recent + retrieved (no chunk 0) | -0.214 | **-0.165** | -0.128 | **-0.060** | 0.42 / 0.48 | 70.0 | 2.43 / 2.20 |
+| recent only | -0.206 | -0.042 | -0.156 | -0.018 | 0.38 / 0.40 | 59.1 | 3.20 / 3.18 |
+| chunk 0 + retrieved | +0.008 | -0.021 | -0.023 | -0.065 | 0.26 / 0.41 | 48.1 | 3.98 / 3.40 |
+| chunk 0 only | +0.083 | +0.046 | +0.046 | -0.049 | 0.21 / 0.32 | 38.0 | 5.72 / 5.72 |
+| retrieved only | +0.016 | +0.005 | -0.015 | -0.074 | 0.58 / 0.54 | 38.0 | 5.35 / 4.37 |
+| none (text + SigLIP only) | +0.001 | -0.004 | -0.000 | -0.001 | 0.62 / 0.62 | 32.8 | 8.40 / 8.40 |
+
+Main effects at gaps >= 16 (mean over the 4 variants with the source minus the 4 without): loops recent -0.118,
+retrieved -0.066, chunk 0 -0.002; oab recent +0.014, retrieved -0.038, chunk 0 -0.004. At gaps 2-4 only recent
+matters (-0.24 loops, -0.15 oab; the others within 0.015).
+
+Per scene, gaps >= 16: no retrieval is worse than native in 17 of 20 loop scenes and 5 of 5 oab; adding retrieval to
+recent-only helps in 20 of 20 and 5 of 5 (-0.123 / -0.042); dropping chunk 0 is better than native in 10 of 20
+loops and 4 of 5 oab; recent-only is below 0 in 20 of 20 and 5 of 5, and below `none` in 19 of 20 and 5 of 5.
+
+- **Chunk 0 contributes nothing to the long-gap advantage.** With the recent chunks kept, dropping chunk 0 leaves
+  loops unchanged (-0.165 vs -0.160, 10 of 20 scenes either way) and improves oab (-0.060 vs -0.038). The
+  previous section's reading (oab fades with distance from the start, so the scene is anchored on chunk 0) is
+  not supported: removing the anchor doesn't hurt. Dropping it also saves 11 GiB peak and 0.4 fps, so
+  `recent + retrieved` is at least as consistent as native for less.
+- **Retrieval carries about half of the loop advantage, but not by bringing back the place.** Without it, loops
+  go from -0.160 to -0.079 (oab -0.038 to -0.017). Its effect is as large or larger when the chunk it retrieves is
+  *not* an earlier view of the revisit's place (`place_retrieved`; loops -0.073 vs -0.047 where it is, oab -0.043
+  vs -0.028). This is consistent with the previous section's split ("mostly not the retrieved view"). It also
+  corrects that section's conclusion that retrieval adds little: an older chunk chosen by view overlap helps
+  whether or not it is the same view. One possible mechanism, not tested here: it slows the scene's drift.
+- **Part of the advantage needs no long-range source.** Recent chunks alone leave -0.042 on loops and -0.018 on oab
+  at gaps >= 16 (below 0 in every scene), while `none` is ~0 at every gap. So the camera conditioning, text and
+  SigLIP image alone don't make revisits match (the control isn't biased), but a 3-chunk window plus a camera
+  the model actually follows does a little. LingBot's windows show ~0 here, but its revisits aren't the same
+  view (previous section), so this doesn't contradict it. Read the memory signal as native minus recent-only:
+  -0.118 loops, -0.020 oab.
+- **Long-range sources alone don't produce a usable revisit advantage.** Without the recent chunks the short-gap
+  advantage disappears (gaps 2-4: -0.023..+0.083), and frame change moves far from native's (chunk 0 only 0.21
+  on loops: the video sticks near the first view; retrieved only 0.58, close to `none`'s 0.62). The negative
+  long-gap numbers of the no-recent variants on oab (retrieved only -0.074, chunk 0 only -0.049) come with that
+  broken continuity, so don't read them as better memory. On loops they are ~0 or positive. Retrieval only
+  helps on top of the recent chunks.
+- Caveats: one seed. Revisit LPIPS only: whether chunk 0 matters for image quality or for staying faithful to
+  the start image (WBench metrics) is not measured. The SigLIP image embedding is never ablated. `place_retrieved`
+  counts exact-pose views of the place only. Turn/pitch loops carry the 12 deg/chunk control-spacing caveat of the
+  previous section (the same for every variant, so the comparisons between variants hold).
