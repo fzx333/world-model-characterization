@@ -46,8 +46,7 @@ def run_one(spec: RunSpec, adapter: ModelAdapter, force: bool = False) -> Path:
     if adapter.context_in_step:
         adapter.set_context_policy(policy if policy.external else None)
     timer = ChunkTimer(adapter.phases(), enabled_phases=instrumented)
-    hooks = AttentionHooks(adapter.attention_modules(), timer,
-                           capture_mass=spec.options.get("capture_attn_mass", False)) if instrumented else None
+    hooks = _make_hooks(adapter, timer, spec.options) if instrumented else None
     revisit_chunks = workload.revisit_chunks()
     frames_total = 0
     status = {"status": "complete", "chunks_completed": workload.num_chunks}
@@ -126,10 +125,26 @@ def run_one(spec: RunSpec, adapter: ModelAdapter, force: bool = False) -> Path:
     return out
 
 
+def _make_hooks(adapter: ModelAdapter, timer: ChunkTimer, options: dict) -> AttentionHooks:
+    """Attention timing, plus attention-mass capture with `options.capture_attn_mass` (RQ3):
+    `attn_mass_heads` (int or "all"), `attn_mass_queries` (per call), `attn_mass_verify`."""
+    capture = bool(options.get("capture_attn_mass", False))
+    mass_options = {"heads": options.get("attn_mass_heads", 8),
+                    "queries": options.get("attn_mass_queries", 64),
+                    "verify": bool(options.get("attn_mass_verify", False))}
+    return AttentionHooks(adapter.attention_modules(), timer, capture_mass=capture,
+                          key_layout=adapter.attention_key_layout if adapter.has_key_layout else None,
+                          mass_options=mass_options)
+
+
 def _attn_extra(hooks: AttentionHooks | None) -> dict:
     if hooks is None:
         return {}
     extra = {"attn_phase_ms": hooks.attn_ms_by_phase()}
     if hooks.capture_mass:
-        extra["attn_mass"] = hooks.attention_mass_by_chunk()
+        mass = hooks.attention_mass_by_chunk()
+        extra["attn_mass"] = mass.get("mean", {})            # {phase: {label: mass}}
+        extra["attn_mass_layer"] = mass.get("by_layer", {})  # {phase: {label: [mass per layer]}}
+        if "verify_err" in mass:
+            extra["attn_mass_verify_err"] = mass["verify_err"]
     return extra

@@ -1,13 +1,25 @@
-# RQ3: where attention mass goes, and retention policies at a fixed budget.
+# RQ3 phase A (PROPOSED, not run): where attention mass goes, on the 20 rq2_loops sessions.
+# Instrumented replays of rq2_sweep sessions (mass capture leaves frames bit-identical), so the
+# trace's attn_mass joins the existing revisit pairs / eval.json of the clean runs.
+# One run per model, submitted per model with a policy filter:
+#   lingbot:    --filter model=lingbot --filter policy=sink_window-sink1-window32   (~33 chunks of history; full OOMs at 39)
+#   matrixgame: --filter model=matrixgame --filter policy=full                       (all 61 chunks fit)
+#   hyworld:    --filter model=hyworld --filter policy=native                        (its retrieval context)
+# Phase B (retention policies at equal budget) waits on phase A; see docs/results/rq3.md.
 name: rq3_attention
-models: [lingbot]
-workloads: [revisit_scene_a]
+models: [lingbot, matrixgame, hyworld]
+workloads: [rq2_loop_5, rq2_loop_53, rq2_loop_73, rq2_loop_78, rq2_loop_88,
+            rq2_loop_12, rq2_loop_48, rq2_loop_54, rq2_loop_85, rq2_loop_89,
+            rq2_loop_51, rq2_loop_55, rq2_loop_87, rq2_loop_91,
+            rq2_loop_33, rq2_loop_36, rq2_loop_86, rq2_loop_102,
+            rq2_loop_72, rq2_loop_179]
 policies:
+  - native
   - full
-  - {name: sink_window, sink: 1, window: 8}
-  - {name: attn_topk, sink: 1, window: 4, k: 4}
-  - {name: view_overlap, sink: 1, window: 4, k: 4}
+  - {name: sink_window, sink: 1, window: 32}
 seeds: [0]
 modes: [instrumented]
 options:
   capture_attn_mass: true
+  attn_mass_heads: 8      # evenly spaced heads per layer
+  attn_mass_queries: 64   # random queries per attention call

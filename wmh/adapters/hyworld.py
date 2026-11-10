@@ -81,6 +81,7 @@ from einops import repeat
 
 from wmh.config import PROJECT_ROOT
 from wmh.core.adapter import ChunkMeta, ModelAdapter, StepOutput
+from wmh.core.attn_mass import KEY_TEXT, QK_LAYOUT_ATTR, merge_spans
 from wmh.core.memory import tensor_bytes
 from wmh.workloads.camera import _move_vec
 
@@ -194,12 +195,14 @@ class HYWorldAdapter(ModelAdapter):
         self.blocks = list(self.transformer.double_blocks)
         for block in self.blocks:
             block._wmh_attention = partial(F.scaled_dot_product_attention, dropout_p=0.0, is_causal=False)
+            setattr(block, QK_LAYOUT_ATTR, "bhsd")   # SDPA: [rope|prope, heads, tokens, dim]
         self._in_step = False
         self._orig_attention = hy_transformer.sequence_parallel_attention_vision
         hy_transformer.sequence_parallel_attention_vision = partial(
             _vision_attention, blocks=self.blocks, original=self._orig_attention, active=lambda: self._in_step)
         self._kv = None
         self._ctx_frames: list[int] = []
+        self._key_spans: list[tuple[int, int, int]] = []
         self._chunk_idx = 0
         self._policy = None
 
@@ -295,6 +298,7 @@ class HYWorldAdapter(ModelAdapter):
                             keep = set(self._policy.select(self._ctx_meta(selected, c), c))
                             selected = [f for f in selected if f // L in keep]
                     if selected:
+                        self._key_spans = self._key_layout(selected, current=None)
                         with timer.phase("cache_update"), autocast():
                             ctx = torch.concat([latents[:, :, selected], cond_latents[:, :, selected]], dim=1)
                             self._kv = self.transformer(
@@ -311,6 +315,7 @@ class HYWorldAdapter(ModelAdapter):
                         self._kv = [{**layer, "k_vision": None, "v_vision": None} for layer in self._kv]
                     pipe.scheduler.set_timesteps(pipe.num_inference_steps, device=dev)
                 self._ctx_frames = selected
+                self._key_spans = self._key_layout(selected, current=c)
 
                 with timer.phase("denoise"):
                     for t in timesteps:
@@ -391,6 +396,18 @@ class HYWorldAdapter(ModelAdapter):
 
     def attention_modules(self) -> list:
         return self.blocks
+
+    def attention_key_layout(self) -> list[tuple[int, int, int]]:
+        return self._key_spans
+
+    def _key_layout(self, frames: list[int], current: int | None) -> list[tuple[int, int, int]]:
+        """Vision attention keys: text K/V (`KEY_TEXT`), the context latent frames in order, and
+        in denoise (`current` = chunk idx) the chunk being generated; cache_update attends to text
+        + context only."""
+        n_txt = self._kv[0]["k_txt"].shape[2]
+        labels = [f // CHUNK_LATENTS for f in frames] + ([current] * CHUNK_LATENTS if current is not None else [])
+        tokens = (self.height // 16) * (self.width // 16)
+        return [(KEY_TEXT, 0, n_txt)] + merge_spans(labels, tokens, start=n_txt)
 
     def phases(self) -> list[str]:
         return ["retrieve", "cache_update", "denoise", "vae_decode"]

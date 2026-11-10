@@ -91,6 +91,17 @@ class ModelAdapter(ABC):
         """Attention modules (or callables) for `attn_hooks` to wrap."""
         return []
 
+    def attention_key_layout(self) -> list[tuple[int, int, int]]:
+        """(RQ3 attention mass) The key axis of the attention call in flight, as contiguous
+        `(label, start, end)` token spans covering it: label = session chunk idx (the chunk being
+        generated included) or a negative label for non-chunk keys (`attn_mass.KEY_TEXT`).
+        Called by `attn_hooks` right after each kernel call inside step(); the same for every layer."""
+        raise NotImplementedError(f"{self.name} does not expose its attention key layout")
+
+    @property
+    def has_key_layout(self) -> bool:
+        return type(self).attention_key_layout is not ModelAdapter.attention_key_layout
+
     def phases(self) -> list[str]:
         """Names of the timed phases inside `step`."""
         return ["denoise", "cache_update", "vae_decode"]

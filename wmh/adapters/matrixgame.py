@@ -428,6 +428,12 @@ class MatrixGameAdapter(ModelAdapter):
     def attention_modules(self) -> list:
         return [block.self_attn for block in self.model.blocks]
 
+    def attention_key_layout(self) -> list[tuple[int, int, int]]:
+        """Self-attention keys: retained chunks by slot, then the chunk being generated."""
+        n = CHUNK_LATENTS * self.frame_seqlen
+        ids = self._kv.chunks + [self._chunk_idx]
+        return [(idx, i * n, (i + 1) * n) for i, idx in enumerate(ids)]
+
     def phases(self) -> list[str]:
         return ["kv_alloc", "denoise", "cache_update", "vae_decode"]
 

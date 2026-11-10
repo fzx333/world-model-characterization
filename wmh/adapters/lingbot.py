@@ -373,6 +373,13 @@ class LingBotAdapter(ModelAdapter):
     def attention_modules(self) -> list:
         return [block.self_attn for block in self.model.blocks]
 
+    def attention_key_layout(self) -> list[tuple[int, int, int]]:
+        """Retained chunks in buffer order, then the chunk being generated (denoise and
+        cache_update attend to the same keys)."""
+        spans = [(c.idx, c.start, c.start + c.ntok) for c in self._kv.chunks]
+        used = self._kv.layers[0].used
+        return spans + [(self._chunk_idx, used, used + self._kv._pending)]
+
     def phases(self) -> list[str]:
         return ["kv_alloc", "denoise", "cache_update", "vae_decode"]
 

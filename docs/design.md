@@ -81,7 +81,12 @@ context instead of what `cached_chunks()` reported before the step.
 Matrix-Game and HY-World set this; HY-World's vision attention reaches it through a patched copy of upstream's
 `sequence_parallel_attention_vision`, active only inside `step()`; for Matrix-Game it is self-attention only, not the action module's), only that call is timed, so `t_attn_ms` excludes QKV/O projections, RoPE and KV writes;
 otherwise the whole `forward` is timed. CUDA events go through the chunk's `ChunkTimer` (read only
-after its one sync) and each call is tagged with `timer.current_phase`.
+after its one sync) and each call is tagged with `timer.current_phase`. With `options.capture_attn_mass`
+(RQ3) each kernel call's softmax is recomputed on sampled heads/queries (`core/attn_mass.py`) and
+summed over the key spans from **`ModelAdapter.attention_key_layout()`**: `(label, start, end)` over the
+key axis of the call in flight, label = session chunk idx (the chunk being generated included) or
+negative for non-chunk keys (HY-World text = -1). Trace: `extra.attn_mass{phase: {chunk: mass}}`,
+`extra.attn_mass_layer`.
 
 ## Decisions and why
 
@@ -140,6 +145,9 @@ after its one sync) and each call is tagged with `timer.current_phase`.
   phase-matched (drawn within a few chunks of the revisit, not at the same place): a control from
   anywhere in the run mixes calm and busy parts of the session (Matrix-Game oab read +0.03 from that
   alone; `docs/results/rq2.md`, 2026-11-05).
+- **Attention-mass capture runs inside the model's bf16 autocast.** Anything computed in a hooked
+  kernel call is bf16 unless autocast is turned off (`attn_mass._true_fp32`); it was, at first
+  (2% error in p). Chunk time in capture runs includes the capture (~10% at 3 cached chunks).
 - **`PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True`** (set in the sbatch scripts): growing KV
   one chunk at a time otherwise fragments the caching allocator and inflates `reserved`.
 
@@ -172,6 +180,10 @@ Done (plumbing, tested):
   ([rq1](results/rq1.md#parity-hy-world-15-b200-2026-11-07), [setup](setup.md#hy-world-env-2026-11-07))
 - B200 site setup ([setup](setup.md#uva-hpc-b200-2026-10-24)); `wm-eval` env; scorers `revisit` (incl. phase-matched
   same-gap control pairs and consecutive-frame change), `camera`
+- `AttentionHooks.attention_mass_by_chunk` (RQ3): sampled explicit softmax per key span, key layouts in all
+  three adapters; LingBot B200: frames bit-identical with capture, p @ V matches the kernel to 1.9e-3,
+  +10% chunk time at 3 cached chunks; first look: self 55-60%, chunk 0 ~11%, older chunks fall with age
+  ([rq3](results/rq3.md#attention-mass-capture-2026-11-09)). Matrix-Game / HY-World layouts not yet run on GPU.
 - Figures pipeline (`scripts/make_figures.py`); `rq1_scaling`, `rq2_pareto` (incl. cross-model `models_gap.png`), `cam_bias` (incl. leg x window view), `hy_ablation` implemented
 
 Results so far (LingBot, B200):
@@ -239,8 +251,8 @@ In progress:
 - H100 (CS cluster): upstream demo + parity test queued as of 2026-10-21, not yet run there.
 
 TODO (stubs raise `NotImplementedError`):
-- `AttentionHooks.attention_mass_by_chunk` (RQ3): explicit softmax on sampled heads/queries,
-  plus a way for the adapter to expose cached-chunk -> token-range layout
+- RQ3 phase A (proposed, `configs/experiments/rq3_attention.yaml`, [rq3](results/rq3.md#proposed-experiment-2026-11-09-not-run)):
+  attention mass on the 20 loops, all three models; GPU check of the Matrix-Game / HY-World key layouts first
 - Third-person (orbit) camera paths for WBench cases
 - `eval/wbench_metrics.py` (WBench needs SAM2 / MegaSAM / Depth-Anything weights and a VLM API
   key for some metrics; decide which consistency metrics we need before wiring them)
