@@ -72,7 +72,8 @@ doesn't change frames, so masses join the clean runs' existing revisit pairs and
      A source that gets mass but has no effect, or the reverse, says how far attention mass can be
      trusted as a retention signal.
 
-**Phase B: retention at equal budget** (only if phase A shows old-chunk mass that depends on content,
+**Phase B: retention at equal budget** (superseded by
+[Phase B plan](#phase-b-plan-view_overlap-vs-sink_window-at-equal-budget-2026-11-11-not-run)) (only if phase A shows old-chunk mass that depends on content,
 e.g. revisits draw mass back to the first view). 9 chunks: `sink_window` 1+8 vs `attn_topk` 1+4+k4
 vs `view_overlap` 1+4+k4, with window 4 and window 32 / `full` as bounds from RQ2; LingBot and
 Matrix-Game, 3 seeds. Open points:
@@ -334,3 +335,133 @@ only 94 pairs, all at gaps 2-4.
   camera estimate. Matrix-Game overlap uses unverified commanded poses.
 - HY-World revisits: only gaps 2-4 can be compared (long-gap controls are almost never in its context).
 - Chunk-level sums; token-level structure inside a chunk (e.g. sink tokens) is not resolved.
+
+## Phase B plan: `view_overlap` vs `sink_window` at equal budget (2026-11-11, not run)
+
+**Question.** With the same number of retained chunks (= the same KV bytes; chunks have equal token counts),
+does keeping the older chunks whose view overlaps the upcoming one keep the session closer to the full-history
+session than keeping the most recent ones?
+
+**Why this shape.** Phase A: mass beyond the last 1-2 chunks is diffuse, and an oracle top-k by mass gains only 2-8
+points of coverage over `sink_window`, so `attn_topk` is dropped. View overlap predicts mass at fixed age (LingBot r 0.57
+with its estimated camera, HY-World 0.64), and view-based retrieval is what gives HY-World its long-gap advantage.
+RQ2: more cache gives no long-gap revisit benefit in LingBot or Matrix-Game, so revisit LPIPS can't separate the policies.
+The outcome is instead **fidelity to the full-history session**: same workload, seed and noise, so any difference
+comes from the retained context.
+
+### Design
+
+| | LingBot | Matrix-Game |
+|---|---|---|
+| reference ("full history") | `sink_window` 1+32 (`full` OOMs at chunk 38) | `full` (all 61 chunks fit) |
+| `sink_window` baselines | 1+2, 1+4, 1+8, 1+16 from `rq2_sweep` (reused, seed 0) | same |
+| new runs | `view_overlap` at 3 budgets + `random` control at budget 9 | same |
+
+| budget (chunks kept) | `sink_window` | `view_overlap` (sink + window + k) | LingBot peak (rq2) |
+|---|---|---|---|
+| 5 | 1+4 | 1+2+2 | 64 GiB |
+| 9 | 1+8 | 1+4+4 (and `random` 1+4+4) | 78 GiB |
+| 17 | 1+16 | 1+8+8 | 105 GiB |
+
+- **`view_overlap(sink, window, k)`**: keeps the same sinks and window as `sink_window`, plus the k older cached chunks
+  whose end pose has the highest FOV overlap with the upcoming chunk's end pose. Overlap is phase A's port of upstream
+  HY-World's `calculate_fov_overlap_similarity` (90 x 60 deg, 20k seeded points). Ties go to the more recent chunk.
+  It re-selects before every chunk.
+- **Pose source: the commanded path** (`workload.poses`). That is what a deployed system would have, and it is the same for
+  both models. For LingBot this is a weak signal (commanded overlap vs mass: r 0.07), so the LingBot arm tests
+  commanded-pose retention, not the best possible view signal. A tracked-pose variant is in stage 2.
+- **`random` control** (`rank: random`, same slots, k older chunks drawn with the session seed): this tells "the right old
+  chunks" apart from "any old chunks instead of recent ones". If `view_overlap` beats `sink_window` but not `random`,
+  the gain is from keeping old chunks at all, not from choosing them by view.
+- **Eviction is irreversible** (as in the adapters now). A chunk dropped because it doesn't match the current view can't
+  come back when the loop returns to it. Stage 0b measures how much this costs, and stage 2 adds re-admission if it matters.
+- Workloads: the 20 `rq2_loops` (61 chunks, 3 laps). Seed 0 for every policy, since scenes are the replicates (n = 20).
+  Also one seed-1 reference run per scene, which gives the ceiling below.
+
+### Outcome metric: fidelity
+
+- **F(c)** = LPIPS (alex) between chunk c's last frame (`keyframes/chunk<c>.png`, lossless, saved for all 61 chunks on
+  loops) and the reference run's, same model, workload and seed. Also record PSNR.
+- **Floor F0**: same-seed rerun. It is 0 for LingBot (bit-exact). For Matrix-Game it is decode noise: phase A `full` vs
+  `rq2_sweep` `full`, already on disk.
+- **Ceiling F1**: reference seed 1 vs seed 0, per chunk, i.e. a completely independent session. Report F both raw and
+  normalized, (F - F0) / (F1 - F0).
+- A policy with budget B matches the reference up to chunk B, so the summary is the mean F over chunks B+1..60, per scene.
+  The LingBot reference itself evicts from chunk 34 on.
+- **Headline**: paired Δ = F(`view_overlap`) - F(`sink_window`) at each budget, mean over the 20 scenes with a bootstrap 95%
+  CI and sign count. Also the **equivalent `sink_window` budget**: where `view_overlap`'s F falls on `sink_window`'s
+  F-vs-budget curve (e.g. "`view_overlap` at 9 = `sink_window` at 13" means 4 chunks, 15 GB in LingBot, saved).
+- **Decision rule (fixed before running)**: `view_overlap` beats `sink_window` at a budget if Δ < 0 with the CI excluding 0,
+  and it counts as a view effect only if it also beats `random` at budget 9.
+- Secondary: per-chunk F curves (divergence onset), `revisit_minus_control` from the same clean runs, and cost
+  (`kv_bytes`, peak memory, chunk time incl. `select`).
+
+### Stage 0: gates, no GPU (login node / eval env)
+
+- **0a. Does fidelity separate budgets at all?** Score the existing `rq2_sweep` loop runs with the new `fidelity` scorer:
+  `sink_window` 1+{2,4,8,16} against the reference, for both models. *Gate*: F has to fall with budget, with paired CIs
+  separating at least 1+4 / 1+8 / 1+16, and stay clear of the floor. If F is flat across budgets (like revisit LPIPS was),
+  retained content can't show up either. In that case stop and report it as the RQ3 answer. Also check whether every budget
+  hits the same plateau by some chunk. If so, use the chunks before it.
+- **0b. Do the selections differ?** Run `view_overlap.select` offline on the commanded poses of all 20 loops and report:
+  - how often its k older chunks differ from what `sink_window` keeps at the same budget;
+  - the mean overlap of each kept set with the upcoming view;
+  - **irreversible vs re-admit**: how often the best chunk from all of history was already evicted;
+  - the phase-A mass coverage of each selection. Matrix-Game `full` covers every chunk; LingBot only its 1+32 context,
+    so its numbers are approximate. This places `view_overlap` between sink+recent and the oracle top-k.
+  - LingBot, 9 rotation loops: agreement between the selections from commanded and estimated poses.
+
+  *Gate*: `view_overlap` has to pick different chunks from `sink_window` in a substantial share of steady-state steps.
+
+### Stage 1: GPU runs (`configs/experiments/rq3_retention.yaml`, clean)
+
+| set | runs | est. B200 hours |
+|---|---|---|
+| LingBot `view_overlap` x 3 budgets + `random` @9 | 80 | ~7 (3-5 min each) |
+| Matrix-Game, same | 80 | ~4 (incl. VAE autotune per process) |
+| seed-1 references (LingBot 1+32, Matrix-Game `full`) | 40 | ~4 |
+| regression: `sink_window` 1+8, 2 scenes per model | 4 | <0.5 |
+
+Total ~15 GPU-hours. The regression runs must reproduce the `rq2_sweep` keyframes: byte-identical for LingBot, within
+decode tolerance for Matrix-Game. That shows the runner and policy changes didn't change anything.
+
+### Stage 2: only if stage 0b or 1 calls for it
+
+- **Re-admission** (if 0b shows the irreversible policy often wants chunks it already dropped). Evicted K/V goes to pinned
+  host memory instead of being freed, and `apply_policy` restores what `keep` names (new timed phase `kv_swap`, new
+  `ModelAdapter.offloaded_chunks()`, runner passes cached + offloaded to `select`). GPU budget stays the same. Host memory
+  is up to ~230 GB for LingBot (61 x 3.8 GB, needs `--mem` ~300G) and 38 GB for Matrix-Game. This is HY-World's design
+  (retrieve from all history), and the swap cost is a systems result in its own right.
+- **Tracked poses for LingBot** (if commanded-pose `view_overlap` ≈ `random` there, as r 0.07 predicts). Feed each
+  chunk's last frame back to the policy (`policy.observe`) and track rotation online with `eval/camera.py`'s tracker.
+  Upcoming pose = tracked current pose + commanded delta. Only on the 9 rotation loops; needs OpenCV in `wm-lingbot-b200`.
+
+### Code changes for stages 0-1
+
+1. Move `sphere_points` / `fov_overlap` / `overlap_matrix` from `analysis/rq3_attention.py` into `wmh/workloads/overlap.py`
+   (numpy only). Analysis imports them; phase A's `mass_overlap.csv` / `retrieval_check.csv` must reproduce.
+2. `CachePolicy.reset(workload, seed)` hook (default no-op), called by the runner after `adapter.reset`, so a policy can see the
+   upcoming chunk's commanded pose.
+3. Runner: record the kept chunk indices for evicting policies too (`extra.ctx_chunks`, today only for HY-World).
+4. `ViewOverlapPolicy(sink, window, k, rank="overlap"|"random", fov=(90, 60))`. Tests: k = 0 equals `sink_window`; a
+   synthetic turn loop keeps the earlier same-yaw chunk; `random` is reproducible per seed; no torch import.
+5. `wmh/eval/fidelity.py` + `evaluate.py --scorers fidelity --ref-root runs/rq2_sweep`, with the reference policy per model
+   (`lingbot: sink_window-sink1-window32`, `matrixgame: full`). Writes `eval.json["fidelity"]` = {ref run, per-chunk LPIPS, PSNR}.
+6. `analysis/rq3_retention.py` + `configs/figures.yaml` entry: F vs chunk per policy and budget, paired Δ per budget,
+   equivalent budget, fidelity vs peak memory with the `sink_window` curve.
+
+### Caveats
+
+- Fidelity rewards matching the reference, its errors included. It measures how much of full-history behaviour a budget
+  keeps, not quality. Since full history gives no long-gap revisit benefit in either model (RQ2), "more faithful" need not
+  mean "better" anywhere a user would see.
+- Sessions diverge chaotically. A small context change can give a different video, so F may saturate; hence the ceiling,
+  the per-chunk curves and gate 0a.
+- The LingBot reference is 1+32, not `full`. Matrix-Game's camera isn't verified, so its commanded overlap may not match
+  what it generates.
+- Loops only (3 laps, 61 chunks), commanded poses, chunk-level selection.
+
+**Out of scope.** `attn_topk` (see above; it would also need capture in clean runs). HY-World: it has no full-history
+reference (trained with a 5-chunk context), and its native context is already view-based. An equal-budget HY-World test
+(retrieved chunk vs a 4th recent chunk, scored on revisit LPIPS, the one model where that separates) would need the adapter
+to choose from all past chunks. It is a separate follow-up.

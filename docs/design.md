@@ -271,13 +271,14 @@ In progress:
 - H100 (CS cluster): upstream demo + parity test queued as of 2026-10-21, not yet run there.
 
 TODO (stubs raise `NotImplementedError`):
-- RQ3 phase B: decide whether to run it given phase A (mass diffuse; oracle top-k gains little over `sink_window`;
-  view overlap is the better-supported signal) ([rq3](results/rq3.md#what-it-says-about-rq3-and-phase-b))
+- RQ3 phase B, planned: `view_overlap` (commanded poses) vs `sink_window` at budgets 5/9/17 + `random` control, LingBot and
+  Matrix-Game loops, outcome = per-chunk LPIPS to the full-history session; `attn_topk` dropped. Next: stage 0 gates on existing
+  `rq2_sweep` runs (no GPU) ([rq3](results/rq3.md#phase-b-plan-view_overlap-vs-sink_window-at-equal-budget-2026-11-11-not-run))
 - Third-person (orbit) camera paths for WBench cases
 - `eval/wbench_metrics.py` (WBench needs SAM2 / MegaSAM / Depth-Anything weights and a VLM API
   key for some metrics; decide which consistency metrics we need before wiring them)
 - Pose estimation for translation loops (e.g. MegaSAM), so their revisit pairs can be aligned too
-- Policies `attn_topk`, `view_overlap`
+- Policy `view_overlap` (RQ3 phase B); `attn_topk` dropped after phase A
 
 Placeholders to fill:
 - Upstream repo URLs + pinned commits — `third_party/README.md` (LingBot, Matrix-Game, HY-World, WBench done)
@@ -303,5 +304,5 @@ Placeholders to fill:
    time linear in session length); ~~HY-World RQ2~~ (done: long-gap revisit advantage, mostly not from the retrieved
    view; camera following differs by model). ~~HY-World context ablation~~ (done: retrieval and
    recent chunks, not chunk 0). RQ3 phase A ~~runs~~ (all 60), ~~analysis~~ (done: mass diffuse beyond the last 1-2 chunks, tracks view overlap,
-   weak case for `attn_topk`). Next: decide on RQ3 phase B (`view_overlap` rather than `attn_topk`); camera following for Matrix-Game; WBench quality metrics to check what
+   weak case for `attn_topk`). ~~Plan RQ3 phase B~~ (`view_overlap` vs `sink_window`, fidelity to full history). Next: phase B stage 0 (fidelity scorer on `rq2_sweep`, offline selection simulation), then stage 1 runs; camera following for Matrix-Game; WBench quality metrics to check what
    dropping chunk 0 costs beyond revisits.
