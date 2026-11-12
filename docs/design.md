@@ -147,7 +147,12 @@ negative for non-chunk keys (HY-World text = -1). Trace: `extra.attn_mass{phase:
   alone; `docs/results/rq2.md`, 2026-11-05).
 - **Attention-mass capture runs inside the model's bf16 autocast.** Anything computed in a hooked
   kernel call is bf16 unless autocast is turned off (`attn_mass._true_fp32`); it was, at first
-  (2% error in p). Chunk time in capture runs includes the capture (~10% at 3 cached chunks).
+  (2% error in p). Chunk time in capture runs includes the capture (phase A: LingBot +5-7%, HY-World +3-5%,
+  Matrix-Game +25-29%; up to twice that with `attn_mass_verify`).
+- **Matrix-Game frames aren't bit-reproducible across processes.** Its VAE decoder is compiled with `max-autotune`,
+  which picks conv kernels per process, so the same latents decode to frames ~1% of whose pixels differ by 1/255
+  (max 4). Compare Matrix-Game runs across jobs with a tolerance; within a process, output is bit-exact
+  (`docs/results/rq3.md`, 2026-11-10).
 - **`PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True`** (set in the sbatch scripts): growing KV
   one chunk at a time otherwise fragments the caching allocator and inflates `reserved`.
 
@@ -183,7 +188,8 @@ Done (plumbing, tested):
 - `AttentionHooks.attention_mass_by_chunk` (RQ3): sampled explicit softmax per key span, key layouts in all
   three adapters; LingBot B200: frames bit-identical with capture, p @ V matches the kernel to 1.9e-3,
   +10% chunk time at 3 cached chunks; first look: self 55-60%, chunk 0 ~11%, older chunks fall with age
-  ([rq3](results/rq3.md#attention-mass-capture-2026-11-09)). Matrix-Game / HY-World layouts not yet run on GPU.
+  ([rq3](results/rq3.md#attention-mass-capture-2026-11-09)). Matrix-Game / HY-World layouts pass the same GPU test
+  unchanged (frames bit-identical, verify_err <= 1.8e-3) ([rq3](results/rq3.md#key-layout-check-matrix-game-and-hy-world-b200-2026-11-10))
 - Figures pipeline (`scripts/make_figures.py`); `rq1_scaling`, `rq2_pareto` (incl. cross-model `models_gap.png`), `cam_bias` (incl. leg x window view), `hy_ablation` implemented
 
 Results so far (LingBot, B200):
@@ -247,16 +253,21 @@ Results so far (both models, B200):
   gaps 2-4) stays for every LingBot budget and Matrix-Game windows <= 4
   ([rq2](results/rq2.md#phase-matched-revisit-control-b200-2026-11-05))
 
+Results so far (all three models, B200):
+- RQ3 phase A runs: all 60 complete (20 loops x LingBot `sink_window` 1+32 / Matrix-Game `full` / HY-World `native`,
+  arrays 22778032/33/41); LingBot and HY-World keyframes byte-identical to `rq2_sweep`; Matrix-Game within 1-4/255
+  from VAE decode noise between processes (`max-autotune` compile; `rq2_sweep` runs differ among themselves the same way,
+  latents identical); capture overhead +5-7% / +25-29% / +3-5% ([rq3](results/rq3.md#phase-a-runs-b200-2026-11-10))
+
 In progress:
 - H100 (CS cluster): upstream demo + parity test queued as of 2026-10-21, not yet run there.
 
 TODO (stubs raise `NotImplementedError`):
-- RQ3 phase A (proposed, `configs/experiments/rq3_attention.yaml`, [rq3](results/rq3.md#proposed-experiment-2026-11-09-not-run)):
-  attention mass on the 20 loops, all three models; GPU check of the Matrix-Game / HY-World key layouts first
+- RQ3 phase A analysis: `analysis/rq3_attention.py` on the finished runs (mass vs age, concentration, view overlap,
+  revisits, HY-World roles; [rq3](results/rq3.md#proposed-experiment-2026-11-09-not-run))
 - Third-person (orbit) camera paths for WBench cases
 - `eval/wbench_metrics.py` (WBench needs SAM2 / MegaSAM / Depth-Anything weights and a VLM API
   key for some metrics; decide which consistency metrics we need before wiring them)
-- `analysis/rq3_attention.py`
 - Pose estimation for translation loops (e.g. MegaSAM), so their revisit pairs can be aligned too
 - Policies `attn_topk`, `view_overlap`
 
@@ -283,5 +294,5 @@ Placeholders to fill:
    show no revisit advantage); ~~HY-World adapter~~ (bit-exact); ~~HY-World RQ1~~ (done: bounded memory, retrieval
    time linear in session length); ~~HY-World RQ2~~ (done: long-gap revisit advantage, mostly not from the retrieved
    view; camera following differs by model). ~~HY-World context ablation~~ (done: retrieval and
-   recent chunks, not chunk 0). Next: camera following for Matrix-Game; WBench quality metrics to check what
+   recent chunks, not chunk 0). RQ3 phase A runs done (all 60). Next: `analysis/rq3_attention.py`; camera following for Matrix-Game; WBench quality metrics to check what
    dropping chunk 0 costs beyond revisits.

@@ -1,7 +1,8 @@
-# RQ3 phase A (PROPOSED, not run): where attention mass goes, on the 20 rq2_loops sessions.
+# RQ3 phase A (run 2026-11-10, all 60 complete; see docs/results/rq3.md): where attention mass goes, on the 20 rq2_loops sessions.
 # Instrumented replays of rq2_sweep sessions (mass capture leaves frames bit-identical), so the
 # trace's attn_mass joins the existing revisit pairs / eval.json of the clean runs.
-# One run per model, submitted per model with a policy filter:
+# One run per model, submitted per model with a policy filter
+# (run_array.sbatch: FILTERS=policy=<tag>):
 #   lingbot:    --filter model=lingbot --filter policy=sink_window-sink1-window32   (~33 chunks of history; full OOMs at 39)
 #   matrixgame: --filter model=matrixgame --filter policy=full                       (all 61 chunks fit)
 #   hyworld:    --filter model=hyworld --filter policy=native                        (its retrieval context)

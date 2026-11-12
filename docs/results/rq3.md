@@ -50,6 +50,8 @@ falls with age. One session, 7 chunks: indicative only.
 
 ## Proposed experiment (2026-11-09, not run)
 
+Phase A submitted 2026-11-10: see [Phase A runs](#phase-a-runs-b200-2026-11-10).
+
 **Phase A: where does attention mass go?** `configs/experiments/rq3_attention.yaml`: instrumented
 replays, with capture on, of the 20 `rq2_loops` sessions (61 chunks, revisits at gaps 2-60). Capture
 doesn't change frames, so masses join the clean runs' existing revisit pairs and LPIPS.
@@ -84,3 +86,89 @@ Matrix-Game, 3 seeds. Open points:
   returns (H2O-style).
 - `view_overlap` scores cached chunks against the upcoming *commanded* pose, which is the
   generated view for HY-World but not for LingBot.
+
+## Key-layout check: Matrix-Game and HY-World (B200, 2026-11-10)
+
+`tests/test_attn_mass_gpu.py` with `WMH_MASS_MODEL=matrixgame` (env `wm-matrixgame`, job 22776666) and
+`WMH_MASS_MODEL=hyworld` (env `wm-hyworld`, job 22776667): 7 chunks, capture + verify on vs off, both
+**1 passed**. The key layouts needed no fix.
+- Frames bit-identical with and without capture, in both models.
+- `verify_err` 1.75-1.80e-3 (Matrix-Game) and 1.72-1.82e-3 (HY-World) on every chunk, the same as
+  LingBot's 1.9e-3 (the bf16 kernel's own rounding); every layer's mass sums to 1. So the span totals match
+  the key length (`_check_spans`), and the spans are in the right place, since p @ V reproduces the kernel output.
+- Labels = context + current chunk in every chunk. Matrix-Game under `sink_window` 1+2: `[0, 2, 3]` at chunk 4
+  after eviction. HY-World ignores the policy; its own retrieval dropped chunk 1 at chunk 6 (`[0, 2, 3, 4, 5]`),
+  and the labels followed it. HY-World's text K/V shows up as label -1.
+- Calls per chunk: Matrix-Game 90 denoise (30 layers x 3 steps) + 30 cache_update; HY-World 216 denoise
+  (54 double blocks x 4 steps) + 54 cache_update (from chunk 1 on).
+- Overhead (chunk time, capture on vs off): Matrix-Game 321 -> 431 ms (+34%, chunks 2-6, 3 cached chunks);
+  HY-World +9% at chunk 0, rising to +11-13% at 4-5 context chunks (8.0 -> 8.9 s at chunk 6). Matrix-Game's
+  relative cost is larger because its chunk is short (~0.3 s), so the per-call sampler work weighs more.
+
+First look (denoise, mean over layers; one session, indicative only):
+
+| model | chunk | text | self | chunk 0 | previous | older |
+|---|---|---|---|---|---|---|
+| Matrix-Game | 3 (ctx 0,1,2) | - | 0.636 | 0.132 | 0.132 | 0.100 |
+| Matrix-Game | 6 (ctx 0,4,5) | - | 0.508 | 0.102 | 0.253 | 0.137 |
+| HY-World | 3 (ctx 0,1,2) | 0.057 | 0.435 | 0.184 | 0.179 | 0.145 |
+| HY-World | 6 (ctx 0,2-5) | 0.055 | 0.328 | 0.107 | 0.248 | 0.071-0.116 |
+
+Same pattern as LingBot: the previous chunk gets the most context mass, chunk 0 stays at ~10% as it ages,
+and older chunks get less. HY-World puts less on the chunk itself (33-44% vs 51-64%) and ~5-9% on the text.
+
+## Phase A runs (B200, 2026-11-10)
+
+`configs/experiments/rq3_attention.yaml`, 20 `rq2_loops` sessions per model, `instrumented` with capture
+(8 heads, 64 queries per call, no verify). One array per model, policy filter via
+`run_array.sbatch` `FILTERS`:
+
+| model | policy | env | array job |
+|---|---|---|---|
+| LingBot | `sink_window-sink1-window32` | `wm-lingbot-b200` | 22778032 |
+| Matrix-Game | `full` | `wm-matrixgame` | 22778033 |
+| HY-World | `native` | `wm-hyworld` | 22778041 |
+
+**First-run checks** (vs the matching `rq2_sweep` clean run, same workload / policy / seed):
+- LingBot (`rq2_loop_5`, task 22778032_0, 10 min): complete, 61 chunks; **61/61 keyframes
+  byte-identical**, `ctx_chunks_attended` and `kv_bytes` identical in every chunk. Capture overhead (chunk time vs
+  the clean run) **+4-6% at every context size** (+5.4% at 3-9 cached chunks, +5.7% at the full 33),
+  402 -> 423 s of chunk time per session. It doesn't grow with the window as expected (capture scales with the keys
+  like attention does). It is below the test's +10% (see the verify note below). RQ1 puts instrumented-without-capture
+  at 0-3.5% over clean, so most of this is capture.
+  Masses sum to 1 in every chunk; at chunk 60 (33 cached): self 0.39, previous 0.10, the one before 0.04.
+- Matrix-Game (`rq2_loop_5`, task 22778033_0, 7.4 min): complete, 61 chunks; `ctx_chunks_attended` and
+  `kv_bytes` identical in every chunk, but **0/61 keyframes byte-identical**: decode noise between processes, not capture
+  (the GPU test gives bit-identical frames with and without capture in one process). Over all 20 workloads: pixels
+  differ by 1/255 on 1.2-1.3% of pixels, by more than 1 on ~1e-6 of them (max 4/255), and the differing fraction
+  doesn't grow over the session (1.34% at chunks 0-9, 1.19% at 30-60), so the latents are the same and only the
+  VAE decode differs. `rq2_sweep`'s own runs differ among themselves in the same way: chunks 0-1, whose latents are
+  the same under every policy, differ between `full` and the other 6 policies by up to 2/255 on 0.9% of pixels
+  (115 of 240 pairs identical). Cause: the decoder is compiled with `max-autotune` (`compile_vae_decoder`, default
+  on), which benchmarks conv kernels (incl. TF32 Triton ones) in each process, so the decode depends on which
+  kernel wins. For phase A this is harmless: masses come from the DiT path, and rq2's LPIPS on its own keyframes
+  is within a few /255 of these. It also means every Matrix-Game LPIPS in RQ2 carries this decode noise (~1% of
+  pixels off by 1/255). Compare Matrix-Game runs across processes with a tolerance, not byte-identity; turning
+  the compile off would make decode deterministic but change `vae_decode` time.
+  Capture overhead **+25-35%** (+35% at 3-9 cached chunks, +27% at 40-60; median 716 -> 895 ms per chunk):
+  Matrix-Game's chunks are short (~0.3-1 s), so the sampler's per-call work weighs more. Chunks 0-1 took
+  181 s + 109 s, all `vae_decode`: a cold autotune in this job (the rq2 run's were 5.4 s + 3.4 s, cache warm);
+  warmup chunks are dropped in analysis. Masses sum to 1; at chunk 60 (60 cached): self 0.22, previous 0.03, and
+  chunk 16 (0.04) gets more than the previous one; mass is spread much more thinly over history than in LingBot.
+- HY-World (`rq2_loop_5`, task 22778041_0, 9.5 min): complete, 61 chunks; **61/61 keyframes byte-identical**,
+  `ctx_chunks` (retrieved context), `ctx_chunks_attended` and `kv_bytes` identical in every chunk. Capture overhead
+  **+3-5%** (+4.8% at 3-5 context chunks, +3.2% once the context is at its 5 chunks; 8.15 -> 8.40 s median), 476 -> 493 s
+  of chunk time per session. Masses sum to 1; at chunk 60 (context `[0, 1, 57, 58, 59]`): self 0.37, previous 0.20,
+  chunk 0 0.13, chunk 1 0.11, 58 0.09, 57 0.06, text ~0.05.
+
+Overhead in the runs is about half the GPU test's (LingBot +5-7% vs +10%, HY-World +3-5% vs +11-13%), most likely
+because the test also runs `attn_mass_verify`, which copies V to fp32 and computes p @ V for every sampled row, about
+as much work again as the softmax; phase A doesn't. Matrix-Game's
++25-29% vs the test's +34% is the same effect, smaller relative to its cost.
+
+**All 60 runs** (same check, every workload): all complete with 61 chunks. LingBot and HY-World: 61/61 keyframes
+byte-identical, context and KV identical in all 40 runs. Matrix-Game: context and KV identical in all 20, keyframes
+within 1-4/255 (decode noise, above). Masses sum to 1 within 2e-4 in every chunk. Capture overhead (chunk time vs
+the clean twin, chunks >= 3): LingBot +5.1-6.9%, Matrix-Game +25.3-28.7%, HY-World +3.0-4.8%. Runs were made from
+`0a3e74d` plus this entry's uncommitted doc/sbatch edits (`git_dirty` in `meta.json`), with no code changes.
+Next: `analysis/rq3_attention.py` (items 1-5 above).
