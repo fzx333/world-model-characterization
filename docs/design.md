@@ -190,7 +190,7 @@ Done (plumbing, tested):
   +10% chunk time at 3 cached chunks; first look: self 55-60%, chunk 0 ~11%, older chunks fall with age
   ([rq3](results/rq3.md#attention-mass-capture-2026-11-09)). Matrix-Game / HY-World layouts pass the same GPU test
   unchanged (frames bit-identical, verify_err <= 1.8e-3) ([rq3](results/rq3.md#key-layout-check-matrix-game-and-hy-world-b200-2026-11-10))
-- Figures pipeline (`scripts/make_figures.py`); `rq1_scaling`, `rq2_pareto` (incl. cross-model `models_gap.png`), `cam_bias` (incl. leg x window view), `hy_ablation` implemented
+- Figures pipeline (`scripts/make_figures.py`); `rq1_scaling`, `rq2_pareto` (incl. cross-model `models_gap.png`), `cam_bias` (incl. leg x window view), `hy_ablation`, `rq3_attention` implemented
 
 Results so far (LingBot, B200):
 - RQ1: `native`/`full` OOM at chunk 38; attention kernel is >50% of chunk time from chunk 7,
@@ -258,13 +258,21 @@ Results so far (all three models, B200):
   arrays 22778032/33/41); LingBot and HY-World keyframes byte-identical to `rq2_sweep`; Matrix-Game within 1-4/255
   from VAE decode noise between processes (`max-autotune` compile; `rq2_sweep` runs differ among themselves the same way,
   latents identical); capture overhead +5-7% / +25-29% / +3-5% ([rq3](results/rq3.md#phase-a-runs-b200-2026-11-10))
+- RQ3 phase A analysis (`analysis/rq3_attention.py`, `figures/rq3/`): past-chunk mass is diffuse and flat with age beyond
+  the previous 1-2 chunks (LingBot previous chunk 4.9x uniform, Matrix-Game 2.3x, HY-World 1.7x; ages >= 3 0.8-1.15x);
+  chunk 0 is no sink (0.85-0.94x); 90% of it needs 80-85% of the chunks even for an oracle top-k, which beats
+  `sink_window` by only 2-8 points of coverage at 4-16 chunks. Mass rises with view overlap at fixed age in LingBot
+  (estimated camera, r 0.57; 0.07 with the command) and HY-World (r 0.64), not Matrix-Game (unverified poses); revisits draw
+  +8% back to the first view at gaps 2-4 (LingBot), ~0 from gap 9; HY-World gives chunk 0 and the retrieved chunk the same
+  mass (0.10 / 0.11) though only retrieval matters causally. Phase B's precondition is only weakly met
+  ([rq3](results/rq3.md#phase-a-analysis-where-attention-mass-goes-2026-11-11))
 
 In progress:
 - H100 (CS cluster): upstream demo + parity test queued as of 2026-10-21, not yet run there.
 
 TODO (stubs raise `NotImplementedError`):
-- RQ3 phase A analysis: `analysis/rq3_attention.py` on the finished runs (mass vs age, concentration, view overlap,
-  revisits, HY-World roles; [rq3](results/rq3.md#proposed-experiment-2026-11-09-not-run))
+- RQ3 phase B: decide whether to run it given phase A (mass diffuse; oracle top-k gains little over `sink_window`;
+  view overlap is the better-supported signal) ([rq3](results/rq3.md#what-it-says-about-rq3-and-phase-b))
 - Third-person (orbit) camera paths for WBench cases
 - `eval/wbench_metrics.py` (WBench needs SAM2 / MegaSAM / Depth-Anything weights and a VLM API
   key for some metrics; decide which consistency metrics we need before wiring them)
@@ -294,5 +302,6 @@ Placeholders to fill:
    show no revisit advantage); ~~HY-World adapter~~ (bit-exact); ~~HY-World RQ1~~ (done: bounded memory, retrieval
    time linear in session length); ~~HY-World RQ2~~ (done: long-gap revisit advantage, mostly not from the retrieved
    view; camera following differs by model). ~~HY-World context ablation~~ (done: retrieval and
-   recent chunks, not chunk 0). RQ3 phase A runs done (all 60). Next: `analysis/rq3_attention.py`; camera following for Matrix-Game; WBench quality metrics to check what
+   recent chunks, not chunk 0). RQ3 phase A ~~runs~~ (all 60), ~~analysis~~ (done: mass diffuse beyond the last 1-2 chunks, tracks view overlap,
+   weak case for `attn_topk`). Next: decide on RQ3 phase B (`view_overlap` rather than `attn_topk`); camera following for Matrix-Game; WBench quality metrics to check what
    dropping chunk 0 costs beyond revisits.

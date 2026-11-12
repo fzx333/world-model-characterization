@@ -1,0 +1,8 @@
+role,mean,q25,q75,rel_mean,retrieved_rel_place,retrieved_chunks_place,retrieved_rel_not_place,retrieved_chunks_not_place
+text,0.0517,0.0483,0.0542,,,,,
+chunk 0,0.1038,0.0643,0.1335,0.8548,,,,
+recent 1,0.1983,0.1911,0.2130,1.6860,,,,
+recent 2,0.1002,0.0969,0.1055,0.8455,,,,
+recent 3,0.0830,0.0747,0.0937,0.6953,,,,
+retrieved,0.1082,0.0924,0.1266,0.9183,1.0483,415.0000,0.9019,560.0000
+self,0.3547,0.3269,0.3797,,,,,

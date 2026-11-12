@@ -1,0 +1,4 @@
+model,pairs,pairs_compared,log2_ratio,frac_above,rho_mass_vs_lpips_diff,r_mass_vs_lpips_diff_within_scene_gap,log2_ratio_gap_2-4,pairs_gap_2-4,log2_ratio_gap_5-8,pairs_gap_5-8,log2_ratio_gap_9-16,pairs_gap_9-16,log2_ratio_gap_17-32,pairs_gap_17-32,log2_ratio_aligned,pairs_aligned,log2_ratio_not_aligned,pairs_not_aligned,log2_ratio_gap_33-60,pairs_gap_33-60
+hyworld,2765,94,0.0933,0.6702,-0.2757,-0.5494,0.0933,94,,,,,,,,,,,,
+lingbot,2765,1188,0.0346,0.5648,-0.5259,-0.3972,0.1161,176,0.0805,196.0000,0.0209,392.0000,-0.0083,424.0000,0.0823,96.0000,-0.0018,419.0000,,
+matrixgame,2765,1523,-0.0161,0.4439,0.0594,-0.0019,0.0063,176,-0.0161,196.0000,-0.0216,392.0000,-0.0199,424.0000,,,,,-0.0136,335.0000

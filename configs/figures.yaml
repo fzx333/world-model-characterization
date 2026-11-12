@@ -24,9 +24,13 @@ figures:
     out: figures/rq2
 
   - name: rq3
-    script: rq3_attention
+    script: rq3_attention        # phase A: attention mass by age / layer / view overlap / revisit / HY-World role
     runs: runs/rq3_attention
     out: figures/rq3
+    options:                     # also reads these; they aren't fingerprinted: --force after rescoring them
+      phase: denoise
+      ref_runs: runs/rq2_sweep   # clean twins: revisit pairs, LPIPS, camera-scorer poses
+      ablation: figures/rq2_hy_ablation/ablation_effects.csv
 
   - name: cam_bias
     script: camera_bias          # turn gain by direction, original vs mirrored image

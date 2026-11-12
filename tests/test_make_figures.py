@@ -57,11 +57,55 @@ def test_build_skip_and_rebuild(tmp_path):
     assert mf.build(entry, force=True) == "built (2 files)"
 
 
-def test_stub_reports_not_implemented(tmp_path):
+def test_stub_reports_not_implemented(tmp_path, monkeypatch):
+    analysis = tmp_path / "analysis"
+    analysis.mkdir()
+    for name in mf.SHARED_CODE:
+        (analysis / name).write_bytes((mf.ANALYSIS / name).read_bytes())
+    (analysis / "stub_fig.py").write_text("def make(runs, out):\n    raise NotImplementedError\n")
+    monkeypatch.setattr(mf, "ANALYSIS", analysis)
+    monkeypatch.syspath_prepend(str(analysis))
     _fake_run(tmp_path / "runs", "full", 2)
-    entry = {"name": "rq3", "script": "rq3_attention", "runs": str(tmp_path / "runs"),
-             "out": str(tmp_path / "fig")}
+    entry = {"name": "stub", "script": "stub_fig", "runs": str(tmp_path / "runs"), "out": str(tmp_path / "fig")}
     assert mf.build(entry) == "not implemented"
+
+
+def _mass_run(root, workload, n_chunks, n_layers=4):
+    """Instrumented capture run (rq3): sink 1 + window 3; past mass falls with age, layer 0 uniform."""
+    s = RunSpec("t", {"name": "lingbot"}, {"name": workload}, {"name": "sink_window", "sink": 1, "window": 3}, 0,
+                "instrumented")
+    d = root / s.run_id
+    d.mkdir(parents=True)
+    (d / "config.yaml").write_text(yaml.safe_dump(s.to_dict()))
+    (d / "meta.json").write_text(json.dumps({"gpu": "Fake GPU"}))
+    with TraceWriter(d / "trace.jsonl", s.run_id) as tw:
+        for c in range(n_chunks):
+            keys = sorted({0, *range(max(1, c - 3), c)}) + [c]
+            w = {k: 2.0 ** -(c - k) if k < c else 1.0 for k in keys}
+            lay = {str(k): [1 / len(keys)] + [w[k] / sum(w.values())] * (n_layers - 1) for k in keys}
+            mean = {k: sum(v) / n_layers for k, v in lay.items()}
+            tw.write(ChunkRecord(c, 12 * (c + 1), len(keys) - 1, 0, 0, 0, 0, 0, 1000.0,
+                                 extra={"attn_mass": {"denoise": mean}, "attn_mass_layer": {"denoise": lay}}))
+    (d / "status.json").write_text(json.dumps({"status": "complete"}))
+    (d / "DONE").touch()
+
+
+def test_rq3_attention_on_capture_runs(tmp_path):
+    runs, out = tmp_path / "runs", tmp_path / "fig"
+    for wl in ("wa", "wb"):
+        _mass_run(runs, wl, 40)
+    entry = {"name": "rq3", "script": "rq3_attention", "runs": str(runs), "out": str(out),
+             "options": {"ref_runs": str(tmp_path / "none"), "ablation": str(tmp_path / "none.csv")}}
+    assert mf.build(entry).startswith("built")
+    for f in ("mass_age.png", "mass_layer_age.png", "concentration.png"):
+        assert (out / f).exists()
+
+    import pandas as pd
+    summ = pd.read_csv(out / "mass_summary.csv").set_index("model").loc["lingbot"]
+    assert summ.n_past == 4
+    assert summ.self + summ.chunk0 + summ.previous + summ.other_past == pytest.approx(1)
+    conc = pd.read_csv(out / "concentration.csv").set_index("model").loc["lingbot"]
+    assert conc.k90_oracle <= conc.k90_sink_recent <= 4
 
 
 def test_registry_entries_point_at_real_scripts():
@@ -220,3 +264,26 @@ def test_camera_bias_pause(tmp_path):
     bp = pd.read_csv(out / "by_pause.csv").set_index(["pause", "leg"])
     assert list(bp.loc[2].index) == [1, 2, 3, 4]
     assert bp.loc[(0, 3), "left_mean"] == pytest.approx(0.5) and bp.loc[(2, 3), "left_mean"] == pytest.approx(1.0)
+
+
+def test_rq3_view_overlap_and_roles():
+    import sys
+    sys.path.insert(0, str(PROJECT_ROOT / "analysis"))
+    import numpy as np
+    import rq3_attention as A
+
+    pts = A.sphere_points(5000)
+    eye = np.eye(4)
+    turned = eye.copy()
+    turned[:3, :3] = A._rot(180, 0)
+    half = eye.copy()
+    half[:3, :3] = A._rot(45, 0)
+    ov = A.fov_overlap(eye, np.stack([eye, half, turned]), pts)
+    assert ov[0] == pytest.approx(1) and ov[2] == 0 and 0.3 < ov[1] < 0.7     # 90 deg FOV, 45 deg turn
+    assert [A.hy_role(k, 10) for k in (-1, 0, 9, 7, 4, 10)] == \
+        ["text", "chunk 0", "recent 1", "recent 3", "retrieved", "self"]
+    # HY-World's commanded path: 4 latent poses per chunk, 3 deg per latent of yaw
+    lat = A.hy_latent_poses([{"move": "none", "yaw": 0.0}] + [{"move": "none", "yaw": 7.2}] * 2)
+    assert len(lat) == 12
+    yaw = np.degrees(np.arctan2(lat[-1][0, 2], lat[-1][2, 2]))
+    assert abs(yaw) == pytest.approx(24)

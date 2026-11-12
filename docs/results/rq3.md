@@ -171,4 +171,166 @@ byte-identical, context and KV identical in all 40 runs. Matrix-Game: context an
 within 1-4/255 (decode noise, above). Masses sum to 1 within 2e-4 in every chunk. Capture overhead (chunk time vs
 the clean twin, chunks >= 3): LingBot +5.1-6.9%, Matrix-Game +25.3-28.7%, HY-World +3.0-4.8%. Runs were made from
 `0a3e74d` plus this entry's uncommitted doc/sbatch edits (`git_dirty` in `meta.json`), with no code changes.
-Next: `analysis/rq3_attention.py` (items 1-5 above).
+Analysis: see [Phase A analysis](#phase-a-analysis-where-attention-mass-goes-2026-11-11).
+
+## Phase A analysis: where attention mass goes (2026-11-11)
+
+`analysis/rq3_attention.py` on the 60 phase A runs (`python scripts/make_figures.py --only rq3`, ~1.7 min on the login
+node), output in `figures/rq3/`. **Denoise phase** only, mean over layers unless per-layer. Revisit pairs, LPIPS and
+LingBot's estimated camera come from the matching clean `rq2_sweep` run (same workload / policy / seed), via the
+`ref_runs` option; the HY-World ablation effects from `figures/rq2_hy_ablation/ablation_effects.csv`.
+
+**Units.** For chunk c being generated, the keys are c itself (*self*), the past chunks in its context (chunk 0
+included) and, for HY-World, the text. *rel* = a past chunk's mass over the uniform share of the past-chunk mass
+(1 = uniform), so contexts of different size compare (chunks have equal token counts in every model). Age = c - j.
+*Steady state*: LingBot / Matrix-Game c >= 33 (LingBot's window full; Matrix-Game then holds 33-60 chunks), HY-World
+c >= 6 (chunk 0 + 3 recent + 1 retrieved). Means are per scene first, then across the 20 scenes.
+
+### (1) Mass by age (`mass_age.png`, `mass_layer_age.png`, `mass_summary.csv`, `mass_age.csv`)
+
+Steady state, share of all attention mass:
+
+| model | past chunks | self | text | chunk 0 | previous chunk | rest of the past |
+|---|---|---|---|---|---|---|
+| LingBot (1 + 32) | 33 | 0.374 | - | 0.018 | 0.092 | 0.516 |
+| Matrix-Game (`full`) | 33-60 (median 46) | 0.242 | - | 0.015 | 0.039 | 0.705 |
+| HY-World (`native`) | 5 | 0.355 | 0.052 | 0.104 | 0.198 | 0.292 |
+
+rel (x uniform) by age:
+
+| model | chunk 0 | 1 | 2 | 3-4 | 5-8 | 9-16 | 17-32 | 33-60 |
+|---|---|---|---|---|---|---|---|---|
+| LingBot | 0.94 | 4.86 | 1.67 | 0.95 | 0.86 | 0.91 | 0.81 | - |
+| Matrix-Game | 0.87 | 2.30 | 1.22 | 1.03 | 1.15 | 1.14 | 0.94 | 0.84 |
+| HY-World | 0.85 | 1.69 | 0.85 | 0.68 | 0.88 | 0.93 | 1.01 | 0.93 |
+
+(HY-World ages >= 4 are its one retrieved chunk; ages 1-3 the recent chunks.)
+
+- **Only the previous one or two chunks stand out; from age ~3 on, every past chunk gets about its uniform share**
+  (0.8-1.15x), with no steady decline over 30-60 chunks. The earlier "older chunks fall with age" (GPU test, 7 chunks)
+  was the first two ages.
+- **Chunk 0 is not an attention sink at chunk level**: 0.85-0.94x uniform in all three models, in nearly every layer
+  (per layer: below uniform in 70% of LingBot's layers, 93% of Matrix-Game's, 96% of HY-World's; range 0.3-2.1x).
+  Its ~11% in the 7-chunk test
+  was just 1/n of a small context. (Token-level sinks inside a chunk aren't resolved by per-chunk sums.)
+- Per layer (`mass_layer_age.png`, colour clipped at 4x): the previous chunk ranges 1.1-8.2x uniform over LingBot's
+  layers (lowest in layer 1), 1.05-5.8x for Matrix-Game, 1.07-2.4x for HY-World. At ages >= 3 every layer stays within
+  0.4-1.8x of uniform.
+- Self mass levels off at 0.37 (LingBot) and 0.35 (HY-World), whose contexts are bounded; under Matrix-Game `full` it
+  keeps falling as history grows (0.68 at chunk 1 -> 0.22 at chunk 60): the history takes mass roughly in proportion
+  to its size.
+
+### (2) Concentration (`concentration.png`, `concentration.csv`)
+
+Past chunks needed to cover a share of the past-chunk mass, median over steady-state chunks. *Oracle* = top-k by
+mass, chosen per chunk with the full history in view (the best an attention-guided policy could pick); *sink +
+recent* = chunk 0 + the k-1 newest (`sink_window`).
+
+| model | past chunks | k50 oracle / sink+recent | k90 oracle / sink+recent | per-layer k90 (median / min) | 4 kept: covered, oracle / sink+recent | 8 kept |
+|---|---|---|---|---|---|---|
+| LingBot | 33 | 11 / 14 | 27 / 29 | 27 / 24 | 0.28 / 0.26 | 0.42 / 0.37 |
+| Matrix-Game | 46.5 | 17 / 21 | 38 / 43 | 37 / 33.5 | 0.17 / 0.11 | 0.28 / 0.21 |
+| HY-World | 5 | 2 / 2 | 5 / 5 | 5 / 4 | 0.88 / 0.82 | - |
+
+- **The past-chunk mass is diffuse**: 90% of it needs 80-85% of the chunks in context, even for the oracle, and in every
+  layer (per-layer k90 / n is 0.75-0.9 for LingBot and Matrix-Game, 0.8-1.0 for HY-World; no layer is concentrated). The curves sit only a little above the
+  uniform line k/n.
+- **Oracle top-k beats sink + recent by only 2-8 points of coverage** at budgets of 4-16 chunks (LingBot 0.42 vs 0.37 at
+  8, 0.65 vs 0.59 at 16; Matrix-Game 0.28 vs 0.21 at 8, 0.48 vs 0.40 at 16). That is the most an attention-mass policy could gain on this measure, before the eviction itself changes the
+  mass.
+
+### (3) Mass vs view overlap at fixed age (`mass_overlap.png`, `mass_overlap.csv`, `retrieval_check.csv`)
+
+Overlap = HY-World's own FOV-overlap measure (upstream `calculate_fov_overlap_similarity`, ported to numpy: share of
+Monte-Carlo points in a ball of radius 8 around the current camera, seen by the current view, that the past camera also
+sees within distance 8), on each chunk's end pose, 90 x 60 deg FOV for every model (LingBot 90 x 60, HY-World 89.4 x
+58.2). Poses: LingBot = the camera scorer's estimate (9 rotation loops only); HY-World = its own commanded path
+(4 latent poses per chunk, 0.08 / 3 deg per latent; it follows commands, rq2.md), all 20 loops; Matrix-Game = the
+canonical command (**unverified**: its camera isn't measured). Chunk 0 and self excluded.
+
+**Port check.** Re-running upstream's retrieval choice (60 x 35 deg, candidate latents h*4 and h*4+2 against the 4
+current latents) on these poses picks the chunk HY-World actually retrieved in **1100 / 1100** steady-state chunks
+(1099 / 1100 with 10k points; the miss was 0.011 apart). So the HY-World poses and the overlap measure are right.
+
+Measure: log2 rel with two fixed effects removed, (scene, age) and (scene, chunk generated), so neither age nor the
+phase of the loop drives it; then correlate with overlap (same treatment).
+
+| model | poses | keys | two-way r | slope (log2 rel per unit overlap) | within-(scene, age) Spearman |
+|---|---|---|---|---|---|
+| LingBot | estimated | 12528 | **0.57** | 0.69 | 0.44 |
+| LingBot | commanded | 12528 | 0.07 | 0.10 | 0.00 |
+| HY-World | commanded (own path) | 4600 | **0.64** | 2.17 | 0.04 |
+| Matrix-Game | commanded (unverified) | 35400 | -0.07 | -0.06 | -0.06 |
+
+- **LingBot and HY-World put more mass on past chunks that see what the current chunk sees**, at the same age. LingBot's
+  relation exists only with the camera it actually generated (r 0.57 vs 0.07 with the command), so it tracks content,
+  not the command. Binned (same-age deviation): LingBot -0.10 log2 at overlap < 0.4 to +0.13 at > 0.95, i.e. about
+  +-8%, small next to the 4.9x of the previous chunk.
+- HY-World: robust to dropping the few low-overlap keys (r 0.51 with overlap >= 0.2, 0.40 with >= 0.4; 0.45 within the
+  3 recent chunks alone), but its overlap varies little at fixed age once the effects are removed (residual sd 0.05), so
+  the large slope spans a narrow range. Its within-(scene, age) Spearman is only 0.04: the relation shows once the
+  effect of the chunk being generated is also removed, so treat HY-World's result as less certain than LingBot's
+  (where both measures agree).
+- Matrix-Game: nothing, but with commanded poses that may just mean its camera doesn't follow the canonical command.
+
+### (4) Revisits (`revisit_mass.png`, `revisit_mass.csv`, `revisit_pairs.csv`)
+
+Per revisit pair (first view f != chunk 0, revisit r): rel on f while generating r, over the mean rel of the pair's
+same-gap phase-matched control pairs (`revisit_control` in the clean run's eval.json) whose first chunk was in context.
+Needs f in context: Matrix-Game all pairs, LingBot 73% (gap <= 32), HY-World 19%, and for HY-World the controls too, so
+only 94 pairs, all at gaps 2-4.
+
+| model | pairs compared | log2 ratio (all) | gaps 2-4 | 5-8 | 9-16 | 17-32 | 33-60 | Spearman with revisit - control LPIPS |
+|---|---|---|---|---|---|---|---|---|
+| LingBot | 1188 | +0.035 | **+0.116** | +0.081 | +0.021 | -0.008 | - | **-0.53** (within scene x gap: -0.40) |
+| Matrix-Game | 1523 | -0.016 | +0.006 | -0.016 | -0.022 | -0.020 | -0.014 | +0.06 (-0.00) |
+| HY-World | 94 | +0.093 | +0.093 | - | - | - | - | -0.28 (-0.55) |
+
+- **Revisits draw mass back to the first view only at short gaps, and only a little**: LingBot +8% at gaps 2-4, +6% at
+  5-8, ~0 from gap 9; camera-aligned LingBot pairs (offset < 10 deg, 96 pairs) +0.082 vs -0.002 for the rest. Matrix-Game
+  (`full`, every first view in context): none at any gap, matching RQ2's finding of no revisit advantage for its
+  large windows.
+- Per pair, more mass on the first view goes with a closer revisit (LingBot Spearman -0.53; the most-mass quintile is
+  0.12 LPIPS closer than its controls, the least-mass one +0.01). **Not causal**: a revisit frame that already looks like
+  the first view would also attend to it more; both follow from similarity. It does mean mass is high where the history
+  is (visibly) reused.
+
+### (5) HY-World: mass by context role vs the ablation's causal effects (`hy_roles.png`, `hy_roles.csv`)
+
+| role | mass (mean, scene IQR) | rel (x uniform) | ablation effect of keeping it, loops (gaps 2-4 / >= 16) |
+|---|---|---|---|
+| text | 0.052 (0.048-0.054) | - | not ablated |
+| chunk 0 | 0.104 (0.064-0.134) | 0.85 | +0.015 / **-0.002** |
+| recent 1 / 2 / 3 | 0.198 / 0.100 / 0.083 | 1.69 / 0.85 / 0.70 | -0.241 / -0.118 (all 3) |
+| retrieved | 0.108 (0.092-0.127) | 0.92 | -0.014 / **-0.066** |
+| self | 0.355 (0.327-0.380) | - | - |
+
+- **Chunk 0 and the retrieved chunk get the same mass (0.10 vs 0.11) but do very different things**: dropping chunk 0
+  changes nothing at gaps >= 16, dropping retrieval loses half the loop advantage (rq2.md, context ablation). The
+  recent chunks get the most mass and have the largest effect, consistent; but mass alone would have rated chunk 0 as
+  worth keeping as much as the retrieved chunk.
+- The retrieved chunk gets slightly more mass when it is an earlier view of the place the chunk revisits (rel 1.05,
+  415 chunks) than when not (0.90, 560 chunks), in line with (3).
+
+### What it says about RQ3 and phase B
+
+- Attention mass over history is mostly **diffuse and age-flat** beyond the last 1-2 chunks, with a modest
+  content-dependent component (view overlap, short-gap revisits) in LingBot and HY-World and none measurable in
+  Matrix-Game.
+- **Phase B's precondition is only weakly met.** Mass does depend on content, but an oracle top-k by mass covers only
+  2-8 points more of the past-chunk mass than `sink_window` at the same budget, and (5) shows mass ranks chunk 0 with
+  a causally useful chunk. Together with RQ2 (no long-gap benefit from more cache in LingBot or Matrix-Game), an
+  `attn_topk` vs `sink_window` comparison is unlikely to separate on revisit LPIPS; if run, use the fidelity-to-full
+  metric proposed above. `view_overlap` (what HY-World's retrieval does) has the better case: overlap predicts mass in
+  both models whose camera we can measure, and retrieval is what carries HY-World's long-gap advantage.
+
+**Caveats.**
+- Mass is measured with the context each run had (LingBot 1 + 32, Matrix-Game full, HY-World retrieval). Evicting
+  chunks redistributes it, so the coverage numbers are not what a policy would see after eviction.
+- Mass is softmax weight, not influence: it ignores value norms and what later layers do with the output.
+- Sampled: 8 heads and 64 random queries per call; per-chunk numbers are noisy (the chunk-0 and age curves wiggle
+  between neighbouring chunks), means over 20 scenes x 28-55 chunks are not.
+- Loops only (61 chunks, a still chunk + 3 laps). LingBot overlap from 9 rotation loops; translation loops have no
+  camera estimate. Matrix-Game overlap uses unverified commanded poses.
+- HY-World revisits: only gaps 2-4 can be compared (long-gap controls are almost never in its context).
+- Chunk-level sums; token-level structure inside a chunk (e.g. sink tokens) is not resolved.
