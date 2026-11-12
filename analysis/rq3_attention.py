@@ -59,6 +59,7 @@ from style import LINE, SERIES, TEXT, TEXT_2
 from wmh.config import PROJECT_ROOT, workload_path
 from wmh.eval.camera import rotation_only
 from wmh.workloads.camera import _move_vec
+from wmh.workloads.overlap import fov_overlap, overlap_matrix, sphere_points
 from wmh.workloads.schema import Workload
 
 MODELS = ["lingbot", "matrixgame", "hyworld"]
@@ -67,8 +68,6 @@ NAMES = {"lingbot": "LingBot (sink 1 + window 32)", "matrixgame": "Matrix-Game (
 SHORT = {"lingbot": "LingBot", "matrixgame": "Matrix-Game", "hyworld": "HY-World"}
 STEADY = {"lingbot": 33, "matrixgame": 33, "hyworld": 6}
 AGE_BINS = [1, 2, 3, 5, 9, 17, 33, 61]          # [left, right): 1, 2, 3-4, 5-8, 9-16, 17-32, 33-60
-FOV_DEG = (90.0, 60.0)       # LingBot 2*atan(416/416) x 2*atan(240/416); HY-World 89.4 x 58.2
-POINTS_RADIUS = 8.0          # HY-World retrieval's Monte-Carlo sphere and distance cut
 HY_RETRIEVAL_FOV = (60.0, 35.0)
 MIN_SCENES = 10             # age points (mass_age.png) need this many scenes; HY-World retrieved ages are sparse
 MIN_BIN_KEYS = 50           # overlap bins (mass_overlap.png) need this many keys
@@ -169,42 +168,6 @@ def chunk_poses(model: str, wl: Workload, ref_eval: dict) -> tuple[np.ndarray | 
             poses[c, :3, :3] = _rot(cam["frame_yaw"][f], cam["frame_pitch"][f])
         return poses, "estimated (camera scorer)"
     return np.array(wl.poses, dtype=float).reshape(-1, 4, 4), "commanded (canonical; camera not measured)"
-
-
-def sphere_points(n: int = 20000, radius: float = POINTS_RADIUS, seed: int = 0) -> np.ndarray:
-    """Uniform in a ball, like upstream `generate_points_in_sphere`."""
-    rng = np.random.default_rng(seed)
-    r = radius * rng.random(n) ** (1 / 3)
-    phi, cos_t = 2 * np.pi * rng.random(n), 1 - 2 * rng.random(n)
-    sin_t = np.sqrt(1 - cos_t ** 2)
-    return np.stack([r * sin_t * np.cos(phi), r * sin_t * np.sin(phi), r * cos_t], 1)
-
-
-def _in_fov(vec: np.ndarray, yaw: np.ndarray, pitch: np.ndarray, fov: tuple[float, float]) -> np.ndarray:
-    az = np.degrees(np.arctan2(vec[..., 0], vec[..., 2]))
-    el = np.degrees(np.arctan2(vec[..., 1], np.hypot(vec[..., 0], vec[..., 2])))
-    da = np.remainder(az - yaw + 180, 360) - 180
-    de = np.remainder(el - pitch + 180, 360) - 180
-    return (np.abs(da) < fov[0] / 2) & (np.abs(de) < fov[1] / 2)
-
-
-def fov_overlap(cur: np.ndarray, hist: np.ndarray, pts: np.ndarray, fov=FOV_DEG) -> np.ndarray:
-    """Upstream HY-World `calculate_fov_overlap_similarity`, vectorized over `hist` [n, 4, 4]
-    (c2w): share of the points in the current view (ball around the current camera) that the
-    historical camera also sees within `POINTS_RADIUS`."""
-    seen = pts[_in_fov(pts, np.zeros(1), np.zeros(1), fov)]
-    rel = np.linalg.inv(cur)[None] @ hist                       # hist cameras in the current frame
-    pos, fwd = rel[:, :3, 3], rel[:, :3, 2]
-    yaw = np.degrees(np.arctan2(fwd[:, 0], fwd[:, 2]))
-    pitch = np.degrees(np.arctan2(fwd[:, 1], np.hypot(fwd[:, 0], fwd[:, 2])))
-    vec = seen[None] - pos[:, None]                             # [n, P, 3]
-    ok = _in_fov(vec, yaw[:, None], pitch[:, None], fov) & (np.linalg.norm(vec, axis=-1) < POINTS_RADIUS)
-    return ok.mean(1) if len(seen) else np.zeros(len(hist))
-
-
-def overlap_matrix(poses: np.ndarray, pts: np.ndarray) -> np.ndarray:
-    """O[c, j] = overlap of chunk j's view with chunk c's (normalized by c's view)."""
-    return np.stack([fov_overlap(p, poses, pts) for p in poses])
 
 
 def retrieval_check(traces: pd.DataFrame, pts: np.ndarray) -> pd.DataFrame:

@@ -4,10 +4,12 @@
     python scripts/evaluate.py runs/rq2_sweep --scorers revisit   # just revisit LPIPS
     python scripts/evaluate.py runs/rq2_sweep --force             # recompute existing scores
     python scripts/evaluate.py runs/rq2_sweep --scorers camera --jobs 28   # CPU, runs in parallel
+    python scripts/evaluate.py runs/rq3_retention --scorers fidelity --ref-root runs/rq2_sweep
 
 Scorers: `revisit` (LPIPS per revisit pair, its phase-matched same-gap control pairs, and frame change between
 consecutive chunk-end frames; GPU helps), `camera` (generated camera rotation
-from the video, rotation-only workloads; CPU), `wbench`.
+from the video, rotation-only workloads; CPU), `wbench`, `fidelity` (LPIPS / PSNR per chunk to the same session under a reference
+policy: `--ref-root`, `--ref-policy model=tag`, `--ref-seed`; RQ3 phase B, `wmh/eval/fidelity.py`).
 
 Scores already in eval.json are kept, so a scorer can be added later without recomputing
 the others; --force recomputes only the scorers selected with --scorers.
@@ -18,18 +20,20 @@ from __future__ import annotations
 import argparse
 import json
 from concurrent.futures import ProcessPoolExecutor
+from functools import partial
 from pathlib import Path
 
 from wmh.config import load_yaml, workload_path
 from wmh.workloads.schema import Workload
 
-SCORERS = ("revisit", "camera", "wbench")
+SCORERS = ("revisit", "camera", "wbench", "fidelity")
 # eval.json keys each scorer writes; a scorer reruns when any of its keys is missing.
 RESULT_KEYS = {"revisit": ("revisit_lpips", "revisit_control", "frame_change"), "camera": ("camera",),
-               "wbench": ("wbench",)}
+               "wbench": ("wbench",), "fidelity": ("fidelity",)}
 
 
-def evaluate(run: Path, scorers: list[str], done: dict) -> dict:
+def evaluate(run: Path, scorers: list[str], done: dict, ref: dict | None = None) -> dict:
+    """`ref` (fidelity): {"root": Path, "policy": {model: policy tag}, "seed": int | None}."""
     cfg = load_yaml(run / "config.yaml")
     workload = Workload.load(workload_path(cfg["workload"]["name"]))
     result = dict(done)
@@ -46,10 +50,16 @@ def evaluate(run: Path, scorers: list[str], done: dict) -> dict:
         if rotation_only(workload.chunk_actions):
             result["camera"] = score_run(run, workload.chunk_actions, workload.revisit_pairs, intrinsics,
                                          cmd_poses=workload.poses)
+    if "fidelity" in scorers and ref:
+        from wmh.eval.fidelity import ref_key, reference_run, score_run
+        ref_run = reference_run(run, cfg["model"]["name"], cfg["workload"]["name"], cfg["seed"], ref["root"],
+                                ref["policy"], ref.get("seed"))
+        if ref_run is not None and ref_key(ref_run) not in result.get("fidelity", {}):
+            result["fidelity"] = {**result.get("fidelity", {}), ref_key(ref_run): score_run(run, ref_run)}
     return result
 
 
-def score_and_write(run: Path, scorers: list[str], force: bool) -> bool:
+def score_and_write(run: Path, scorers: list[str], force: bool, ref: dict | None = None) -> bool:
     out = run / "eval.json"
     done = {}
     if out.exists():
@@ -57,7 +67,7 @@ def score_and_write(run: Path, scorers: list[str], force: bool) -> bool:
             done = json.load(f)
     stale = {k for s in scorers for k in RESULT_KEYS[s]} if force else set()
     keep = {k: v for k, v in done.items() if k not in stale}
-    result = evaluate(run, scorers, keep)
+    result = evaluate(run, scorers, keep, ref)
     if result == done:
         return False
     with open(out, "w") as f:
@@ -71,13 +81,24 @@ def main() -> None:
     ap.add_argument("--scorers", nargs="+", choices=SCORERS, default=list(SCORERS))
     ap.add_argument("--force", action="store_true")
     ap.add_argument("--jobs", type=int, default=1, help="score this many runs in parallel")
+    ap.add_argument("--ref-root", type=Path, default=Path("runs/rq2_sweep"),
+                    help="fidelity: experiment root holding the reference runs")
+    ap.add_argument("--ref-policy", action="append", default=[], metavar="MODEL=TAG",
+                    help="fidelity: reference policy tag per model (default: wmh.eval.fidelity.REF_POLICY)")
+    ap.add_argument("--ref-seed", type=int, default=None, help="fidelity: reference seed (default: the run's own)")
+    ap.add_argument("--include-instrumented", action="store_true",
+                    help="also score instrumented runs (e.g. fidelity of a capture replay to its clean twin)")
     args = ap.parse_args()
+    from wmh.eval.fidelity import REF_POLICY
+    ref = {"root": args.ref_root, "seed": args.ref_seed,
+           "policy": {**REF_POLICY, **dict(p.split("=", 1) for p in args.ref_policy)}}
 
     # Instrumented runs share outputs with their clean twin; only score clean ones.
-    runs = [m.parent for m in sorted(args.root.rglob("DONE")) if not m.parent.name.startswith("instrumented-")]
+    runs = [m.parent for m in sorted(args.root.rglob("DONE"))
+            if args.include_instrumented or not m.parent.name.startswith("instrumented-")]
     with ProcessPoolExecutor(args.jobs) as pool:
-        for run, changed in zip(runs, pool.map(score_and_write, runs, [args.scorers] * len(runs),
-                                               [args.force] * len(runs))):
+        score = partial(score_and_write, scorers=args.scorers, force=args.force, ref=ref)
+        for run, changed in zip(runs, pool.map(score, runs)):
             if changed:
                 print(f"scored {run}", flush=True)
 

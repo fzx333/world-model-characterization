@@ -266,14 +266,20 @@ Results so far (all three models, B200):
   +8% back to the first view at gaps 2-4 (LingBot), ~0 from gap 9; HY-World gives chunk 0 and the retrieved chunk the same
   mass (0.10 / 0.11) though only retrieval matters causally. Phase B's precondition is only weakly met
   ([rq3](results/rq3.md#phase-a-analysis-where-attention-mass-goes-2026-11-11))
+- RQ3 phase B stage 0 (no GPU): `view_overlap` policy, `fidelity` scorer, all `rq2_sweep` runs scored. Every budget leaves the
+  full-history session at its first eviction; afterwards Matrix-Game stays ~0.05 LPIPS closer per budget doubling, LingBot 5 vs 9
+  not at all (only 17 has room). Offline, commanded-pose `view_overlap` picks different chunks (22-64%) but keeps no more phase A
+  mass than `sink_window`, loses 60-80% of its best views to eviction, and for LingBot mostly not the chunks its actual camera
+  would pick ([rq3](results/rq3.md#phase-b-stage-0-gates-2026-11-11), `figures/rq3_retention/`, `figures/rq3_selection/`)
 
 In progress:
 - H100 (CS cluster): upstream demo + parity test queued as of 2026-10-21, not yet run there.
 
 TODO (stubs raise `NotImplementedError`):
 - RQ3 phase B, planned: `view_overlap` (commanded poses) vs `sink_window` at budgets 5/9/17 + `random` control, LingBot and
-  Matrix-Game loops, outcome = per-chunk LPIPS to the full-history session; `attn_topk` dropped. Next: stage 0 gates on existing
-  `rq2_sweep` runs (no GPU) ([rq3](results/rq3.md#phase-b-plan-view_overlap-vs-sink_window-at-equal-budget-2026-11-11-not-run))
+  Matrix-Game loops, outcome = per-chunk LPIPS to the full-history session; `attn_topk` dropped
+  ([plan](results/rq3.md#phase-b-plan-view_overlap-vs-sink_window-at-equal-budget-2026-11-11-not-run)). Next: Matrix-Game
+  pilot (`view_overlap` + `random` at budget 9/17, ~2 GPU-h); re-admission only if it shows a view effect
 - Third-person (orbit) camera paths for WBench cases
 - `eval/wbench_metrics.py` (WBench needs SAM2 / MegaSAM / Depth-Anything weights and a VLM API
   key for some metrics; decide which consistency metrics we need before wiring them)
@@ -304,5 +310,5 @@ Placeholders to fill:
    time linear in session length); ~~HY-World RQ2~~ (done: long-gap revisit advantage, mostly not from the retrieved
    view; camera following differs by model). ~~HY-World context ablation~~ (done: retrieval and
    recent chunks, not chunk 0). RQ3 phase A ~~runs~~ (all 60), ~~analysis~~ (done: mass diffuse beyond the last 1-2 chunks, tracks view overlap,
-   weak case for `attn_topk`). ~~Plan RQ3 phase B~~ (`view_overlap` vs `sink_window`, fidelity to full history). Next: phase B stage 0 (fidelity scorer on `rq2_sweep`, offline selection simulation), then stage 1 runs; camera following for Matrix-Game; WBench quality metrics to check what
+   weak case for `attn_topk`). ~~Plan RQ3 phase B~~ (`view_overlap` vs `sink_window`, fidelity to full history); ~~stage 0 gates~~ (fidelity has range in Matrix-Game, little in LingBot; view picks keep no more mass). Next: Matrix-Game pilot of `view_overlap` / `random`; camera following for Matrix-Game; WBench quality metrics to check what
    dropping chunk 0 costs beyond revisits.

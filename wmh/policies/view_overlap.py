@@ -1,18 +1,64 @@
 from __future__ import annotations
 
+import numpy as np
+
 from wmh.core.adapter import ChunkMeta
 from wmh.policies.base import CachePolicy
+from wmh.workloads.overlap import FOV_DEG, N_POINTS, fov_overlap, sphere_points
+
+RANKS = ("overlap", "random")
 
 
 class ViewOverlapPolicy(CachePolicy):
-    """RQ3: sinks + recent window + the `k` older chunks whose camera view overlaps the upcoming pose most."""
+    """RQ3 phase B: the sinks and recent window of `sink_window`, plus the `k` older cached chunks
+    whose view overlaps the upcoming chunk's view most.
+
+    Views are the workload's commanded chunk-end poses (`Workload.poses`): chunk `step`'s pose for
+    the upcoming view, chunk j's for each cached chunk. Overlap is HY-World's FOV measure
+    (`workloads/overlap.py`), normalized by the upcoming view; ties go to the more recent chunk.
+    It re-selects before every chunk from what is still cached, so an evicted chunk never returns.
+
+    `rank: random` is the control: the same slots, filled with k older chunks drawn at random
+    (seeded by the session seed), so "the right old chunks" can be told apart from "any old chunks".
+    With k = 0 it is `sink_window`.
+    """
 
     name = "view_overlap"
 
-    def __init__(self, sink: int = 1, window: int = 4, k: int = 4):
-        super().__init__(sink=sink, window=window, k=k)
-        self.sink, self.window, self.k = sink, window, k
+    def __init__(self, sink: int = 1, window: int = 4, k: int = 4, rank: str = "overlap",
+                 fov: tuple[float, float] | list[float] = FOV_DEG, points: int = N_POINTS):
+        if rank not in RANKS:
+            raise ValueError(f"rank must be one of {RANKS}, got {rank!r}")
+        super().__init__(sink=sink, window=window, k=k, rank=rank)
+        self.sink, self.window, self.k, self.rank = sink, window, k, rank
+        self.fov = tuple(fov)
+        self._pts = sphere_points(points) if rank == "overlap" else None
+        self._poses = None
+        self._rng = np.random.default_rng(0)
+
+    def reset(self, workload, seed: int) -> None:
+        self._rng = np.random.default_rng(seed)
+        self._poses = None if workload.poses is None else np.asarray(workload.poses, dtype=float).reshape(-1, 4, 4)
+
+    def scores(self, idx: list[int], step: int) -> np.ndarray:
+        """Overlap of each chunk in `idx` with the view of chunk `step`."""
+        if self._poses is None:
+            raise ValueError("view_overlap needs a workload with per-chunk poses (policy.reset not called, "
+                             "or the workload has no poses)")
+        return fov_overlap(self._poses[step], self._poses[idx], self._pts, self.fov)
 
     def select(self, cached: list[ChunkMeta], step: int) -> list[int]:
-        # TODO: score ChunkMeta.pose against the workload pose at `step` (frustum overlap / FOV-based)
-        raise NotImplementedError
+        flagged = [c.idx for c in cached if c.is_sink]
+        rest = [c.idx for c in cached if not c.is_sink]
+        base = set(flagged) | set(rest[:self.sink]) | set(rest[-self.window:] if self.window > 0 else [])
+        older = [i for i in rest if i not in base]
+        if self.k > 0 and older:
+            if len(older) <= self.k:
+                base |= set(older)
+            elif self.rank == "random":
+                base |= set(int(i) for i in self._rng.choice(older, size=self.k, replace=False))
+            else:
+                s = self.scores(older, step)
+                order = sorted(range(len(older)), key=lambda i: (-s[i], -older[i]))
+                base |= {older[i] for i in order[:self.k]}
+        return [c.idx for c in cached if c.idx in base]

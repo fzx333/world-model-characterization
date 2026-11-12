@@ -1,0 +1,8 @@
+model,a,b,scenes,diff_mean,ci_lo,ci_hi,a_closer
+lingbot,sink_window 3,sink_window 5,20,0.0211,0.0111,0.0315,4
+lingbot,sink_window 5,sink_window 9,20,0.0150,0.0056,0.0239,6
+lingbot,sink_window 9,sink_window 17,20,0.1164,0.0971,0.1385,0
+matrixgame,sink_window 3,sink_window 5,20,0.0500,0.0245,0.0808,5
+matrixgame,sink_window 5,sink_window 9,20,0.0953,0.0537,0.1451,2
+matrixgame,sink_window 9,sink_window 17,20,0.1379,0.0943,0.1738,2
+matrixgame,sink_window 17,sink_window 33,20,0.2892,0.2554,0.3205,0

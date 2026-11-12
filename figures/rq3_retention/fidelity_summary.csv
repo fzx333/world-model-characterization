@@ -1,0 +1,13 @@
+model,kind,policy,budget,scenes,lpips_mean,ci_lo,ci_hi,q25,q75,onset_median,scenes_diverged
+lingbot,full,full,,20,0.0334,0.0262,0.0418,0.0206,0.0373,34.0000,20
+lingbot,native,native,,20,0.0317,0.0251,0.0393,0.0206,0.0340,34.0000,20
+lingbot,sink_window,sink_window-sink1-window2,3.0000,20,0.6470,0.6233,0.6722,0.6010,0.6824,4.0000,20
+lingbot,sink_window,sink_window-sink1-window4,5.0000,20,0.6259,0.6019,0.6499,0.5829,0.6705,6.0000,20
+lingbot,sink_window,sink_window-sink1-window8,9.0000,20,0.6110,0.5851,0.6365,0.5579,0.6590,10.0000,20
+lingbot,sink_window,sink_window-sink1-window16,17.0000,20,0.4946,0.4713,0.5191,0.4550,0.5294,18.0000,20
+matrixgame,native,native,,20,0.7322,0.6818,0.7755,0.7029,0.7918,2.0000,20
+matrixgame,sink_window,sink_window-sink1-window2,3.0000,20,0.6559,0.6303,0.6798,0.6234,0.6978,4.0000,20
+matrixgame,sink_window,sink_window-sink1-window4,5.0000,20,0.6059,0.5664,0.6415,0.5534,0.6658,6.0000,20
+matrixgame,sink_window,sink_window-sink1-window8,9.0000,20,0.5106,0.4498,0.5639,0.4225,0.5967,10.0000,20
+matrixgame,sink_window,sink_window-sink1-window16,17.0000,20,0.3727,0.3291,0.4137,0.3365,0.4561,18.0000,20
+matrixgame,sink_window,sink_window-sink1-window32,33.0000,20,0.0835,0.0699,0.0982,0.0569,0.0982,36.0000,20

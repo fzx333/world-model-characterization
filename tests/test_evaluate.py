@@ -10,7 +10,7 @@ spec.loader.exec_module(ev)
 
 def test_force_recomputes_only_selected_scorers(tmp_path, monkeypatch):
     (tmp_path / "eval.json").write_text(json.dumps({"revisit_lpips": {"0->2": 0.3}, "camera": {"old": 1}}))
-    monkeypatch.setattr(ev, "evaluate", lambda run, scorers, done: {**done, "camera": done.get("camera", {"new": 1})})
+    monkeypatch.setattr(ev, "evaluate", lambda run, scorers, done, ref=None: {**done, "camera": done.get("camera", {"new": 1})})
     assert ev.score_and_write(tmp_path, ["camera"], force=False) is False      # already scored
     assert ev.score_and_write(tmp_path, ["camera"], force=True) is True
     assert json.loads((tmp_path / "eval.json").read_text()) == {"revisit_lpips": {"0->2": 0.3}, "camera": {"new": 1}}
@@ -74,3 +74,53 @@ def test_revisit_reruns_when_control_missing(tmp_path, monkeypatch):
     assert ev.score_and_write(run, ["revisit"], force=False) is True
     assert set(json.loads((run / "eval.json").read_text())) == {"revisit_lpips", "revisit_control", "frame_change"}
     assert ev.score_and_write(run, ["revisit"], force=False) is False
+
+
+def _fake_run(root, model, wl, tag, seed=0):
+    d = root / model / wl / tag / f"clean-seed{seed}"
+    (d / "keyframes").mkdir(parents=True)
+    (d / "DONE").touch()
+    (d / "config.yaml").write_text(f"workload: {{name: {wl}}}\nmodel: {{name: {model}}}\nseed: {seed}\n")
+    return d
+
+
+def test_fidelity_reference_and_rerun(tmp_path, monkeypatch):
+    import wmh.eval.fidelity as fd
+
+    ref = _fake_run(tmp_path / "rq2", "lingbot", "w", "sink_window-sink1-window32")
+    run = _fake_run(tmp_path / "rq3", "lingbot", "w", "view_overlap-k4")
+    assert fd.reference_run(run, "lingbot", "w", 0, tmp_path / "rq2") == ref
+    assert fd.reference_run(ref, "lingbot", "w", 0, tmp_path / "rq2") is None          # not against itself
+    assert fd.reference_run(run, "hyworld", "w", 0, tmp_path / "rq2") is None          # no reference policy
+    assert fd.reference_run(run, "lingbot", "w", 0, tmp_path / "rq2", ref_seed=1) is None  # not run
+
+    class W:
+        revisit_pairs, meta, chunk_actions, poses = [], {}, [], None
+    monkeypatch.setattr(ev, "workload_path", lambda name: name)
+    monkeypatch.setattr(ev.Workload, "load", staticmethod(lambda p: W))
+    calls = []
+    monkeypatch.setattr(fd, "score_run", lambda r, rr: calls.append(rr) or {"lpips": {"0": 0.0}, "psnr": {"0": 99.0}})
+    opts = {"root": tmp_path / "rq2", "policy": fd.REF_POLICY, "seed": None}
+    assert ev.score_and_write(run, ["fidelity"], force=False, ref=opts) is True
+    assert ev.score_and_write(run, ["fidelity"], force=False, ref=opts) is False      # same reference: kept
+    key = "rq2/lingbot/w/sink_window-sink1-window32/clean-seed0"
+    assert list(json.loads((run / "eval.json").read_text())["fidelity"]) == [key] and calls == [ref]
+
+
+def test_fidelity_score_identical_frames(tmp_path):
+    import numpy as np
+    import pytest
+    pytest.importorskip("lpips")
+    import imageio.v3 as iio
+    from wmh.core.media import keyframe_path
+    from wmh.eval.fidelity import score_run
+
+    a = _fake_run(tmp_path / "a", "m", "w", "p")
+    b = _fake_run(tmp_path / "b", "m", "w", "p")
+    rng = np.random.default_rng(0)
+    for c in range(3):
+        img = rng.integers(0, 255, (64, 64, 3), dtype=np.uint8)
+        iio.imwrite(keyframe_path(a / "keyframes", c), img)
+        iio.imwrite(keyframe_path(b / "keyframes", c), img if c < 2 else 255 - img)
+    out = score_run(a, b)
+    assert out["lpips"]["0"] < 1e-6 and out["psnr"]["0"] == float("inf") and out["lpips"]["2"] > 0.1

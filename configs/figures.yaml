@@ -32,6 +32,20 @@ figures:
       ref_runs: runs/rq2_sweep   # clean twins: revisit pairs, LPIPS, camera-scorer poses
       ablation: figures/rq2_hy_ablation/ablation_effects.csv
 
+  - name: rq3_selection
+    script: rq3_selection        # phase B gate 0b: offline view_overlap / sink_window / random picks, scored by phase A mass
+    runs: runs/rq3_attention
+    out: figures/rq3_selection
+    options:
+      ref_runs: runs/rq2_sweep   # LingBot estimated poses (camera scorer); not fingerprinted
+
+  - name: rq3_retention
+    script: rq3_retention        # phase B: fidelity to the full-history session vs budget, per policy
+    runs: runs/rq2_sweep         # gate 0a: sink_window budgets only; switch to runs/rq3_retention when stage 1 lands
+    out: figures/rq3_retention
+    options:
+      floor_runs: runs/rq3_attention   # capture replays vs clean twins (decode floor); not fingerprinted
+
   - name: cam_bias
     script: camera_bias          # turn gain by direction, original vs mirrored image
     runs: runs/cam_bias

@@ -146,7 +146,14 @@ def test_instrumented_run_records_attention(spec):
 
 def test_clean_run_has_no_attention_timing(spec):
     out = runner.run_one(spec, AttendingAdapter())
-    assert all(r["t_attn_ms"] is None and r["extra"] == {} for r in read_trace(out / "trace.jsonl"))
+    for r in read_trace(out / "trace.jsonl"):
+        assert r["t_attn_ms"] is None and not {"attn_phase_ms", "attn_mass"} & set(r["extra"])
+
+
+def test_evicting_policy_records_kept_chunks(spec):
+    spec = dataclasses.replace(spec, policy={"name": "sink_window", "sink": 1, "window": 1})
+    rows = read_trace(runner.run_one(spec, FakeAdapter()) / "trace.jsonl")
+    assert [r["extra"]["ctx_chunks"] for r in rows[:4]] == [[], [0], [0, 1], [0, 2]]
 
 
 class RetrievingAdapter(FakeAdapter):

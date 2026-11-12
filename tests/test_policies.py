@@ -68,3 +68,55 @@ def test_ctx_sources_grid():
                                              "retrieved": [0, 1]}))
     assert len(grid) == 8
     assert policy_tag(grid[-1]) == "ctx_sources-recent1-retrieved1-sink1"
+
+
+# ---------------------------------------------------------------- view_overlap (RQ3 phase B)
+
+def _turn_loop(n=13, deg=30.0):
+    """Workload whose camera turns right `deg` per chunk for (n-1)/2 chunks, then back."""
+    from wmh.workloads.camera import trajectory
+    from wmh.workloads.schema import Workload
+
+    half = (n - 1) // 2
+    yaws = [0.0] + [deg] * half + [-deg] * half
+    actions = [{"move": [0, 0], "yaw": y, "pitch": 0.0} for y in yaws]
+    poses = trajectory(actions, move_step=0.0)[1:]          # chunk-end poses
+    return Workload(name="turn", source="test", init_image="", prompt="", chunk_actions=actions,
+                    poses=[p.reshape(-1).tolist() for p in poses])
+
+
+def _vo(**kw):
+    p = build_policy({"name": "view_overlap", **kw})
+    p.reset(_turn_loop(), seed=0)
+    return p
+
+
+def test_view_overlap_k0_is_sink_window():
+    sw = build_policy({"name": "sink_window", "sink": 1, "window": 3})
+    vo = _vo(sink=1, window=3, k=0)
+    for step in range(1, 13):
+        assert vo.select(_cache(step), step) == sw.select(_cache(step), step)
+
+
+def test_view_overlap_keeps_the_same_view():
+    # chunk 9 is on the way back at chunk 3's yaw (90 deg), so chunk 3 has the most overlap with it;
+    # window 2 holds chunks 7 and 8, the other old chunks look further away
+    vo = _vo(sink=1, window=2, k=1)
+    assert vo.select(_cache(9), 9) == [0, 3, 7, 8]
+    assert vo.scores([3], 9)[0] == pytest.approx(1.0)
+
+
+def test_view_overlap_short_history_keeps_all():
+    assert _vo(sink=1, window=2, k=2).select(_cache(4), 4) == [0, 1, 2, 3]
+
+
+def test_view_overlap_random_is_seeded_and_same_size():
+    a, b = _vo(sink=1, window=2, k=2, rank="random"), _vo(sink=1, window=2, k=2, rank="random")
+    sa, sb = a.select(_cache(12), 12), b.select(_cache(12), 12)
+    assert sa == sb and len(sa) == 5 and {0, 10, 11} <= set(sa)
+
+
+def test_view_overlap_needs_poses():
+    p = build_policy({"name": "view_overlap", "sink": 1, "window": 1, "k": 1})
+    with pytest.raises(ValueError):
+        p.select(_cache(6), 6)

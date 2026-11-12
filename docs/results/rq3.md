@@ -465,3 +465,79 @@ decode tolerance for Matrix-Game. That shows the runner and policy changes didn'
 reference (trained with a 5-chunk context), and its native context is already view-based. An equal-budget HY-World test
 (retrieved chunk vs a 4th recent chunk, scored on revisit LPIPS, the one model where that separates) would need the adapter
 to choose from all past chunks. It is a separate follow-up.
+
+## Phase B stage 0: gates (2026-11-11)
+
+Code (all CPU-tested, `pytest` 69 passed): `wmh/workloads/overlap.py` (FOV overlap, moved out of
+`analysis/rq3_attention.py`; phase A's CSVs reproduce byte for byte); `ViewOverlapPolicy` (`rank: overlap | random`);
+`CachePolicy.reset(workload, seed)`, called by the runner; the runner records the kept chunks (`extra.ctx_chunks`) for
+every evicting policy; `fidelity` scorer (`wmh/eval/fidelity.py`, `evaluate.py --scorers fidelity [--ref-root --ref-policy
+--ref-seed --include-instrumented]`, `load.py: load_fidelity`, kept out of `load_evals`); `analysis/rq3_selection.py`
+(gate 0b) and `analysis/rq3_retention.py` (fidelity, gate 0a now, stage 1 later), both in `configs/figures.yaml`.
+
+### Gate 0a: does fidelity separate budgets? (`figures/rq3_retention/`)
+
+All 350 `rq2_sweep` runs and the 60 phase A replays scored with `fidelity` (job 22857048, B200, `wm-eval`, 34 min).
+Reference: LingBot `sink_window` 1+32, Matrix-Game `full`, same workload and seed. Loops only, 20 scenes.
+
+- **Floor is nil.** Phase A capture replays vs their clean twins: LingBot identical in every chunk; Matrix-Game LPIPS < 1e-4,
+  PSNR >= 63 dB (the VAE decode noise between processes, rq3 phase A runs).
+- **Every budget leaves the reference at its first eviction**: onset (first chunk with LPIPS > 0.02) = B+1 in all 20 scenes,
+  at every budget, both models (LPIPS 0.01-0.12 in that chunk). Any change to the context changes the frames right away,
+  and the difference then grows over ~10-20 chunks to a plateau of ~0.55-0.7 (no ceiling run yet, so how close that
+  plateau is to an unrelated session is open).
+- Mean LPIPS over chunks 18-60 (scene mean, 95% CI) by past chunks kept:
+
+  | model | 3 | 5 | 9 | 17 | 33 |
+  |---|---|---|---|---|---|
+  | LingBot | 0.647 | 0.626 | 0.611 | 0.495 | (ref) |
+  | Matrix-Game | 0.656 | 0.606 | 0.511 | 0.373 | 0.084 |
+
+  Neighbouring budgets separate (paired CIs exclude 0), but part of that is timing: a larger budget starts diverging
+  later, inside the 18-60 window. At equal budget `view_overlap` and `sink_window` start evicting at the same chunk, so
+  the phase B comparison is timing-matched; the right yardstick is how much budget changes the curve *after* divergence.
+- **After divergence** (late chunks 45-60, paired over scenes, larger budget closer in n/20):
+
+  | model | 3 vs 5 | 5 vs 9 | 9 vs 17 | 17 vs 33 |
+  |---|---|---|---|---|
+  | LingBot | +0.023 [0.012, 0.035], 16 | **+0.007 [-0.002, 0.014], 14** | +0.055 [0.039, 0.071], 20 | - |
+  | Matrix-Game | +0.042 [0.006, 0.072], 16 | +0.053 [0.015, 0.095], 15 | +0.048 [-0.002, 0.091], 15 | +0.331, 20 |
+
+  At a fixed lag after the first eviction the Matrix-Game curves stay apart (lag 10: 0.66 / 0.63 / 0.43 / 0.28 / 0.11 for
+  3 / 5 / 9 / 17 / 33), LingBot's for 3-9 do not (0.56 / 0.55 / 0.56; 17: 0.46).
+
+**Verdict.** Passes for Matrix-Game: the metric has range at every phase B budget (~0.05 LPIPS per doubling, late). Weak for
+LingBot: budgets 5 and 9 end up equally far from the reference, so a policy change at those budgets, smaller than a doubling,
+is unlikely to register; only budget 17 has room.
+
+### Gate 0b: do the selections differ? (`figures/rq3_selection/`)
+
+`analysis/rq3_selection.py`: the real policies run chunk by chunk on the commanded poses of the 20 loops; kept sets scored
+with phase A's attention mass (with full context: LingBot chunks <= 33, Matrix-Game all). *readmit* = the same choice made from
+all of history each chunk (stage 2); *random* = mean of 10 seeds. Scene means:
+
+| model | B | mass kept: sink_window / view_overlap / readmit / random / oracle | view_overlap picks not in sink_window | readmit picks already evicted |
+|---|---|---|---|---|---|
+| LingBot | 5 | 0.465 / 0.465 / 0.454 / 0.462 / 0.484 | 22% | 80% |
+| LingBot | 9 | 0.584 / 0.586 / 0.573 / 0.583 / 0.619 | 42% | 78% |
+| LingBot | 17 | 0.772 / 0.754 / 0.749 / 0.758 / 0.802 | 64% | 60% |
+| Matrix-Game | 5 | 0.270 / 0.271 / 0.263 / 0.272 / 0.321 | 22% | 80% |
+| Matrix-Game | 9 | 0.381 / 0.377 / 0.357 / 0.378 / 0.441 | 42% | 78% |
+| Matrix-Game | 17 | 0.557 / 0.525 / 0.515 / 0.540 / 0.614 | 64% | 60% |
+
+- **The selections differ** (22-64% of the k view picks are chunks `sink_window` drops): the gate as written passes.
+- **Irreversible eviction loses most of the best views**: 60-80% of the chunks that overlap the upcoming view most were already
+  evicted. Mean overlap of the k picks with the upcoming view: `view_overlap` 0.60-0.64, readmit 0.84-0.93, `sink_window`'s
+  k oldest recent chunks 0.49-0.60, random 0.50-0.55 (same poses in both models).
+- **Choosing by commanded view keeps no more attention mass than recency**: `view_overlap` within 1 point of `sink_window` at 5
+  and 9 and 2-3 points below at 17; readmit 1-4 points below; random about the same as `sink_window`. The oracle's +2-8 is the
+  most any choice could gain (phase A).
+- **LingBot's commanded poses pick other chunks than its actual camera would** (9 rotation loops, readmit picks, estimated
+  poses from the camera scorer on the clean 1+32 run): Jaccard 0.16 / 0.19 / 0.31 at B = 5 / 9 / 17; scored on the estimated
+  camera, the commanded picks overlap the upcoming view 0.63 / 0.53 / 0.45 vs 0.86 / 0.78 / 0.66 for the estimated picks.
+
+**What it means for stage 1.** Matrix-Game is where fidelity has range; LingBot only at budget 17, and with commanded poses that
+don't match its camera. Mass predicts no gain for irreversible `view_overlap` in either model (mass is a proxy: it says which
+keys get softmax weight under full context, not what keeping them does to the output). Cheapest decisive next run: Matrix-Game,
+`view_overlap` and `random` at budget 9 (and 17), 20 loops, ~2 B200 hours, no new code. Re-admission (stage 2) only if that
+shows any view effect.

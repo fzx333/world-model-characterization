@@ -61,12 +61,13 @@ def load_traces(root: str | Path, include_partial: bool = False, warmup_chunks: 
 
 
 def load_evals(root: str | Path) -> pd.DataFrame:
-    """One row per scored run. Per-pair revisit scores are left out; see load_revisit."""
+    """One row per scored run. Per-pair revisit scores and per-chunk fidelity are left out; see
+    load_revisit / load_fidelity."""
     rows = []
     for ev in sorted(Path(root).rglob("eval.json")):
         with open(ev) as f:
             scores = json.load(f)
-        for k in ("revisit_lpips", "revisit_control", "frame_change"):
+        for k in ("revisit_lpips", "revisit_control", "frame_change", "fidelity"):
             scores.pop(k, None)
         flat = pd.json_normalize(scores).iloc[0].to_dict() if scores else {}
         rows.append({**_run_columns(ev.parent), **flat})
@@ -94,6 +95,25 @@ def load_revisit(root: str | Path) -> pd.DataFrame:
             rows.append({**run, "first": first, "revisit": revisit, "gap": revisit - first, "lpips": value,
                          "lpips_control": float(np.mean(ctl)) if ctl else float("nan"), "n_control": len(ctl),
                          "offset_deg": offsets.get(key, float("nan"))})
+    return pd.DataFrame(rows)
+
+
+def load_fidelity(root: str | Path) -> pd.DataFrame:
+    """One row per (run, reference, chunk) of the `fidelity` scorer (RQ3 phase B): run columns + ref
+    (`<experiment>/<model>/<workload>/<policy>/<mode-seed>` of the reference run), ref_policy, ref_seed,
+    chunk, lpips, psnr (inf = identical frames). Instrumented runs are included if they were scored."""
+    rows = []
+    for ev in sorted(Path(root).rglob("eval.json")):
+        with open(ev) as f:
+            fid = json.load(f).get("fidelity")
+        if not fid:
+            continue
+        run = _run_columns(ev.parent)
+        for ref, sc in fid.items():
+            ref_policy, ref_seed = ref.split("/")[3], int(ref.rsplit("seed", 1)[1])
+            for c, v in sc["lpips"].items():
+                rows.append({**run, "ref": ref, "ref_policy": ref_policy, "ref_seed": ref_seed, "chunk": int(c),
+                             "lpips": v, "psnr": sc["psnr"][c]})
     return pd.DataFrame(rows)
 
 

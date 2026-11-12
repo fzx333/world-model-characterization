@@ -41,6 +41,7 @@ def run_one(spec: RunSpec, adapter: ModelAdapter, force: bool = False) -> Path:
     instrumented = spec.mode == "instrumented"
 
     adapter.reset(workload, spec.seed)
+    policy.reset(workload, spec.seed)
     # Adapters that pick their context in step() apply the policy there, to their own candidates.
     evict = policy.external and not adapter.context_in_step
     if adapter.context_in_step:
@@ -91,6 +92,8 @@ def run_one(spec: RunSpec, adapter: ModelAdapter, force: bool = False) -> Path:
                 mem = memory.snapshot()
                 frames_total += result.num_frames
                 extra = _attn_extra(hooks)
+                if evict:   # which chunks the policy kept, not only how many
+                    extra["ctx_chunks"] = list(keep)
                 if result.ctx is not None:   # context chosen inside step() (retrieval)
                     ctx = result.ctx
                     extra["ctx_chunks"] = [c.idx for c in ctx]   # which chunks, not only how many
