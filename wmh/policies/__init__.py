@@ -16,5 +16,10 @@ POLICIES: dict[str, type[CachePolicy]] = {
 
 
 def build_policy(cfg: dict) -> CachePolicy:
-    params = {k: v for k, v in cfg.items() if k != "name"}
-    return POLICIES[cfg["name"]](**params)
+    params = {k: v for k, v in cfg.items() if k not in ("name", "readmit")}
+    policy = POLICIES[cfg["name"]](**params)
+    if cfg.get("readmit", False):
+        if not policy.external:
+            raise ValueError(f"readmit needs an external policy, not {cfg['name']!r}")
+        policy.readmit = True
+    return policy

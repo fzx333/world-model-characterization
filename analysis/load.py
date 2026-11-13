@@ -38,7 +38,9 @@ def load_traces(root: str | Path, include_partial: bool = False, warmup_chunks: 
     """One row per chunk across all runs under `root`; phase_ms is flattened into t_<phase>_ms
     columns, and (instrumented runs) extra.attn_phase_ms into t_attn_<phase>_ms. Runs whose
     adapter picks its context inside step() (HY-World's retrieval) also get `ctx_chunks`, the
-    list of chunk indices that chunk attended to (None for other runs' rows)."""
+    list of chunk indices that chunk attended to (None for other runs' rows); evicting policies record it
+    too. Re-admission runs (policy `readmit`) also get `readmitted` (chunks restored from host memory
+    before that chunk), `host_kv_bytes` and `host_rss_bytes`, and their `t_kv_swap_ms` (clean runs too)."""
     frames = []
     for trace in sorted(Path(root).rglob("trace.jsonl")):
         run = trace.parent
@@ -55,6 +57,10 @@ def load_traces(root: str | Path, include_partial: bool = False, warmup_chunks: 
             ctx = [e.get("ctx_chunks") if isinstance(e, dict) else None for e in df["extra"]]
             if any(c is not None for c in ctx):
                 df["ctx_chunks"] = ctx
+            for key in ("readmitted", "host_kv_bytes", "host_rss_bytes"):   # re-admission runs (RQ3 stage 2)
+                vals = [e.get(key) if isinstance(e, dict) else None for e in df["extra"]]
+                if any(v is not None for v in vals):
+                    df[key] = vals
         df = df.assign(**_run_columns(run))
         frames.append(df[df.chunk_idx >= warmup_chunks])
     return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()

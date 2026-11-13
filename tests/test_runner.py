@@ -8,6 +8,7 @@ from wmh.core import runner
 from wmh.core.adapter import ChunkMeta, ModelAdapter, StepOutput
 from wmh.core.rundir import is_complete
 from wmh.core.trace import read_trace
+from wmh.policies.base import CachePolicy
 from wmh.workloads.schema import Workload
 
 N_CHUNKS = 5
@@ -154,6 +155,69 @@ def test_evicting_policy_records_kept_chunks(spec):
     spec = dataclasses.replace(spec, policy={"name": "sink_window", "sink": 1, "window": 1})
     rows = read_trace(runner.run_one(spec, FakeAdapter()) / "trace.jsonl")
     assert [r["extra"]["ctx_chunks"] for r in rows[:4]] == [[], [0], [0, 1], [0, 2]]
+
+
+class OffloadingAdapter(FakeAdapter):
+    """Evicted chunks go to a fake host store and can be restored."""
+
+    def reset(self, workload, seed):
+        super().reset(workload, seed)
+        self.host, self.offload = {}, False
+
+    def enable_offload(self):
+        self.offload = True
+
+    def step(self, actions, timer):   # chunk idx = session index (FakeAdapter uses the cache length)
+        self._chunks.append(ChunkMeta(idx=self.steps, num_tokens=10, nbytes=100))
+        self.steps += 1
+        return StepOutput(frames=[], num_frames=4)
+
+    def offloaded_chunks(self):
+        resident = {c.idx for c in self._chunks}
+        return [c for i, c in sorted(self.host.items()) if i not in resident]
+
+    def host_kv_bytes(self):
+        return sum(c.nbytes for c in self.host.values())
+
+    def apply_policy(self, keep):
+        keep = set(keep)
+        if self.offload:
+            self.host.update({c.idx: c for c in self._chunks if c.idx not in keep})
+            back = [self.host[i] for i in keep if i in self.host]
+            self._chunks = sorted({c.idx: c for c in self._chunks + back}.values(), key=lambda c: c.idx)
+        super().apply_policy(keep)
+
+
+class Alternate(CachePolicy):
+    """Keeps the previous chunk plus chunk 0 before odd chunks, chunk 1 before even ones."""
+
+    name = "alternate"
+
+    def select(self, cached, step):
+        want = {step - 1, 0 if step % 2 else 1}
+        return [c.idx for c in cached if c.idx in want]
+
+
+def test_readmit_restores_offloaded_chunks(spec, monkeypatch):
+    pol = Alternate()
+    pol.readmit = True
+    monkeypatch.setattr(runner, "build_policy", lambda cfg: pol)
+    a = OffloadingAdapter()
+    rows = read_trace(runner.run_one(spec, a) / "trace.jsonl")
+    assert a.offload
+    assert [r["extra"]["ctx_chunks"] for r in rows] == [[], [0], [1], [0, 2], [1, 3]]
+    assert [r["extra"]["readmitted"] for r in rows] == [[], [], [], [0], [1]]
+    assert [r["ctx_chunks_attended"] for r in rows] == [0, 1, 1, 2, 2]
+    assert [r["extra"]["host_kv_bytes"] for r in rows] == [0, 0, 100, 200, 300]
+    assert all("kv_swap" in r["phase_ms"] and r["extra"]["host_rss_bytes"] >= 0 for r in rows)
+
+
+def test_irreversible_runs_are_unchanged(spec):
+    spec = dataclasses.replace(spec, policy={"name": "sink_window", "sink": 1, "window": 1})
+    a = OffloadingAdapter()
+    rows = read_trace(runner.run_one(spec, a) / "trace.jsonl")
+    assert not a.offload and not a.host
+    assert all(r["phase_ms"] == {} and "readmitted" not in r["extra"] for r in rows)
 
 
 class RetrievingAdapter(FakeAdapter):

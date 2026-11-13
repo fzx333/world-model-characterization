@@ -10,6 +10,7 @@ status.json records the chunk that didn't, and the run is still marked DONE.
 from __future__ import annotations
 
 import logging
+from contextlib import nullcontext
 from pathlib import Path
 
 from wmh.config import RunSpec, workload_path
@@ -46,6 +47,11 @@ def run_one(spec: RunSpec, adapter: ModelAdapter, force: bool = False) -> Path:
     evict = policy.external and not adapter.context_in_step
     if adapter.context_in_step:
         adapter.set_context_policy(policy if policy.external else None)
+    # Re-admission: evicted chunks go to host memory and stay candidates; apply_policy is timed as
+    # `kv_swap` (also in clean runs: two CUDA events, no extra sync).
+    readmit = evict and policy.readmit
+    if readmit:
+        adapter.enable_offload()
     timer = ChunkTimer(adapter.phases(), enabled_phases=instrumented)
     hooks = _make_hooks(adapter, timer, spec.options) if instrumented else None
     revisit_chunks = workload.revisit_chunks()
@@ -59,9 +65,10 @@ def run_one(spec: RunSpec, adapter: ModelAdapter, force: bool = False) -> Path:
              VideoWriter(out / "video.mp4", fps=spec.model.get("fps", 16)) as vw:
             for i, actions in enumerate(workload.chunk_actions):
                 cached = adapter.cached_chunks()
-                keep = policy.select(cached, i) if evict else [c.idx for c in cached]
+                cands = sorted(cached + adapter.offloaded_chunks(), key=lambda c: c.idx) if readmit else cached
+                keep = policy.select(cands, i) if evict else [c.idx for c in cached]
                 keep_set = set(keep)
-                ctx = [c for c in cached if c.idx in keep_set]
+                ctx = [c for c in cands if c.idx in keep_set]
 
                 if hooks:
                     hooks.reset()
@@ -70,7 +77,8 @@ def run_one(spec: RunSpec, adapter: ModelAdapter, force: bool = False) -> Path:
                 try:
                     with timer.chunk():
                         if evict:
-                            adapter.apply_policy(keep)
+                            with timer.phase("kv_swap", always=True) if readmit else nullcontext():
+                                adapter.apply_policy(keep)
                         result = adapter.step(actions, timer)
                 except Exception as e:
                     if not memory.is_oom(e):
@@ -94,6 +102,11 @@ def run_one(spec: RunSpec, adapter: ModelAdapter, force: bool = False) -> Path:
                 extra = _attn_extra(hooks)
                 if evict:   # which chunks the policy kept, not only how many
                     extra["ctx_chunks"] = list(keep)
+                if readmit:
+                    resident = {c.idx for c in cached}
+                    extra["readmitted"] = [j for j in keep if j not in resident]   # restored from host
+                    extra["host_kv_bytes"] = adapter.host_kv_bytes()
+                    extra["host_rss_bytes"] = memory.host_rss_bytes()
                 if result.ctx is not None:   # context chosen inside step() (retrieval)
                     ctx = result.ctx
                     extra["ctx_chunks"] = [c.idx for c in ctx]   # which chunks, not only how many

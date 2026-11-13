@@ -120,3 +120,22 @@ def test_view_overlap_needs_poses():
     p = build_policy({"name": "view_overlap", "sink": 1, "window": 1, "k": 1})
     with pytest.raises(ValueError):
         p.select(_cache(6), 6)
+
+
+def test_readmit_flag():
+    assert build_policy({"name": "view_overlap", "sink": 1, "window": 1, "k": 1}).readmit is False
+    p = build_policy({"name": "view_overlap", "sink": 1, "window": 1, "k": 1, "readmit": True})
+    assert p.readmit is True and "readmit" not in p.params
+    with pytest.raises(ValueError):
+        build_policy({"name": "native", "readmit": True})
+
+
+def test_view_overlap_readmit_picks_from_all_history():
+    # Re-admission = the same select over every past chunk: chunk 3 (same view as chunk 9) comes back
+    # although an irreversible cache of budget 4 would have dropped it long before
+    vo = _vo(sink=1, window=2, k=1)
+    cache = []
+    for step in range(1, 10):
+        cache = vo.select([m for m in _cache(step) if m.idx in set(cache) | {step - 1}], step)
+    assert 3 not in cache
+    assert vo.select(_cache(9), 9) == [0, 3, 7, 8]

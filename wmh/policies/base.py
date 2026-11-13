@@ -14,6 +14,9 @@ class CachePolicy(ABC):
 
     name: str = "base"
     external: bool = True   # False = let the model manage its own cache (adapter.apply_policy not called)
+    # True (config `readmit: true`, any external policy): evicted chunks go to host memory instead of being
+    # freed, `select` sees cached + offloaded chunks, and `keep` may bring offloaded ones back (RQ3 stage 2).
+    readmit: bool = False
 
     def __init__(self, **params):
         self.params = params
@@ -24,4 +27,5 @@ class CachePolicy(ABC):
 
     @abstractmethod
     def select(self, cached: list[ChunkMeta], step: int) -> list[int]:
-        """Return the idx values of chunks to keep, given the cache before generating chunk `step`."""
+        """Return the idx values of chunks to keep, given the cache before generating chunk `step`
+        (with `readmit`: the cached and the offloaded chunks, oldest first)."""

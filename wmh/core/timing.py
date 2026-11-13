@@ -52,12 +52,13 @@ class ChunkTimer:
             self._chunk = (start, self.event())
 
     @contextmanager
-    def phase(self, name: str):
-        """Time a named phase inside `adapter.step`. No-op if phases are disabled.
+    def phase(self, name: str, always: bool = False):
+        """Time a named phase inside `adapter.step`. No-op if phases are disabled, unless `always`
+        (two events, no extra sync; for phases clean runs report too, e.g. the runner's `kv_swap`).
 
         A phase entered several times within one chunk is accumulated.
         """
-        if not self.enabled_phases:
+        if not (self.enabled_phases or always):
             yield
             return
         prev, self.current_phase = self.current_phase, name

@@ -77,6 +77,21 @@ class ModelAdapter(ABC):
         """
         raise NotImplementedError(f"{self.name} does not support external cache policies")
 
+    def enable_offload(self) -> None:
+        """(RQ3 re-admission) For the rest of this session, `apply_policy` copies each evicted chunk's K/V
+        to host memory instead of only freeing it, and restores offloaded chunks named in `keep` (at their
+        original positions, in session order). The GPU cache stays the size of `keep`. Called by the
+        runner after reset() for policies with `readmit`."""
+        raise NotImplementedError(f"{self.name} cannot offload evicted chunks to host memory")
+
+    def offloaded_chunks(self) -> list[ChunkMeta]:
+        """Chunks held in host memory and not in the GPU cache, oldest first (empty without offload)."""
+        return []
+
+    def host_kv_bytes(self) -> int:
+        """Bytes of K/V currently held in host memory (offloaded copies)."""
+        return 0
+
     def set_context_policy(self, policy) -> None:
         """(`context_in_step` adapters) From the next step() on, filter each chunk's own context
         choice with `policy.select(candidates, chunk_idx)`; None = the model's native context.

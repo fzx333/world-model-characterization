@@ -68,3 +68,15 @@ def free_cached() -> None:
 def tensor_bytes(tensors) -> int:
     """Total bytes of an iterable of tensors (for adapters computing kv_cache_bytes)."""
     return sum(t.numel() * t.element_size() for t in tensors)
+
+
+def host_rss_bytes() -> int:
+    """Resident set size of this process (Linux /proc; 0 elsewhere). Includes pinned/registered host
+    memory, e.g. offloaded K/V."""
+    try:
+        import os
+
+        with open("/proc/self/statm") as f:
+            return int(f.read().split()[1]) * os.sysconf("SC_PAGE_SIZE")
+    except (OSError, ValueError, IndexError):
+        return 0

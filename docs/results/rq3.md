@@ -615,3 +615,111 @@ For scale: one `sink_window` doubling is worth 0.053 (5 vs 9) and 0.048 (9 vs 17
   the `sink_window` curve has no points in between, so equivalent budgets above 17 are rough; Matrix-Game's camera isn't
   verified against its commanded path; one seed, loops only; no seed-1 ceiling yet (the late plateau, ~0.55-0.65 at small
   budgets, may be close to an unrelated session's distance, which would compress differences at 9 more than at 17).
+
+## Phase B stage 2: re-admission, Matrix-Game budget 9 (B200, 2026-11-12)
+
+**Question.** The pilot found no view effect at budget 9. With 4 slots and irreversible eviction, the k slots end up holding
+chunks just past the window, and gate 0b had 78% of the best views already evicted. If a policy can choose from all of
+history (evicted chunks in host memory), does choosing by commanded view beat choosing at random, at the same GPU budget?
+
+**Mechanism** (`readmit: true` on any external policy; Matrix-Game adapter only):
+- The runner calls `adapter.enable_offload()` after `reset`, passes cached + offloaded chunks to `select`, and times
+  `apply_policy` as phase `kv_swap` (in clean runs too: two CUDA events, no extra sync). Trace: `extra.readmitted` (chunks
+  restored before this one), `extra.host_kv_bytes`, `extra.host_rss_bytes`.
+- `_KVCache` copies a chunk's self-attn + mouse + keyboard K/V to host the first time it is evicted. Committed K/V never
+  changes, so later evictions just drop it. `restore` puts offloaded chunks back into their session-order slot, so the GPU
+  layout depends only on the kept set. The GPU cache never holds more than `keep`. Copies are synchronous on the compute
+  stream, with no prefetch or overlap, so `kv_swap` is the unhidden cost.
+- Host memory: one 619 MiB slot per session chunk, plain pageable memory page-locked with `cudaHostRegister`, 61 slots =
+  36.9 GiB, registered once per process (11.4 s, outside the timed chunks) and reused by later sessions. torch's pinned
+  allocator would round each slot to 1 GiB.
+- Tests: `tests/test_runner.py` (candidates, restore, trace fields; fake adapter), `tests/test_kv_swap_matrixgame.py`
+  (GPU: evict/restore sequences leave every slot of every stream byte-identical to the original chunk; the pool is
+  page-locked and exact), passed on B200 before each shard ran.
+
+**Runs.** `rq3_retention.yaml` gains `view_overlap` 1+4+4 with `readmit: true`, `rank: overlap` and `random` (40 runs: the
+20 loops, seed 0, clean), plus `sink_window` 1+8 `readmit` on `rq2_loop_5` / `rq2_loop_72` as a regression. `sink_window`
+selects the same chunks with or without re-admission (sink and window are always resident), so these runs must reproduce
+`rq2_sweep` through the offload path. 4 shards (`run.py --shard I/4`, jobs 22925780-83, 15-16 min each, 10-11 runs per
+shard); scored with `evaluate.py --scorers fidelity --ref-root runs/rq2_sweep`, and the regression runs also against
+`rq2_sweep` `sink_window-sink1-window8` (job 22925784, 2.3 min). `figures/rq3_retention/` rebuilt (`make_figures.py
+--only rq3_retention --force`); new `retention_slots.csv` (what the k slots hold) and `retention_cost.csv`.
+
+**Regression passes.** Both `sink_window` 1+8 `readmit` runs match `rq2_sweep` in all 61 chunks: LPIPS < 1e-4, PSNR >= 64.6 dB
+(the decode floor; `fidelity_regression.csv`). The offload path changes nothing on the GPU side.
+
+**Results** (LPIPS to the `full` session, chunks 45-60, mean over 20 scenes; paired Δ with bootstrap 95% CI and scenes where `a`
+is closer; `fidelity_summary.csv`, `fidelity_pairs.csv`). Stage 1 numbers repeated for comparison:
+
+| budget 9 | LPIPS | eq. `sink_window` budget | Δ vs `sink_window` 9 |
+|---|---|---|---|
+| `sink_window` 1+8 | 0.561 | 9 | |
+| `view_overlap` (irreversible, pilot) | 0.541 | 11.8 | -0.020 [-0.035, -0.006], 14/20 |
+| `random` (irreversible, pilot) | 0.533 | 13.2 | -0.029 [-0.048, -0.010], 15/20 |
+| **`view_overlap` readmit** | **0.452** | **19.2** | **-0.109 [-0.147, -0.073], 18/20** |
+| **`random` readmit** | **0.427** | **20.2** | **-0.134 [-0.160, -0.108], 20/20** |
+
+| comparison (chunks 45-60) | Δ | scenes `a` closer |
+|---|---|---|
+| `view_overlap` readmit - `view_overlap` | -0.089 [-0.120, -0.059] | 18/20 |
+| `random` readmit - `random` | -0.105 [-0.135, -0.076] | 19/20 |
+| `view_overlap` readmit - `random` readmit | **+0.025 [+0.001, +0.052]** | 6/20 |
+| (chunks 18-60) `view_overlap` readmit - `random` readmit | +0.015 [-0.005, +0.039] | 10/20 |
+
+- **Re-admission is a large gain at the same GPU budget.** Choosing the 4 extra chunks from all of history instead of from what
+  is still cached moves budget 9 to about `sink_window` at 19-20, i.e. it beats a doubling of the GPU cache (9 → 17: 0.048).
+  It does not reach irreversible `view_overlap` at 17 (0.340): 8 extra resident chunks still beat 4 re-admitted ones. The per-chunk Δ (`fidelity.png`, bottom row, ink) leaves the irreversible curves during lap 2
+  (chunk ~22), as soon as lap-1 chunks become worth retrieving.
+- **Still no view effect: by the pre-set rule, choosing by commanded view does not beat random. Here it is slightly worse**
+  (+0.025, CI just above 0, random closer in 14/20 scenes in the decision window; CI includes 0 over chunks 18-60). Irreversibility
+  was the reason `view_overlap` and `random` tied at 9, but removing it doesn't make view choice win.
+
+**What the k slots hold** (chunks 45-60, `retention_slots.csv`):
+
+| policy (budget 9) | median age of the k chunks | keeps c-20 | any of c-22..c-18 | keeps c-40 | restored per chunk |
+|---|---|---|---|---|---|
+| `view_overlap` (pilot) | 9 | 0% | 0% | 0% | - |
+| `random` (pilot) | 8.5 | 0% | 6% | 0% | - |
+| `view_overlap` readmit | 22 | 95% | 96% | 95% | 3.6 |
+| `random` readmit | 29.5 | 6% | 31% | 6% | 3.7 |
+
+`view_overlap` readmit does what it is meant to: almost always the chunks at the same commanded pose one and two laps back (e.g.
+before chunk 59: 19, 21, 39, 41). `random` readmit keeps a spread over all of history. The spread wins. This is the same pattern
+as at 17 in the pilot, where `view_overlap` won over `random` while holding the exact previous-lap chunk *less* often and reaching
+further back. Together: what keeps Matrix-Game close to its full-history session is how much of the session the context
+covers, not whether it holds the matching view. That fits phase A (mass beyond the last 1-2 chunks is diffuse and doesn't track
+commanded overlap in Matrix-Game) and RQ2 (no long-gap revisit advantage at any budget).
+
+**Cost** (`retention_cost.csv`, chunks 2-60; chunk 0-1 hold the VAE compile):
+
+| policy (budget 9) | KV at chunk 60 | peak GPU | median chunk | median `kv_swap` (p95) | `kv_swap` / chunk | host K/V at chunk 60 | process RSS |
+|---|---|---|---|---|---|---|---|
+| irreversible (`sink_window` / `view_overlap` / `random`) | 6.04 GiB | 17.4 GiB | 376-380 ms | - | - | 0 | - |
+| `sink_window` readmit (offload only) | 6.04 GiB | 17.4 GiB | 387 ms | 17.8 (19.1) ms | 4.6% | 33.2 GiB* | 43.8 GiB |
+| `view_overlap` readmit | 6.04 GiB | 17.4 GiB | 416 ms | 45.8 (70.5) ms | 11% | 33.2 GiB | 43.8 GiB |
+| `random` readmit | 6.04 GiB | 17.4 GiB | 438 ms | 59.6 (82.1) ms | 14% | 33.2 GiB | 43.8 GiB |
+
+\* every chunk that ever left the GPU cache, 55 x 619 MiB; the 36.9 GiB pool is registered up front, so RSS is flat over the session.
+- GPU memory is unchanged: re-admission costs host memory and PCIe time, not KV bytes.
+- One chunk (619 MiB, all three caches) offloads in 17.8 ms (36 GB/s D2H, measured directly in the `sink_window` runs: one new
+  eviction per chunk, no restores). A least-squares split of `kv_swap` over offloaded / restored chunks gives ~13-14 ms per
+  restore (46-49 GB/s H2D). `view_overlap` restores 1.8 chunks per step, `random` 2.7, so swap time follows how much the
+  selection churns (`random` redraws every step).
+- Chunk time +10% / +16% (+38 / +62 ms, ~0.25 s per lap). The copies run synchronously on the compute stream, so this is an upper
+  bound. A selection known before the chunk (both of these: poses are commanded) could prefetch on a side stream while the
+  previous chunk decodes. 2 of ~2,400 chunks had a one-off `kv_swap` stall of 0.8 s (no pattern: chunk 31 and 51, 1 and 4 restores).
+- Host memory scales with session length (619 MiB per chunk for Matrix-Game, 37 GiB for 61 chunks). For LingBot (3.8 GB per
+  chunk) the same design needs ~230 GB of host RAM for 61 chunks, i.e. a 300 GB job; at its 16x larger chunks each restore would
+  take ~80 ms at these rates.
+
+**What it means.**
+- For Matrix-Game on loops, **retrieval from all of history is worth ~2x the GPU cache** at budget 9 (fidelity of `sink_window` at
+  ~20 for the KV bytes of 9), for 37 GiB of host memory and +10-16% chunk time.
+- **The gain doesn't depend on choosing by view.** Random retrieval is as good or slightly better; matching the commanded view
+  concentrates the slots on two past positions and loses coverage. So the RQ3 answer for Matrix-Game: **reach (how far back and
+  how widely the retained context spans) matters; view-based selection adds nothing at 9 and ~one doubling at 17**.
+- Caveats as in the pilot: fidelity is closeness to the full-history session, not quality; commanded poses, unverified against
+  Matrix-Game's camera (a tracked-pose `view_overlap` could rank differently); one seed, loops only; no seed-1 ceiling yet, and
+  the late plateau may compress differences.
+- Next candidates: a coverage-based policy (e.g. evenly spaced or stratified by age) at 9 to test "spread beats match" directly;
+  `random` readmit at 17; the seed-1 ceiling.

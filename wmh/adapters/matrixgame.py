@@ -42,6 +42,7 @@ pitch/yaw; magnitudes are not used. `workload.meta["action_file"]` (.npz with pe
 
 from __future__ import annotations
 
+import logging
 import math
 import sys
 import types
@@ -72,6 +73,8 @@ from utils.wan_wrapper import WanDiffusionWrapper  # noqa: E402
 from wan.modules import causal_model  # noqa: E402
 from wan.vae.wanx_vae import get_wanx_vae_wrapper  # noqa: E402
 
+log = logging.getLogger(__name__)
+
 CHUNK_LATENTS = 3              # upstream num_frame_per_block
 H, W = 352, 640                # upstream frame size (inference.py)
 UNBOUNDED = 1 << 30            # action-module attention window while the harness cache is in use
@@ -93,9 +96,59 @@ class _Stream:
         return self.k[:, :end], self.v[:, :end]
 
 
+class _HostPool:
+    """Host memory for offloaded chunks (re-admission): fixed-size slots of one chunk's K/V each,
+    page-locked with cudaHostRegister so copies run at full PCIe speed. Not torch's pinned allocator,
+    which rounds every block up to a power of two (619 MiB -> 1 GiB). Kept for the whole process:
+    slots are handed back at each session reset, registration is paid once."""
+
+    def __init__(self, slot_bytes: int):
+        self.slot_bytes = slot_bytes
+        self.slots: list[torch.Tensor] = []
+        self.free: list[int] = []
+        self.register_s = 0.0
+
+    def ensure(self, n: int) -> None:
+        import time
+
+        t0 = time.perf_counter()
+        cudart = torch.cuda.cudart()
+        while len(self.slots) < n:
+            t = torch.empty(self.slot_bytes, dtype=torch.uint8)
+            err = cudart.cudaHostRegister(t.data_ptr(), self.slot_bytes, 0)
+            if int(err) != 0:
+                raise RuntimeError(f"cudaHostRegister failed ({err}) for slot {len(self.slots)}")
+            self.free.append(len(self.slots))
+            self.slots.append(t)
+        self.register_s += time.perf_counter() - t0
+
+    def take(self) -> int:
+        if not self.free:
+            raise RuntimeError("host K/V pool exhausted")
+        return self.free.pop()
+
+    def release_all(self) -> None:
+        self.free = list(range(len(self.slots)))
+
+    @property
+    def nbytes(self) -> int:
+        return len(self.slots) * self.slot_bytes
+
+    def close(self) -> None:
+        cudart = torch.cuda.cudart()
+        for t in self.slots:
+            cudart.cudaHostUnregister(t.data_ptr())
+        self.slots, self.free = [], []
+
+
 class _KVCache:
     """Chunk-granular cache over all streams of all layers. Every chunk has the same size in a
-    given stream, so a chunk's offset is its slot (position in `chunks`) times `per_chunk`."""
+    given stream, so a chunk's offset is its slot (position in `chunks`) times `per_chunk`.
+    Retained chunks are always in session order (also after a restore).
+
+    With a host pool (`enable_offload`), a chunk's K/V is copied to a host slot the first time it is
+    evicted (K/V of a committed chunk never changes, so later evictions just drop it) and `restore`
+    copies it back."""
 
     def __init__(self, streams: list[_Stream], dtype, device):
         self.streams = streams
@@ -103,11 +156,27 @@ class _KVCache:
         self.dtype, self.device = dtype, device
         self.chunk_bytes = sum(2 * s.batch * s.per_chunk * math.prod(s.tail) * dtype.itemsize
                                for s in streams)
+        self.pool: _HostPool | None = None
+        self.host: dict[int, int] = {}   # chunk idx -> pool slot holding its K/V
 
-    def reserve(self) -> None:
-        """Make room for the next chunk, one buffer at a time (transient overhead: one buffer)."""
+    def _host_views(self, slot: int) -> list[tuple]:
+        """(k, v) views of a host slot, one pair per stream, shaped like one chunk of that stream."""
+        flat, off, out = self.pool.slots[slot], 0, []
         for s in self.streams:
-            need = s.used + s.per_chunk
+            shape = (s.batch, s.per_chunk, *s.tail)
+            n = math.prod(shape) * self.dtype.itemsize
+            pair = []
+            for _ in range(2):
+                pair.append(flat[off:off + n].view(self.dtype).view(shape))
+                off += n
+            out.append(tuple(pair))
+        return out
+
+    def reserve(self, chunks: int | None = None) -> None:
+        """Make room for `chunks` chunks (default: the retained ones plus the next), one buffer at a
+        time (transient overhead: one buffer)."""
+        for s in self.streams:
+            need = s.used + s.per_chunk if chunks is None else chunks * s.per_chunk
             if s.k is not None and s.k.shape[1] >= need:
                 continue
             for name in ("k", "v"):
@@ -127,6 +196,16 @@ class _KVCache:
         slots = [i for i, idx in enumerate(self.chunks) if idx in keep]
         if len(slots) == len(self.chunks):
             return
+        if self.pool is not None:   # offload: copy out before compaction overwrites (same stream)
+            for i, idx in enumerate(self.chunks):
+                if idx in keep or idx in self.host:
+                    continue
+                slot = self.pool.take()
+                for s, (hk, hv) in zip(self.streams, self._host_views(slot)):
+                    n = s.per_chunk
+                    hk.copy_(s.k[:, i * n:(i + 1) * n], non_blocking=True)
+                    hv.copy_(s.v[:, i * n:(i + 1) * n], non_blocking=True)
+                self.host[idx] = slot
         # Left to right; whole-chunk slots never overlap (src > dst).
         moves = [(src, dst) for dst, src in enumerate(slots) if src != dst]
         for s in self.streams:
@@ -136,6 +215,39 @@ class _KVCache:
                     buf[:, dst * n:(dst + 1) * n] = buf[:, src * n:(src + 1) * n]
             s.used = len(slots) * n
         self.chunks = [self.chunks[i] for i in slots]
+
+    def restore(self, want: set[int]) -> None:
+        """Bring offloaded chunks in `want` back, each into its session-order slot (so the layout is
+        the same as if they had never left). Capacity grows only if the cache would exceed it."""
+        new = sorted(set(want) - set(self.chunks))
+        if not new:
+            return
+        missing = [i for i in new if i not in self.host]
+        if missing:
+            raise KeyError(f"chunks {missing} are neither cached nor offloaded")
+        final = sorted(self.chunks + new)
+        self.reserve(len(final))
+        pos = {idx: p for p, idx in enumerate(final)}
+        # Right to left: each chunk moves right (dst >= src) into space already vacated.
+        moves = [(src, pos[idx]) for src, idx in enumerate(self.chunks) if pos[idx] != src]
+        for s in self.streams:
+            n = s.per_chunk
+            for src, dst in reversed(moves):
+                for buf in (s.k, s.v):
+                    buf[:, dst * n:(dst + 1) * n] = buf[:, src * n:(src + 1) * n]
+        for idx in new:
+            p = pos[idx]
+            for s, (hk, hv) in zip(self.streams, self._host_views(self.host[idx])):
+                n = s.per_chunk
+                s.k[:, p * n:(p + 1) * n].copy_(hk, non_blocking=True)
+                s.v[:, p * n:(p + 1) * n].copy_(hv, non_blocking=True)
+        for s in self.streams:
+            s.used = len(final) * s.per_chunk
+        self.chunks = final
+
+    def offloaded(self) -> list[int]:
+        resident = set(self.chunks)
+        return sorted(i for i in self.host if i not in resident)
 
     def allocated_bytes(self) -> int:
         return tensor_bytes(t for s in self.streams for t in (s.k, s.v) if t is not None)
@@ -228,6 +340,7 @@ class MatrixGameAdapter(ModelAdapter):
         self.native_keep = self.model.local_attn_size // CHUNK_LATENTS - 1   # previous chunks attended
         self.frame_seqlen = (H // 8) * (W // 8) // 4                         # 880
         self._kv = None
+        self._pool: _HostPool | None = None   # host slots for re-admission, created on first use
 
     # ---- session setup (mirrors generate_videos() up to pipeline.inference) ----
 
@@ -290,6 +403,9 @@ class MatrixGameAdapter(ModelAdapter):
         self._vae_cache = [None] * len(ZERO_VAE_CACHE)
         self._external = False
         self._chunk_idx = 0
+        self._n_chunks = n_chunks
+        if self._pool is not None:
+            self._pool.release_all()
 
     @staticmethod
     def _cache_dict() -> dict:
@@ -409,16 +525,39 @@ class MatrixGameAdapter(ModelAdapter):
 
     # ---- cache interface ----
 
-    def cached_chunks(self) -> list[ChunkMeta]:
-        ntok = CHUNK_LATENTS * self.frame_seqlen
+    def _meta(self, c: int, **extra) -> ChunkMeta:
         # Pose at the chunk's middle latent frame (video frame 4i - 3 for latent i >= 1).
-        return [ChunkMeta(idx=c, num_tokens=ntok, nbytes=self._kv.chunk_bytes,
-                          pose=self._poses[4 * (c * CHUNK_LATENTS + 1) - 3].tolist())
-                for c in self._kv.chunks]
+        return ChunkMeta(idx=c, num_tokens=CHUNK_LATENTS * self.frame_seqlen, nbytes=self._kv.chunk_bytes,
+                         pose=self._poses[4 * (c * CHUNK_LATENTS + 1) - 3].tolist(), extra=extra)
+
+    def cached_chunks(self) -> list[ChunkMeta]:
+        return [self._meta(c) for c in self._kv.chunks]
+
+    def offloaded_chunks(self) -> list[ChunkMeta]:
+        return [self._meta(c, offloaded=True) for c in self._kv.offloaded()]
+
+    def enable_offload(self) -> None:
+        """Host slots for every chunk of the session (37 GiB for 61 chunks), registered once per
+        process and reused by later sessions; done here, outside the timed chunks."""
+        if self._pool is None:
+            self._pool = _HostPool(self._kv.chunk_bytes)
+        if len(self._pool.slots) < self._n_chunks:
+            self._pool.ensure(self._n_chunks)
+            log.info("host K/V pool: %d slots x %.0f MiB = %.1f GiB registered (%.1f s so far)",
+                     len(self._pool.slots), self._pool.slot_bytes / 2**20, self._pool.nbytes / 2**30,
+                     self._pool.register_s)
+        self._kv.pool = self._pool
+
+    def host_kv_bytes(self) -> int:
+        return len(self._kv.host) * self._kv.chunk_bytes if self._kv else 0
 
     def apply_policy(self, keep: list[int]) -> None:
         self._external = True
-        self._kv.evict(set(keep))
+        keep = set(keep)
+        self._kv.evict(keep)
+        if self._kv.pool is not None and not keep <= set(self._kv.chunks):
+            self._unpoint_action_caches()   # a grow must not keep the old buffers alive
+            self._kv.restore(keep)
 
     def kv_cache_bytes(self) -> int:
         """Allocated self-attention + mouse + keyboard K/V (the image cross-attention cache is
@@ -444,5 +583,8 @@ class MatrixGameAdapter(ModelAdapter):
 
     def close(self) -> None:
         self._release()
+        if self._pool is not None:
+            self._pool.close()
+            self._pool = None
         self.pipe = self.model = self.vae = None
         torch.cuda.empty_cache()

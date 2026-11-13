@@ -51,13 +51,17 @@ analysis/rq*.py             -> figures/
 **`ModelAdapter`** (`wmh/core/adapter.py`) — the only thing the runner calls:
 `load()`, `reset(workload, seed)`, `step(actions, timer) -> StepOutput`,
 `cached_chunks() -> list[ChunkMeta]`, `apply_policy(keep)`, `kv_cache_bytes()`,
-`attention_modules()`, `phases()`.
+`attention_modules()`, `phases()`; for re-admission (RQ3 stage 2, Matrix-Game only) `enable_offload()`,
+`offloaded_chunks()`, `host_kv_bytes()`.
 
-**`CachePolicy`** (`wmh/policies/base.py`) — `select(cached, step) -> idx to keep`.
+**`CachePolicy`** (`wmh/policies/base.py`) — `select(cached, step) -> idx to keep`. Any external policy
+can take `readmit: true` (in the config, kept in the tag): evicted chunks go to host memory, `select` sees cached + offloaded
+chunks, and `apply_policy` restores the offloaded ones it keeps, at their original positions and in session order.
 Policies: `native`, `full`, `sink_window`, `ctx_sources` (HY-World context ablation), `view_overlap` (RQ3 phase B) (done); `attn_topk` (stub, dropped).
 
 **Runner loop** (`wmh/core/runner.py`), per chunk:
-read cache → `policy.select` → reset peak memory → [timed: `apply_policy` + `step`]
+read cache (+ offloaded, with `readmit`) → `policy.select` → reset peak memory → [timed: `apply_policy`
+(as phase `kv_swap` with `readmit`, also in clean runs) + `step`]
 → sync → write one `ChunkRecord` → append video → save keyframes if revisit chunk.
 
 **`Workload`** (`wmh/workloads/schema.py`) — canonical per-chunk actions
@@ -69,8 +73,10 @@ their last frames, the only frames saved to `keyframes/chunk<idx>.png`.
 
 **Trace row** (`wmh/core/trace.py`) — `chunk_idx, frames_total, ctx_chunks_attended,
 ctx_tokens, kv_bytes, mem_alloc/reserved/peak_bytes, t_chunk_ms, t_attn_ms, phase_ms{...}, extra{...}`.
-Instrumented rows also carry `extra.attn_phase_ms{phase: ms}` (attention time per phase); rows of adapters that
-choose their context in `step()` carry `extra.ctx_chunks` (the chunk indices attended to).
+Instrumented rows also carry `extra.attn_phase_ms{phase: ms}` (attention time per phase); rows of evicting
+policies and of adapters that choose their context in `step()` carry `extra.ctx_chunks` (the chunk indices attended to);
+`readmit` rows carry `phase_ms.kv_swap`, `extra.readmitted` (chunks restored before this one), `extra.host_kv_bytes`
+and `extra.host_rss_bytes`.
 
 **`StepOutput.ctx`** — optional list of `ChunkMeta`: the chunks this step attended to, for adapters that
 choose their context inside `step()` (HY-World's retrieval). If set, the runner records it as the chunk's
@@ -104,6 +110,7 @@ negative for non-chunk keys (HY-World text = -1). Trace: `extra.attn_mass{phase:
 | LingBot adapter owns the self-attention KV cache | Upstream preallocates K/V for the whole session, which makes `kv_bytes` flat and evicting chunks impossible. The adapter swaps in a contiguous per-layer buffer of retained chunks (grown exactly one chunk at a time, timed as `kv_alloc`; compacted on eviction). Keys are cached post-RoPE, so kept chunks keep their positions. Without eviction it attends to exactly upstream's tokens, so parity is bit-exact. |
 | LingBot: conditioning built in `reset()`, decode streamed in `step()` | Mirrors upstream, which encodes `y` (image + zero frames) and draws all noise before the loop. Encoding runs 4 frames at a time, so long sessions never hold F pixel frames. Each chunk is decoded right away using the causal VAE's feature cache. T5 runs once and goes back to the CPU. |
 | Matrix-Game: the adapter owns all three per-frame caches | Besides self-attention, each action block (0-14) caches mouse K/V ([880, frames, 16, 64], ~1/3 of self-attn bytes) and keyboard K/V. All three are frame-indexed with the same 6-frame window, so a budget that only evicted self-attention would misstate memory and leave the model seeing a different history per pathway. They are one chunk-granular cache, grown and compacted in lockstep (619 MiB/chunk). The action module runs upstream code on dicts pointing into our buffers (no copied code); self-attention uses our forward, like LingBot. |
+| Re-admission: copy on first eviction into a registered host pool | A committed chunk's K/V never changes, so it is copied to host once, the first time it is evicted, and later evictions just drop it. Host slots are plain pageable memory page-locked with `cudaHostRegister`, one per session chunk (61 x 619 MiB = 37 GiB), registered once per process before the first chunk: torch's pinned allocator rounds each block up to a power of two (619 MiB -> 1 GiB). Restored chunks go back into their session-order slot, so the GPU layout depends only on the kept set, and the GPU cache never holds more than `keep`. Copies are synchronous on the compute stream (no prefetch), so `kv_swap` is the unhidden cost. |
 | Matrix-Game `native` = adapter-side eviction | Upstream's native cache is a rolling window (previous chunk + current), not unbounded. With `native` the runner never calls `apply_policy`, so after each chunk the adapter itself evicts down to `local_attn_size // 3 - 1` previous chunks, unless an external policy has called `apply_policy` this session. Same path as external eviction, so parity covers both. |
 | Matrix-Game actions: WBench's sign-based keyboard/mouse mapping | WBench's reference controller mapping (`src/models/action/actions.py`): keyboard [W,S,A,D] from the sign of `move`, mouse [pitch, yaw] = ±0.1 (= upstream `CAM_VALUE`) from the sign of pitch/yaw; magnitudes ignored. `meta.action_file` (per-frame npz) overrides it; used for parity with upstream's random benchmark actions. Cached-chunk poses are the nominal canonical trajectory. |
 | HY-World: upstream builds the conditioning, the adapter runs the loop | `reset()` runs upstream's pipeline `__call__` with `ar_rollout` mocked to capture its arguments (text/image/byT5/SigLIP embeddings, noise, camera tensors), so conditioning is upstream's own code. `step()` then repeats one `ar_rollout` iteration per chunk: retrieval, context rebuild, denoise, plus a streamed VAE decode (per latent frame with the causal feature cache, bit-identical to upstream's decode at the end). |
@@ -276,14 +283,18 @@ Results so far (all three models, B200):
   by the pre-set rule (win over `random` at 9) no view effect. Mostly "keep older chunks at all"; at 9 eviction leaves only
   chunks just past the window. Regression vs `rq2_sweep` within decode noise
   ([rq3](results/rq3.md#phase-b-stage-1-matrix-game-pilot-b200-2026-11-12), `figures/rq3_retention/`)
+- RQ3 phase B stage 2, Matrix-Game re-admission at budget 9 (42 runs, `readmit: true`; evicted K/V in host memory, restored on
+  demand): same GPU memory, LPIPS to full history 0.45 (`view_overlap`) / 0.43 (`random`) vs 0.54 / 0.53 irreversible and 0.56
+  `sink_window` (≈ `sink_window` at 19-20), but view choice is no better than random (+0.025 [0.001, 0.052]): matching views
+  concentrates the slots (95% keep c-20 and c-40), random keeps a spread. Cost: 37 GiB host, `kv_swap` 46 / 60 ms median (+10 / 16%
+  chunk time; 17.8 ms per 619 MiB offload, ~13-14 ms per restore) ([rq3](results/rq3.md#phase-b-stage-2-re-admission-matrix-game-budget-9-b200-2026-11-12))
 
 In progress:
 - H100 (CS cluster): upstream demo + parity test queued as of 2026-10-21, not yet run there.
 
 TODO (stubs raise `NotImplementedError`):
 - RQ3 phase B, next ([plan](results/rq3.md#phase-b-plan-view_overlap-vs-sink_window-at-equal-budget-2026-11-11-not-run)):
-  re-admission (stage 2) at budget 9 for Matrix-Game, the direct test of whether irreversible eviction is what hides a view
-  effect there; Matrix-Game seed-1 ceiling (20 runs); LingBot only at budget 17
+  Matrix-Game seed-1 ceiling (20 runs); a coverage policy (spread over history) vs `random` readmit at 9; LingBot only at budget 17
 - Third-person (orbit) camera paths for WBench cases
 - `eval/wbench_metrics.py` (WBench needs SAM2 / MegaSAM / Depth-Anything weights and a VLM API
   key for some metrics; decide which consistency metrics we need before wiring them)
@@ -313,5 +324,5 @@ Placeholders to fill:
    time linear in session length); ~~HY-World RQ2~~ (done: long-gap revisit advantage, mostly not from the retrieved
    view; camera following differs by model). ~~HY-World context ablation~~ (done: retrieval and
    recent chunks, not chunk 0). RQ3 phase A ~~runs~~ (all 60), ~~analysis~~ (done: mass diffuse beyond the last 1-2 chunks, tracks view overlap,
-   weak case for `attn_topk`). ~~Plan RQ3 phase B~~ (`view_overlap` vs `sink_window`, fidelity to full history); ~~stage 0 gates~~ (fidelity has range in Matrix-Game, little in LingBot; view picks keep no more mass). ~~Matrix-Game pilot~~ (older chunks beat recent ones at equal budget; view choice matters only at 17). Next: re-admission at 9; camera following for Matrix-Game; WBench quality metrics to check what
+   weak case for `attn_topk`). ~~Plan RQ3 phase B~~ (`view_overlap` vs `sink_window`, fidelity to full history); ~~stage 0 gates~~ (fidelity has range in Matrix-Game, little in LingBot; view picks keep no more mass). ~~Matrix-Game pilot~~ (older chunks beat recent ones at equal budget; view choice matters only at 17). ~~Re-admission at 9~~ (≈ 2x the GPU cache, but random retrieval as good as view-based). Next: coverage-based policy, seed-1 ceiling; camera following for Matrix-Game; WBench quality metrics to check what
    dropping chunk 0 costs beyond revisits.

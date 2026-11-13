@@ -1,0 +1,7 @@
+model,kind,budget,runs,chunks,k_age_median,keeps_c-20,keeps_c-22..c-18,keeps_c-40,readmitted_per_chunk
+matrixgame,random,9.0000,20,320,8.5000,0.0000,0.0625,0.0000,
+matrixgame,random,17.0000,20,320,16.0000,0.3750,0.9375,0.0000,
+matrixgame,random readmit,9.0000,20,320,29.5000,0.0625,0.3125,0.0625,3.6875
+matrixgame,view_overlap,9.0000,20,320,9.0000,0.0000,0.0000,0.0000,
+matrixgame,view_overlap,17.0000,20,320,24.0000,0.2250,0.5969,0.1187,
+matrixgame,view_overlap readmit,9.0000,20,320,22.0000,0.9531,0.9594,0.9531,3.5625

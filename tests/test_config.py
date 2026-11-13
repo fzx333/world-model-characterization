@@ -47,5 +47,6 @@ def test_policy_entry_restricted_to_workloads():
     sw = filter_specs(specs, ["policy=sink_window-sink1-window8"])
     assert sorted(s.workload_name for s in sw) == ["rq2_loop_5", "rq2_loop_72"]
     assert all("workloads" not in s.policy for s in specs)   # not a policy parameter: same tag as rq2_sweep
-    assert len(specs) == 4 * 20 + 2
+    assert len(specs) == 6 * 20 + 2 * 2   # stage 1 + stage 2 (readmit), each with 2 regression repeats
+    assert len(filter_specs(specs, ["policy=sink_window-readmitTrue-sink1-window8"])) == 2
     assert len({s.run_id for s in specs}) == len(specs)
