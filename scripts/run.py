@@ -24,6 +24,9 @@ def main() -> None:
     ap.add_argument("--filter", action="append", default=[], metavar="KEY=VALUE",
                     help="keys: model, workload, policy, mode, seed (repeatable)")
     ap.add_argument("--index", type=int, help="run only the i-th spec (SLURM array task)")
+    ap.add_argument("--shard", metavar="I/N",
+                    help="run every N-th spec starting at I, in one process (one model load and, for "
+                         "Matrix-Game, one VAE autotune for the lot; for many short runs)")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--force", action="store_true", help="rerun even if DONE")
     args = ap.parse_args()
@@ -32,6 +35,10 @@ def main() -> None:
     specs = filter_specs(expand_experiment(args.experiment), args.filter)
     if args.index is not None:
         specs = [specs[args.index]]
+    if args.shard:
+        i, n = map(int, args.shard.split("/"))
+        assert 0 <= i < n, f"--shard {args.shard}: need 0 <= I < N"
+        specs = specs[i::n]
 
     if args.dry_run:
         for i, s in enumerate(specs):

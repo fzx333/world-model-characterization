@@ -41,10 +41,12 @@ figures:
 
   - name: rq3_retention
     script: rq3_retention        # phase B: fidelity to the full-history session vs budget, per policy
-    runs: runs/rq2_sweep         # gate 0a: sink_window budgets only; switch to runs/rq3_retention when stage 1 lands
+    runs: runs/rq3_retention     # stage 1: view_overlap / random (+ 2 sink_window regression repeats)
     out: figures/rq3_retention
-    options:
-      floor_runs: runs/rq3_attention   # capture replays vs clean twins (decode floor); not fingerprinted
+    options:                     # not fingerprinted: --force after rescoring these
+      baseline_runs: runs/rq2_sweep    # the sink_window budgets and the reference sessions
+      floor_runs: runs/rq3_attention   # capture replays vs clean twins (decode floor)
+      late_from: 45                    # decision window: chunks 45-60, after every budget has diverged
 
   - name: cam_bias
     script: camera_bias          # turn gain by direction, original vs mirrored image
