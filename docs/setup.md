@@ -20,6 +20,11 @@ inference path imports; upstream's requirements.txt adds TensorRT, ONNX, flask, 
 training and the web demo. Submit with `--partition=gpu-b200 --gres=gpu:b200:1 --account=lavalab
 --export=ALL,ENV=wm-matrixgame`. Run its parity test file on its own (`wan` package clash with LingBot).
 
+Many short Matrix-Game runs (loops, 61 chunks): don't use one array task per run. Each new process pays a cold VAE
+`max-autotune` compile (~4.7 min in chunks 0-1, vs ~25 s of generation). Run a few long processes instead:
+`gpu_cmd.sbatch python scripts/run.py <exp> --filter model=matrixgame --shard I/N` for I in 0..N-1 (one model load and
+one autotune per shard; DONE runs are skipped). `rq3_retention`: 80 runs in 4 shards of ~18 min (2026-11-12).
+
 ## HY-World env (2026-11-07)
 
 `wm-hyworld` (`envs/hyworld.yml`): torch 2.7.1+cu128 like the other model envs (upstream's

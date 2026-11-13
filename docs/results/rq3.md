@@ -541,3 +541,77 @@ don't match its camera. Mass predicts no gain for irreversible `view_overlap` in
 keys get softmax weight under full context, not what keeping them does to the output). Cheapest decisive next run: Matrix-Game,
 `view_overlap` and `random` at budget 9 (and 17), 20 loops, ~2 B200 hours, no new code. Re-admission (stage 2) only if that
 shows any view effect.
+
+## Phase B stage 1: Matrix-Game pilot (B200, 2026-11-12)
+
+**Runs.** `configs/experiments/rq3_retention.yaml`: Matrix-Game, the 20 `rq2_loops`, seed 0, clean. `view_overlap` 1+4+4 and
+1+8+8 (budgets 9 and 17), each with `rank: overlap` and `rank: random` (80 runs), plus `sink_window` 1+8 on `rq2_loop_5` and
+`rq2_loop_72` as a regression check against `rq2_sweep` (a policy entry can now carry `workloads: [..]`, left out of the tag).
+The `sink_window` budgets and the `full` reference come from `rq2_sweep`. All 82 complete, 61 chunks each. Generation:
+1.4 B200-hours in total, as 4 single-process shards (`run.py --shard I/4`, jobs 22918701-04, 17-19 min each) plus 2 early array
+tasks (22917779_0/1). Run as one process per run, each run takes 6.7 min: 4.7 min of that is the cold VAE `max-autotune`
+compile in chunks 0-1, and generation itself is ~25 s (59 x 0.38 s). Scored with `evaluate.py --scorers fidelity --ref-root
+runs/rq2_sweep` (job 22918706, 2.6 min); `figures/rq3_retention/` rebuilt with `baseline_runs: runs/rq2_sweep`, `late_from: 45`.
+
+**Regression passes.** Both `sink_window` 1+8 repeats match their `rq2_sweep` copies within decode noise in all 61 chunks:
+LPIPS < 1e-4, PSNR >= 64.6 dB (`fidelity_regression.csv`; the decode floor is LPIPS < 1e-4, PSNR >= 63 dB). The runner,
+policy and `--shard` changes since rq2 change nothing.
+
+**Cost is the same at equal budget.** KV bytes at chunk 60 6.04 / 10.88 GiB, peak 17.4-17.6 / 22.2-22.3 GiB, median chunk time
+376-380 / 499-507 ms at budget 9 / 17 for all three policies; `select` (FOV overlap over <= 60 chunks) doesn't show.
+
+**Results** (LPIPS to the `full` session, mean over 20 scenes; Δ = policy - `sink_window` at the same budget, paired, bootstrap
+95% CI, scenes where the policy is closer; equivalent budget = where the policy's mean falls on the `sink_window` curve,
+log-interpolated; `fidelity_summary.csv`, `fidelity_pairs.csv`):
+
+| budget | chunks | `sink_window` | `view_overlap` | `random` | Δ `view_overlap` | Δ `random` | `view_overlap` - `random` |
+|---|---|---|---|---|---|---|---|
+| 9 | **45-60** | 0.561 | 0.541 (eq. 11.8) | 0.533 (eq. 13.2) | **-0.020 [-0.035, -0.006], 14/20** | -0.029 [-0.048, -0.010], 15/20 | **+0.008 [-0.002, 0.019], 9/20** |
+| 17 | **45-60** | 0.514 | 0.340 (eq. 24.1) | 0.392 (eq. 21.7) | **-0.174 [-0.210, -0.140], 20/20** | -0.122 [-0.157, -0.092], 20/20 | **-0.052 [-0.081, -0.021], 14/20** |
+| 9 | 18-60 | 0.511 | 0.486 | 0.490 | -0.025 [-0.040, -0.009], 14/20 | -0.021 [-0.035, -0.007], 14/20 | -0.004 [-0.012, 0.004], 10/20 |
+| 17 | 18-60 | 0.373 | 0.268 | 0.282 | -0.105 [-0.126, -0.086], 20/20 | -0.091 [-0.111, -0.073], 20/20 | -0.014 [-0.033, 0.007], 12/20 |
+
+For scale: one `sink_window` doubling is worth 0.053 (5 vs 9) and 0.048 (9 vs 17) in chunks 45-60.
+
+**Decision rule** (judged on chunks 45-60):
+- **Budget 9: `view_overlap` beats `sink_window`** (CI excludes 0), **but not `random`**, so by the rule fixed in the plan
+  (a view effect needs a win over `random` at budget 9) **there is no view effect**. What helps at 9 is keeping some older
+  chunks instead of the most recent ones, whichever ones. The gain is ~40% of a doubling.
+- **Budget 17** (its `random` arm was added for this pilot; the plan only had `random` at 9): `view_overlap` beats `sink_window`
+  in all 20 scenes by 0.174, 3.6x the 9 → 17 doubling (roughly `sink_window` at 24), **and beats `random`** by 0.052, about one
+  doubling. So there is a view effect at 17, but only at that budget, and only in lap 3: over chunks 18-60 the
+  `view_overlap` - `random` CI includes 0. The per-chunk Δ (`fidelity.png`, bottom row) shows the two curves separating at
+  chunk ~45.
+- Even at 17, most of the gain is not from choosing by view. Any 8 older chunks instead of the 8 most recent ones gives -0.122;
+  choosing them by commanded view adds -0.052 on top.
+
+**Why the budgets differ: what the k slots end up holding** (chunks 45-60, `extra.ctx_chunks`):
+
+| policy | median age of the k extra chunks | chunk c-20 kept (same commanded view, previous lap) | any of c-22..c-18 | c-40 kept |
+|---|---|---|---|---|
+| `view_overlap` 9 | 9 | 0% | 0% | 0% |
+| `random` 9 | 8 | 0% | 6% | 0% |
+| `view_overlap` 17 | 24 | 23% | 60% | 12% |
+| `random` 17 | 16 | 38% | 94% | 0% |
+
+- At budget 9 no policy holds anything from the previous lap by lap 3. With 4 slots and irreversible eviction, an old chunk
+  survives only while it keeps out-ranking newer candidates, and every chunk that drops out of the window is a new candidate.
+  So the k slots end up holding chunks just past the window (median age 8-9): in effect a longer window with gaps, which is
+  why `view_overlap` ≈ `random` there. This is what gate 0b predicted (78% of the best views already evicted at 9).
+- At budget 17 both policies reach back about a lap. `random` actually holds a near-previous-lap chunk more often (94% vs 60%),
+  yet `view_overlap` ends closer to the reference. It keeps a wider spread of older chunks, including lap 1 (c-40, 12%;
+  `random` never). So its edge isn't simply "the chunk exactly one lap back". Which retained chunks matter would need a
+  per-chunk ablation, and isn't settled here.
+
+**What it means.**
+- For Matrix-Game on loops, **at equal KV bytes, keeping older chunks beats keeping the most recent ones**, by more than a
+  budget doubling at 17 (0.12-0.17 LPIPS; `view_overlap` at 17 ≈ `sink_window` at ~24, i.e. ~7 chunks ≈ 4.2 GiB of KV
+  saved). Phase A's mass analysis predicted no gain (`view_overlap` kept 2-3 points *less* mass than `sink_window` at 17). Mass
+  under full context is a poor guide to what retention does to the output.
+- Choosing by commanded view helps only when the budget is large enough for old chunks to survive (17, not 9). The direct
+  test of the irreversibility explanation is re-admission (stage 2), i.e. choosing from all of history at budget 9. The
+  pilot now meets the plan's condition for running it ("only if that shows any view effect": it does, at 17).
+- Caveats: fidelity is closeness to the full-history session, not quality (see the plan's caveats); the 17 vs 33 stretch of
+  the `sink_window` curve has no points in between, so equivalent budgets above 17 are rough; Matrix-Game's camera isn't
+  verified against its commanded path; one seed, loops only; no seed-1 ceiling yet (the late plateau, ~0.55-0.65 at small
+  budgets, may be close to an unrelated session's distance, which would compress differences at 9 more than at 17).

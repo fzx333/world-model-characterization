@@ -54,7 +54,7 @@ analysis/rq*.py             -> figures/
 `attention_modules()`, `phases()`.
 
 **`CachePolicy`** (`wmh/policies/base.py`) — `select(cached, step) -> idx to keep`.
-Policies: `native`, `full`, `sink_window`, `ctx_sources` (HY-World context ablation) (done); `attn_topk`, `view_overlap` (RQ3, stubs).
+Policies: `native`, `full`, `sink_window`, `ctx_sources` (HY-World context ablation), `view_overlap` (RQ3 phase B) (done); `attn_topk` (stub, dropped).
 
 **Runner loop** (`wmh/core/runner.py`), per chunk:
 read cache → `policy.select` → reset peak memory → [timed: `apply_policy` + `step`]
@@ -271,20 +271,23 @@ Results so far (all three models, B200):
   not at all (only 17 has room). Offline, commanded-pose `view_overlap` picks different chunks (22-64%) but keeps no more phase A
   mass than `sink_window`, loses 60-80% of its best views to eviction, and for LingBot mostly not the chunks its actual camera
   would pick ([rq3](results/rq3.md#phase-b-stage-0-gates-2026-11-11), `figures/rq3_retention/`, `figures/rq3_selection/`)
+- RQ3 phase B stage 1, Matrix-Game pilot (82 runs, 1.4 B200-h, `rq3_retention.yaml`): at equal KV bytes, chunks 45-60, `view_overlap`
+  beats `sink_window` at 9 (-0.020 LPIPS) and 17 (-0.174, 20/20, ≈ `sink_window` at ~24) but beats `random` only at 17 (-0.052);
+  by the pre-set rule (win over `random` at 9) no view effect. Mostly "keep older chunks at all"; at 9 eviction leaves only
+  chunks just past the window. Regression vs `rq2_sweep` within decode noise
+  ([rq3](results/rq3.md#phase-b-stage-1-matrix-game-pilot-b200-2026-11-12), `figures/rq3_retention/`)
 
 In progress:
 - H100 (CS cluster): upstream demo + parity test queued as of 2026-10-21, not yet run there.
 
 TODO (stubs raise `NotImplementedError`):
-- RQ3 phase B, planned: `view_overlap` (commanded poses) vs `sink_window` at budgets 5/9/17 + `random` control, LingBot and
-  Matrix-Game loops, outcome = per-chunk LPIPS to the full-history session; `attn_topk` dropped
-  ([plan](results/rq3.md#phase-b-plan-view_overlap-vs-sink_window-at-equal-budget-2026-11-11-not-run)). Next: Matrix-Game
-  pilot (`view_overlap` + `random` at budget 9/17, ~2 GPU-h); re-admission only if it shows a view effect
+- RQ3 phase B, next ([plan](results/rq3.md#phase-b-plan-view_overlap-vs-sink_window-at-equal-budget-2026-11-11-not-run)):
+  re-admission (stage 2) at budget 9 for Matrix-Game, the direct test of whether irreversible eviction is what hides a view
+  effect there; Matrix-Game seed-1 ceiling (20 runs); LingBot only at budget 17
 - Third-person (orbit) camera paths for WBench cases
 - `eval/wbench_metrics.py` (WBench needs SAM2 / MegaSAM / Depth-Anything weights and a VLM API
   key for some metrics; decide which consistency metrics we need before wiring them)
 - Pose estimation for translation loops (e.g. MegaSAM), so their revisit pairs can be aligned too
-- Policy `view_overlap` (RQ3 phase B); `attn_topk` dropped after phase A
 
 Placeholders to fill:
 - Upstream repo URLs + pinned commits — `third_party/README.md` (LingBot, Matrix-Game, HY-World, WBench done)
@@ -310,5 +313,5 @@ Placeholders to fill:
    time linear in session length); ~~HY-World RQ2~~ (done: long-gap revisit advantage, mostly not from the retrieved
    view; camera following differs by model). ~~HY-World context ablation~~ (done: retrieval and
    recent chunks, not chunk 0). RQ3 phase A ~~runs~~ (all 60), ~~analysis~~ (done: mass diffuse beyond the last 1-2 chunks, tracks view overlap,
-   weak case for `attn_topk`). ~~Plan RQ3 phase B~~ (`view_overlap` vs `sink_window`, fidelity to full history); ~~stage 0 gates~~ (fidelity has range in Matrix-Game, little in LingBot; view picks keep no more mass). Next: Matrix-Game pilot of `view_overlap` / `random`; camera following for Matrix-Game; WBench quality metrics to check what
+   weak case for `attn_topk`). ~~Plan RQ3 phase B~~ (`view_overlap` vs `sink_window`, fidelity to full history); ~~stage 0 gates~~ (fidelity has range in Matrix-Game, little in LingBot; view picks keep no more mass). ~~Matrix-Game pilot~~ (older chunks beat recent ones at equal budget; view choice matters only at 17). Next: re-admission at 9; camera following for Matrix-Game; WBench quality metrics to check what
    dropping chunk 0 costs beyond revisits.
