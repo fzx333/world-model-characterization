@@ -40,3 +40,12 @@ def test_workload_grid_expands_with_cases():
     assert [c["name"] for c in cfgs] == ["s_5_left_m0", "s_5_left_m1", "s_5_right_m0", "s_5_right_m1"]
     assert cfgs[1]["mirror"] is True and cfgs[1]["first"] == "left" and "grid" not in cfgs[1]
     assert resolve("workloads", "cam_swing_88_right_m1")["mirror"] is True
+
+
+def test_policy_entry_restricted_to_workloads():
+    specs = expand_experiment(CONFIG_ROOT / "experiments" / "rq3_retention.yaml")
+    sw = filter_specs(specs, ["policy=sink_window-sink1-window8"])
+    assert sorted(s.workload_name for s in sw) == ["rq2_loop_5", "rq2_loop_72"]
+    assert all("workloads" not in s.policy for s in specs)   # not a policy parameter: same tag as rq2_sweep
+    assert len(specs) == 4 * 20 + 2
+    assert len({s.run_id for s in specs}) == len(specs)

@@ -133,14 +133,25 @@ def expand_experiment(path: str | Path) -> list[RunSpec]:
 
     models = [resolve("models", m) for m in exp["models"]]
     workloads = [resolve("workloads", w) for w in exp["workloads"]]
-    policies = [p for entry in exp["policies"] for p in expand_sweep(resolve("policies", entry))]
+    # A policy entry may carry `workloads: [..]` to run on only those of the experiment's workloads
+    # (e.g. a regression check on 2 scenes). It is not a policy parameter: it is left out of the tag.
+    policies = []
+    for entry in exp["policies"]:
+        cfg = resolve("policies", entry)
+        only = cfg.pop("workloads", None)
+        if only is not None:
+            unknown = set(only) - {w["name"] for w in workloads}
+            assert not unknown, f"policy {cfg['name']}: workloads {sorted(unknown)} not in the experiment"
+        policies += [(p, only) for p in expand_sweep(cfg)]
 
     specs = []
-    for model, workload, policy, seed, mode in itertools.product(
+    for model, workload, (policy, only), seed, mode in itertools.product(
         models, workloads, policies, exp.get("seeds", [0]), exp.get("modes", ["clean"])
     ):
         # A model without an external cache hook (e.g. HY-World) only runs its native policy.
         if policy["name"] not in model.get("supported_policies", [policy["name"]]):
+            continue
+        if only is not None and workload["name"] not in only:
             continue
         specs.append(RunSpec(exp["name"], model, workload, policy, seed, mode,
                              exp.get("output_root", "runs"), exp.get("options", {})))

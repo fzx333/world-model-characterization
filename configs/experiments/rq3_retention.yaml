@@ -1,0 +1,22 @@
+# RQ3 phase B stage 1, Matrix-Game pilot (see docs/results/rq3.md, "Phase B plan" / "Phase B stage 0").
+# view_overlap vs sink_window at equal budget (past chunks kept), scored by fidelity to the full-history
+# session (`evaluate.py --scorers fidelity --ref-root runs/rq2_sweep`: Matrix-Game `full`, same seed).
+# The sink_window budgets themselves are reused from rq2_sweep (figures.yaml: baseline_runs).
+#   budget  9: view_overlap 1+4+4, overlap and random   vs  rq2_sweep sink_window 1+8
+#   budget 17: view_overlap 1+8+8, overlap and random   vs  rq2_sweep sink_window 1+16
+# Regression: sink_window 1+8 on 2 loops (one turn, one square) must reproduce the rq2_sweep keyframes
+# within Matrix-Game's decode noise (LPIPS < 1e-4), i.e. the runner / policy changes since rq2 changed nothing.
+# LingBot (fidelity has range only at 17, commanded poses don't match its camera) waits on this pilot.
+name: rq3_retention
+models: [matrixgame]
+workloads: [rq2_loop_5, rq2_loop_53, rq2_loop_73, rq2_loop_78, rq2_loop_88,
+            rq2_loop_12, rq2_loop_48, rq2_loop_54, rq2_loop_85, rq2_loop_89,
+            rq2_loop_51, rq2_loop_55, rq2_loop_87, rq2_loop_91,
+            rq2_loop_33, rq2_loop_36, rq2_loop_86, rq2_loop_102,
+            rq2_loop_72, rq2_loop_179]
+policies:
+  - {name: view_overlap, sink: 1, window: 4, k: 4, rank: [overlap, random]}
+  - {name: view_overlap, sink: 1, window: 8, k: 8, rank: [overlap, random]}
+  - {name: sink_window, sink: 1, window: 8, workloads: [rq2_loop_5, rq2_loop_72]}
+seeds: [0]
+modes: [clean]
