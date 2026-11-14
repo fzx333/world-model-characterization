@@ -670,6 +670,7 @@ is closer; `fidelity_summary.csv`, `fidelity_pairs.csv`). Stage 1 numbers repeat
   is still cached moves budget 9 to about `sink_window` at 19-20, i.e. it beats a doubling of the GPU cache (9 → 17: 0.048).
   It does not reach irreversible `view_overlap` at 17 (0.340): 8 extra resident chunks still beat 4 re-admitted ones. The per-chunk Δ (`fidelity.png`, bottom row, ink) leaves the irreversible curves during lap 2
   (chunk ~22), as soon as lap-1 chunks become worth retrieving.
+- *(Stage 4: the "slightly worse" part is within draw-to-draw noise of `random`; a second draw ties with `view_overlap`.)*
 - **Still no view effect: by the pre-set rule, choosing by commanded view does not beat random. Here it is slightly worse**
   (+0.025, CI just above 0, random closer in 14/20 scenes in the decision window; CI includes 0 over chunks 18-60). Irreversibility
   was the reason `view_overlap` and `random` tied at 9, but removing it doesn't make view choice win.
@@ -806,6 +807,9 @@ then *down* to 0.29 at chunk 60. Mean 0.297 [0.228, 0.358] over chunks 45-60 (0.
   readmit in the decision window (CIs exclude 0, narrowly: lower bounds +0.011), though not over chunks 18-60.
 - So by the rule, the slots' spread does not explain stage 2. Churn doesn't either: `stratified` redraws every step like `random`
   (2.6 vs 2.7 restores per chunk) and is the worst of the four.
+- *Revised in [stage 4](#phase-b-stage-4-draw-to-draw-variability-of-random-readmit-matrix-game-budget-9-b200-2026-11-14):
+  a second `random` readmit draw is 0.029 [0.010, 0.050] further from the reference than draw 1, so differences of this size
+  between rules are within draw-to-draw noise; the random arms use one chunk schedule for all 20 scenes, so these CIs omit it.*
 
 **What the k slots hold** (`retention_slots.csv`, chunks 45-60; `dist_to_kept_mean` = mean over past chunks of the distance to
 the nearest kept chunk, lower = better covered):
@@ -852,3 +856,85 @@ be prefetched. For reference, `full` (seed 1): 707 ms median chunk, 36.9 GiB KV,
 - Next candidates: a second `random` readmit draw with a policy RNG independent of the generation seed (a `policy_seed`
   parameter; 20 runs), to measure draw-to-draw variability directly and tell whether 0.03-0.06 between rules is above it;
   `random` readmit at 17; LingBot only at 17.
+
+## Phase B stage 4: draw-to-draw variability of `random` readmit, Matrix-Game budget 9 (B200, 2026-11-14)
+
+**Question.** Stage 3 found the four re-admission rules (`random`, `view_overlap`, `even`, `stratified`) 0.03-0.06 apart in
+LPIPS, with some CIs narrowly excluding 0. Is that spread above the variability of *which* chunks a random rule happens to
+draw? Measured directly with a second `random` readmit draw for the same sessions (same scenes, generation seed 0).
+
+**Code.** `view_overlap` gains `policy_seed` (only with `rank: random`): the policy RNG is seeded by it instead of the session
+seed. Unset, nothing changes (the parameter is left out of `params` and the tag); `policy_seed: 0` at seed 0 reproduces the
+unset draw (test). `analysis/rq3_retention.py`: kind `random2` (rank random, `policy_seed: 1`; draw n = policy seed n - 1, so
+the stage 2 runs are draw 1), paired with every other kind, and with both draws present every other kind is also paired with
+their per-scene mean (`random 1-2 mean readmit 9` in `fidelity_pairs.csv`).
+
+**One schedule per draw, shared by all scenes.** With re-admission the candidates before chunk t are every past chunk outside
+sink and window, the same list in every scene, and every scene has seed 0. So `random` readmit keeps *the same chunks in all
+20 scenes at every chunk* (traces: 0 of 61 chunks differ across scenes); so does `stratified` (and `even` by construction).
+Only `view_overlap` varies by scene (poses differ; 47 of 61 chunks). Each random arm is therefore one fixed chunk schedule
+applied to 20 scenes, and the scene bootstrap in stages 2-3 never sampled the draw. Draw 2 is again one shared schedule (it
+shares 0.4 of the 4 k slots with draw 1 per chunk, chunks 45-60), so draw 1 vs draw 2 is on exactly the same footing as two
+rules compared in stage 3.
+
+**Runs.** `rq3_retention.yaml` gains `view_overlap` 1+4+4 `rank: random`, `readmit: true`, `policy_seed: 1` (20 runs: the 20 loops,
+seed 0, clean; tag `view_overlap-k4-policy_seed1-rankrandom-readmitTrue-sink1-window4`; every earlier tag unchanged, 184 runs
+still DONE). 2 shards of 10 (`--filter policy=<tag> --shard I/2`), jobs 22983001-02 (15.1 / 14.2 min, each after
+`tests/test_kv_swap_matrixgame.py`, 2 passed); scored by job 22983003 (`evaluate.py --scorers fidelity --ref-root
+runs/rq2_sweep`, 1.1 min). `figures/rq3_retention/` rebuilt; with the earlier data alone, the new analysis reproduces the stage 3
+CSVs byte for byte.
+
+**Results** (LPIPS to the `full` session, chunks 45-60, mean over 20 scenes; `fidelity_summary.csv`, `fidelity_pairs.csv`):
+
+| budget 9 readmit | LPIPS 45-60 | eq. `sink_window` budget | Δ vs `sink_window` 9 (scenes closer) |
+|---|---|---|---|
+| `random`, draw 1 (stage 2) | 0.427 | 20.2 | -0.134 [-0.160, -0.108], 20/20 |
+| `view_overlap` | 0.452 | 19.2 | -0.109 [-0.147, -0.073], 18/20 |
+| **`random`, draw 2** | **0.456** | **19.1** | **-0.105 [-0.138, -0.072], 19/20** |
+| `even` | 0.466 | 18.7 | -0.096 [-0.139, -0.046], 17/20 |
+| `stratified` | 0.483 | 18.1 | -0.078 [-0.136, -0.000], 17/20 |
+
+| paired Δ, chunks 45-60 (a - b) | vs `random` draw 1 | vs `random` draw 2 | vs mean of the two draws |
+|---|---|---|---|
+| **`random` draw 1** | | **-0.029 [-0.050, -0.010], 18/20** | |
+| `view_overlap` | +0.025 [+0.001, +0.052], 6/20 | -0.004 [-0.045, +0.027], 10/20 | +0.011 [-0.020, +0.038], 6/20 |
+| `even` | +0.038 [+0.011, +0.076], 6/20 | +0.009 [-0.007, +0.029], 10/20 | +0.024 [+0.003, +0.051], 9/20 |
+| `stratified` | +0.056 [+0.011, +0.125], 6/20 | +0.026 [-0.005, +0.074], 8/20 | +0.041 [+0.004, +0.100], 7/20 |
+
+Over chunks 18-60: draw 1 - draw 2 = -0.025 [-0.048, -0.007], 12/20; no other rule differs from draw 2 or from the mean of the
+draws (all CIs include 0).
+
+- **Two draws of the same rule differ by 0.029, with a CI that excludes 0 and 18/20 scenes agreeing.** That is as large and as
+  "significant" as the stage 2-3 rule differences (0.025 / 0.038 / 0.056 vs draw 1). The difference is systematic, not frame
+  noise: it grows lap by lap (draw 1 - draw 2 = -0.010 / -0.021 / -0.028 over laps 1 / 2 / 3) and is negative in 40 of the 43
+  chunks from 18. A schedule that happens to suit Matrix-Game's sessions suits most scenes.
+- **So the 0.03-0.06 spread between readmit rules is not above draw-to-draw noise.** Draw 2 lands mid-pack (between
+  `view_overlap` and `even`), and against draw 2 no rule differs (all CIs include 0). Against the mean of the two draws, `even`
+  (+0.024) and `stratified` (+0.041) still exclude 0 narrowly, but that baseline is itself two schedules (draw noise ~half that of
+  one draw, which the scene CI still omits), and `even` / `stratified` are one schedule each. One draw pair gives one sample of the
+  draw-to-draw gap (~0.03, i.e. a per-draw SD on the order of 0.02), so these are within ~1-1.5 draw gaps.
+- **Revised conclusions.** Stage 2's "`view_overlap` readmit slightly worse than `random` readmit" and stage 3's "both coverage arms
+  worse than `random` readmit" came from draw 1 being a good schedule; they are withdrawn. What stands: **re-admission at budget 9
+  is worth ~2x the GPU cache** (all five arms at eq. `sink_window` budget 18-20, every one closer than `sink_window` 9 with CI
+  excluding 0), and **no selection rule tried (view match, even spread, stratified, random) is shown to be better or worse than
+  another**. The scene-bootstrap CI is the wrong error bar for rule comparisons when a rule's chunk choice is the same in every
+  scene.
+
+**What the k slots hold** (`retention_slots.csv`, chunks 45-60): draw 2 median age 26.5, keeps c-20 0%, any of c-22..c-18 25%,
+c-40 12.5%, `dist_to_kept_mean` 3.99 (the least even of all five arms; draw 1 3.45, `even` 2.40). Coverage again doesn't predict
+fidelity: draw 2 covers worst and sits between `view_overlap` and `even`.
+
+**Cost** (`retention_cost.csv`, chunks 2-60): draw 2 matches draw 1: median chunk 429 ms (draw 1: 438), `kv_swap` 58.2 (p95
+82.1) ms, 2.7 restores per chunk, 13.9 ms per restore; KV 6.04 GiB, host K/V 33.2 GiB at chunk 60. Peak GPU 18.4 GiB in 3 runs
+(the first three of shard 0; 17.4 in the other 17 and in every draw-1 run), from chunk 9 on, at the same KV bytes: a
+process-level allocator effect, not the policy.
+
+**What it means / next.**
+- For RQ3 on Matrix-Game: reach into history (re-admission) is the effect; which 4 chunks come back is below what 20 scenes x one
+  schedule can resolve. As a design choice the cost argument from stage 3 stands: `even` is deterministic, pose-free, prefetchable
+  and cheapest, at fidelity indistinguishable from the others.
+- To compare rules with valid error bars, the draw has to vary across scenes: seed the policy RNG per scene (e.g. from the
+  workload name and `policy_seed`) so the scene bootstrap covers draw variance, or run several more draws per random rule (20 runs,
+  ~0.5 B200-h each) and place the deterministic rules in the distribution of draw means. `even` is one fixed schedule for all
+  scenes either way (a per-scene random offset of the strata would make it comparable). Only worth it if the rule question
+  matters for the paper; otherwise `random` readmit at 17 and LingBot at 17 remain the candidates.

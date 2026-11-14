@@ -21,6 +21,11 @@
 #              stratified (a random chunk of each stratum); vs view_overlap / random readmit above
 # Ceiling: Matrix-Game `full` with seed 1 (a fully independent session), scored against the seed-0 `full`
 # reference (`evaluate.py --scorers fidelity --ref-root runs/rq2_sweep --ref-seed 0`).
+#
+# Stage 4, draw-to-draw variability (stage 3: the 4 readmit rules span 0.03-0.06 LPIPS, possibly within the
+# noise of which chunks a random rule happens to draw): a second random readmit draw, same sessions (seed 0),
+# policy RNG seeded by `policy_seed: 1` instead of the session seed (the stage 2 runs are draw 1 = policy seed 0).
+#   budget  9: view_overlap 1+4+4 readmit, rank random, policy_seed 1
 name: rq3_retention
 models: [matrixgame]
 workloads: [rq2_loop_5, rq2_loop_53, rq2_loop_73, rq2_loop_78, rq2_loop_88,
@@ -36,5 +41,6 @@ policies:
   - {name: sink_window, sink: 1, window: 8, readmit: true, workloads: [rq2_loop_5, rq2_loop_72]}
   - {name: coverage, sink: 1, window: 4, k: 4, spread: [even, stratified], readmit: true}
   - {name: full, seeds: [1]}
+  - {name: view_overlap, sink: 1, window: 4, k: 4, rank: random, readmit: true, policy_seed: 1}
 seeds: [0]
 modes: [clean]

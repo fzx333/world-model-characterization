@@ -116,6 +116,28 @@ def test_view_overlap_random_is_seeded_and_same_size():
     assert sa == sb and len(sa) == 5 and {0, 10, 11} <= set(sa)
 
 
+def test_view_overlap_policy_seed():
+    from wmh.config import policy_tag
+
+    def draws(**kw):
+        p = build_policy({"name": "view_overlap", "sink": 1, "window": 2, "k": 2, "rank": "random", **kw})
+        p.reset(_turn_loop(), seed=0)
+        return [p.select(_cache(12), 12) for _ in range(5)]
+
+    assert draws(policy_seed=0) == draws()                  # = the session seed: same draw as unset
+    assert draws(policy_seed=1) != draws()                  # another draw for the same session
+    p = build_policy({"name": "view_overlap", "rank": "random", "policy_seed": 1})
+    p.reset(_turn_loop(), seed=7)
+    q = build_policy({"name": "view_overlap", "rank": "random", "policy_seed": 1})
+    q.reset(_turn_loop(), seed=0)
+    assert p.select(_cache(12), 12) == q.select(_cache(12), 12)   # independent of the session seed
+    assert "policy_seed" not in build_policy({"name": "view_overlap", "rank": "random"}).params
+    assert policy_tag({"name": "view_overlap", "sink": 1, "window": 4, "k": 4, "rank": "random",
+                       "readmit": True}) == "view_overlap-k4-rankrandom-readmitTrue-sink1-window4"
+    with pytest.raises(ValueError):
+        build_policy({"name": "view_overlap", "rank": "overlap", "policy_seed": 1})
+
+
 def test_view_overlap_needs_poses():
     p = build_policy({"name": "view_overlap", "sink": 1, "window": 1, "k": 1})
     with pytest.raises(ValueError):

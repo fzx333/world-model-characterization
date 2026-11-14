@@ -10,6 +10,7 @@ chunks,model,a,b,scenes,diff_mean,ci_lo,ci_hi,a_closer
 18-60,matrixgame,random 9,sink_window 9,20,-0.0210,-0.0352,-0.0070,14
 18-60,matrixgame,random 17,sink_window 17,20,-0.0910,-0.1108,-0.0728,20
 18-60,matrixgame,random readmit 9,sink_window 9,20,-0.0973,-0.1253,-0.0695,19
+18-60,matrixgame,random2 readmit 9,sink_window 9,20,-0.0727,-0.1114,-0.0289,17
 18-60,matrixgame,stratified readmit 9,sink_window 9,20,-0.0671,-0.1222,0.0060,18
 18-60,matrixgame,view_overlap 9,sink_window 9,20,-0.0247,-0.0397,-0.0092,14
 18-60,matrixgame,view_overlap 17,sink_window 17,20,-0.1051,-0.1260,-0.0856,20
@@ -19,11 +20,18 @@ chunks,model,a,b,scenes,diff_mean,ci_lo,ci_hi,a_closer
 18-60,matrixgame,view_overlap readmit 9,even readmit 9,20,-0.0024,-0.0431,0.0283,7
 18-60,matrixgame,view_overlap readmit 9,stratified readmit 9,20,-0.0149,-0.0833,0.0313,6
 18-60,matrixgame,view_overlap readmit 9,random readmit 9,20,0.0153,-0.0051,0.0393,10
+18-60,matrixgame,view_overlap readmit 9,random2 readmit 9,20,-0.0093,-0.0476,0.0224,12
 18-60,matrixgame,even readmit 9,stratified readmit 9,20,-0.0126,-0.0428,0.0054,13
 18-60,matrixgame,even readmit 9,random readmit 9,20,0.0177,-0.0029,0.0453,12
+18-60,matrixgame,even readmit 9,random2 readmit 9,20,-0.0069,-0.0159,0.0037,13
 18-60,matrixgame,stratified readmit 9,random readmit 9,20,0.0303,-0.0046,0.0865,11
+18-60,matrixgame,stratified readmit 9,random2 readmit 9,20,0.0056,-0.0184,0.0410,14
+18-60,matrixgame,random readmit 9,random2 readmit 9,20,-0.0246,-0.0478,-0.0067,12
 18-60,matrixgame,random readmit 9,random 9,20,-0.0764,-0.1002,-0.0526,19
 18-60,matrixgame,view_overlap readmit 9,view_overlap 9,20,-0.0573,-0.0831,-0.0360,18
+18-60,matrixgame,view_overlap readmit 9,random 1-2 mean readmit 9,20,0.0030,-0.0250,0.0295,10
+18-60,matrixgame,even readmit 9,random 1-2 mean readmit 9,20,0.0054,-0.0081,0.0229,12
+18-60,matrixgame,stratified readmit 9,random 1-2 mean readmit 9,20,0.0180,-0.0105,0.0628,13
 45-60,lingbot,sink_window 3,sink_window 5,20,0.0232,0.0121,0.0351,4
 45-60,lingbot,sink_window 5,sink_window 9,20,0.0067,-0.0018,0.0144,6
 45-60,lingbot,sink_window 9,sink_window 17,20,0.0549,0.0390,0.0713,0
@@ -35,6 +43,7 @@ chunks,model,a,b,scenes,diff_mean,ci_lo,ci_hi,a_closer
 45-60,matrixgame,random 9,sink_window 9,20,-0.0285,-0.0476,-0.0095,15
 45-60,matrixgame,random 17,sink_window 17,20,-0.1220,-0.1571,-0.0920,20
 45-60,matrixgame,random readmit 9,sink_window 9,20,-0.1338,-0.1603,-0.1082,20
+45-60,matrixgame,random2 readmit 9,sink_window 9,20,-0.1047,-0.1375,-0.0715,19
 45-60,matrixgame,stratified readmit 9,sink_window 9,20,-0.0784,-0.1364,-0.0002,17
 45-60,matrixgame,view_overlap 9,sink_window 9,20,-0.0201,-0.0349,-0.0055,14
 45-60,matrixgame,view_overlap 17,sink_window 17,20,-0.1736,-0.2096,-0.1399,20
@@ -44,8 +53,15 @@ chunks,model,a,b,scenes,diff_mean,ci_lo,ci_hi,a_closer
 45-60,matrixgame,view_overlap readmit 9,even readmit 9,20,-0.0132,-0.0664,0.0241,11
 45-60,matrixgame,view_overlap readmit 9,stratified readmit 9,20,-0.0304,-0.1137,0.0229,8
 45-60,matrixgame,view_overlap readmit 9,random readmit 9,20,0.0251,0.0005,0.0516,6
+45-60,matrixgame,view_overlap readmit 9,random2 readmit 9,20,-0.0040,-0.0447,0.0271,10
 45-60,matrixgame,even readmit 9,stratified readmit 9,20,-0.0171,-0.0503,0.0040,11
 45-60,matrixgame,even readmit 9,random readmit 9,20,0.0383,0.0107,0.0758,6
+45-60,matrixgame,even readmit 9,random2 readmit 9,20,0.0092,-0.0072,0.0286,10
 45-60,matrixgame,stratified readmit 9,random readmit 9,20,0.0555,0.0110,0.1247,6
+45-60,matrixgame,stratified readmit 9,random2 readmit 9,20,0.0264,-0.0048,0.0744,8
+45-60,matrixgame,random readmit 9,random2 readmit 9,20,-0.0291,-0.0504,-0.0104,18
 45-60,matrixgame,random readmit 9,random 9,20,-0.1053,-0.1346,-0.0757,19
 45-60,matrixgame,view_overlap readmit 9,view_overlap 9,20,-0.0887,-0.1203,-0.0589,18
+45-60,matrixgame,view_overlap readmit 9,random 1-2 mean readmit 9,20,0.0105,-0.0204,0.0383,6
+45-60,matrixgame,even readmit 9,random 1-2 mean readmit 9,20,0.0238,0.0029,0.0512,9
+45-60,matrixgame,stratified readmit 9,random 1-2 mean readmit 9,20,0.0409,0.0037,0.1004,7

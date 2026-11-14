@@ -10,6 +10,7 @@ chunks,model,kind,policy,budget,scenes,lpips_mean,ci_lo,ci_hi,q25,q75,onset_medi
 18-60,matrixgame,random,view_overlap-k4-rankrandom-sink1-window4,9.0000,20,0.4896,0.4207,0.5511,0.3531,0.5909,10.0000,20,9.9148,1.5600
 18-60,matrixgame,random,view_overlap-k8-rankrandom-sink1-window8,17.0000,20,0.2817,0.2453,0.3153,0.2259,0.3407,18.0000,20,20.9441,0.8977
 18-60,matrixgame,random readmit,view_overlap-k4-rankrandom-readmitTrue-sink1-window4,9.0000,20,0.4132,0.3404,0.4760,0.2969,0.5293,10.0000,20,14.1004,1.3167
+18-60,matrixgame,random2 readmit,view_overlap-k4-policy_seed1-rankrandom-readmitTrue-sink1-window4,9.0000,20,0.4378,0.3638,0.5039,0.4201,0.5322,10.0000,20,12.5879,1.3951
 18-60,matrixgame,sink_window,sink_window-sink1-window2,3.0000,20,0.6559,0.6303,0.6798,0.6234,0.6978,4.0000,20,,2.0898
 18-60,matrixgame,sink_window,sink_window-sink1-window4,5.0000,20,0.6059,0.5664,0.6415,0.5534,0.6658,6.0000,20,,1.9306
 18-60,matrixgame,sink_window,sink_window-sink1-window8,9.0000,20,0.5106,0.4498,0.5639,0.4225,0.5967,10.0000,20,,1.6268
@@ -28,6 +29,7 @@ chunks,model,kind,policy,budget,scenes,lpips_mean,ci_lo,ci_hi,q25,q75,onset_medi
 45-60,matrixgame,random,view_overlap-k4-rankrandom-sink1-window4,9.0000,20,0.5326,0.4652,0.5935,0.4235,0.6413,10.0000,20,13.1743,1.7908
 45-60,matrixgame,random,view_overlap-k8-rankrandom-sink1-window8,17.0000,20,0.3915,0.3442,0.4365,0.3148,0.4669,18.0000,20,21.7043,1.3164
 45-60,matrixgame,random readmit,view_overlap-k4-rankrandom-readmitTrue-sink1-window4,9.0000,20,0.4272,0.3605,0.4853,0.3429,0.5223,10.0000,20,20.2049,1.4366
+45-60,matrixgame,random2 readmit,view_overlap-k4-policy_seed1-rankrandom-readmitTrue-sink1-window4,9.0000,20,0.4563,0.3928,0.5126,0.3855,0.5273,10.0000,20,19.0613,1.5345
 45-60,matrixgame,sink_window,sink_window-sink1-window2,3.0000,20,0.6554,0.6231,0.6834,0.6338,0.7075,4.0000,20,,2.2038
 45-60,matrixgame,sink_window,sink_window-sink1-window4,5.0000,20,0.6138,0.5817,0.6440,0.5692,0.6620,6.0000,20,,2.0641
 45-60,matrixgame,sink_window,sink_window-sink1-window8,9.0000,20,0.5611,0.5039,0.6125,0.4881,0.6326,10.0000,20,,1.8867
