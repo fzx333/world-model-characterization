@@ -139,3 +139,47 @@ def test_view_overlap_readmit_picks_from_all_history():
         cache = vo.select([m for m in _cache(step) if m.idx in set(cache) | {step - 1}], step)
     assert 3 not in cache
     assert vo.select(_cache(9), 9) == [0, 3, 7, 8]
+
+
+# ---------------------------------------------------------------- coverage (RQ3 phase B stage 3)
+
+def _cov(**kw):
+    p = build_policy({"name": "coverage", **kw})
+    p.reset(_turn_loop(), seed=0)
+    return p
+
+
+def test_coverage_k0_is_sink_window():
+    sw = build_policy({"name": "sink_window", "sink": 1, "window": 3})
+    for spread in ("even", "stratified"):
+        cov = _cov(sink=1, window=3, k=0, spread=spread)
+        for step in range(1, 13):
+            assert cov.select(_cache(step), step) == sw.select(_cache(step), step)
+
+
+def test_coverage_even_takes_the_middle_of_each_stratum():
+    # step 21, window 4: older candidates 1..16 (16 chunks), 4 strata of 4: 1-4, 5-8, 9-12, 13-16
+    assert _cov(sink=1, window=4, k=4).select(_cache(21), 21) == [0, 3, 7, 11, 15, 17, 18, 19, 20]
+    # uneven split, 10 candidates (1..10) in 3 strata [0, 3), [3, 6), [6, 10): positions 1, 4, 8
+    assert _cov(sink=1, window=2, k=3).select(_cache(13), 13) == [0, 2, 5, 9, 11, 12]
+
+
+def test_coverage_stratified_one_per_stratum_and_seeded():
+    a, b = _cov(sink=1, window=4, k=4, spread="stratified"), _cov(sink=1, window=4, k=4, spread="stratified")
+    picks = []
+    for _ in range(20):
+        sa = a.select(_cache(41), 41)
+        assert sa == b.select(_cache(41), 41)
+        extra = [i for i in sa if 0 < i < 37]                  # candidates 1..36, strata of 9
+        assert [(i - 1) // 9 for i in extra] == [0, 1, 2, 3]
+        picks.append(tuple(extra))
+    assert len(set(picks)) > 1                                 # redrawn every step
+
+
+def test_coverage_short_history_keeps_all():
+    assert _cov(sink=1, window=2, k=2, spread="stratified").select(_cache(4), 4) == [0, 1, 2, 3]
+
+
+def test_coverage_rejects_unknown_spread():
+    with pytest.raises(ValueError):
+        build_policy({"name": "coverage", "spread": "log"})

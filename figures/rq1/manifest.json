@@ -1,7 +1,7 @@
 {
-  "fingerprint": "2b232d3a8dea244e89bca2fdd2ac757675a0d4bd7b21d0546ef4eaa2409d12c9",
-  "built_at": "2026-11-07T20:52:10+00:00",
-  "git_commit": "75154e5",
+  "fingerprint": "74bd9ff04cf467cc167c74ca362af8160a787cbb9de795c4c519d61d479b1fce",
+  "built_at": "2026-11-14T01:42:28+00:00",
+  "git_commit": "8987dc2",
   "script": "rq1_scaling",
   "runs": [
     "hyworld/rq1_case_a_x300/native/clean-seed0",

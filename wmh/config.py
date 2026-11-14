@@ -134,32 +134,34 @@ def expand_experiment(path: str | Path) -> list[RunSpec]:
     models = [resolve("models", m) for m in exp["models"]]
     workloads = [resolve("workloads", w) for w in exp["workloads"]]
     # A policy entry may carry `workloads: [..]` to run on only those of the experiment's workloads
-    # (e.g. a regression check on 2 scenes). It is not a policy parameter: it is left out of the tag.
+    # (e.g. a regression check on 2 scenes), and `seeds: [..]` to run with those seeds instead of the
+    # experiment's (e.g. a different-seed reference). Neither is a policy parameter: both are left out of the tag.
     policies = []
     for entry in exp["policies"]:
         cfg = resolve("policies", entry)
         only = cfg.pop("workloads", None)
+        seeds = cfg.pop("seeds", exp.get("seeds", [0]))
         if only is not None:
             unknown = set(only) - {w["name"] for w in workloads}
             assert not unknown, f"policy {cfg['name']}: workloads {sorted(unknown)} not in the experiment"
-        policies += [(p, only) for p in expand_sweep(cfg)]
+        policies += [(p, only, seeds) for p in expand_sweep(cfg)]
 
     specs = []
-    for model, workload, (policy, only), seed, mode in itertools.product(
-        models, workloads, policies, exp.get("seeds", [0]), exp.get("modes", ["clean"])
-    ):
+    for model, workload, (policy, only, seeds) in itertools.product(models, workloads, policies):
         # A model without an external cache hook (e.g. HY-World) only runs its native policy.
         if policy["name"] not in model.get("supported_policies", [policy["name"]]):
             continue
         if only is not None and workload["name"] not in only:
             continue
-        specs.append(RunSpec(exp["name"], model, workload, policy, seed, mode,
-                             exp.get("output_root", "runs"), exp.get("options", {})))
+        for seed, mode in itertools.product(seeds, exp.get("modes", ["clean"])):
+            specs.append(RunSpec(exp["name"], model, workload, policy, seed, mode,
+                                 exp.get("output_root", "runs"), exp.get("options", {})))
     return specs
 
 
 def filter_specs(specs: list[RunSpec], filters: list[str]) -> list[RunSpec]:
-    """Keep specs matching every `key=value` (keys: model, workload, policy, mode, seed)."""
+    """Keep specs matching the `key=value` filters (keys: model, workload, policy, mode, seed): every key
+    must match, and a key given more than once matches any of its values (`policy=a`, `policy=b`)."""
     getters = {
         "model": lambda s: s.model_name,
         "workload": lambda s: s.workload_name,
@@ -167,7 +169,10 @@ def filter_specs(specs: list[RunSpec], filters: list[str]) -> list[RunSpec]:
         "mode": lambda s: s.mode,
         "seed": lambda s: str(s.seed),
     }
+    wanted: dict[str, set[str]] = {}
     for f in filters:
         key, value = f.split("=", 1)
-        specs = [s for s in specs if getters[key](s) == value]
+        wanted.setdefault(key, set()).add(value)
+    for key, values in wanted.items():
+        specs = [s for s in specs if getters[key](s) in values]
     return specs

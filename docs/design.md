@@ -57,7 +57,7 @@ analysis/rq*.py             -> figures/
 **`CachePolicy`** (`wmh/policies/base.py`) — `select(cached, step) -> idx to keep`. Any external policy
 can take `readmit: true` (in the config, kept in the tag): evicted chunks go to host memory, `select` sees cached + offloaded
 chunks, and `apply_policy` restores the offloaded ones it keeps, at their original positions and in session order.
-Policies: `native`, `full`, `sink_window`, `ctx_sources` (HY-World context ablation), `view_overlap` (RQ3 phase B) (done); `attn_topk` (stub, dropped).
+Policies: `native`, `full`, `sink_window`, `ctx_sources` (HY-World context ablation), `view_overlap`, `coverage` (RQ3 phase B) (done); `attn_topk` (stub, dropped).
 
 **Runner loop** (`wmh/core/runner.py`), per chunk:
 read cache (+ offloaded, with `readmit`) → `policy.select` → reset peak memory → [timed: `apply_policy`
@@ -288,13 +288,19 @@ Results so far (all three models, B200):
   `sink_window` (≈ `sink_window` at 19-20), but view choice is no better than random (+0.025 [0.001, 0.052]): matching views
   concentrates the slots (95% keep c-20 and c-40), random keeps a spread. Cost: 37 GiB host, `kv_swap` 46 / 60 ms median (+10 / 16%
   chunk time; 17.8 ms per 619 MiB offload, ~13-14 ms per restore) ([rq3](results/rq3.md#phase-b-stage-2-re-admission-matrix-game-budget-9-b200-2026-11-12))
+- RQ3 phase B stage 3, Matrix-Game budget 9 (60 runs): `coverage` policy readmit (k slots evenly spaced / one random per age stratum)
+  is no better than `view_overlap` readmit and slightly worse than `random` readmit (0.466 / 0.483 vs 0.427, chunks 45-60); all four
+  re-admission rules within ~one budget doubling (eq. `sink_window` 18-20), so the selection rule barely matters and "spread beats
+  match" is withdrawn. `even` is cheapest (43 ms `kv_swap`, 1.6 restores/chunk). Seed-1 `full` is *not* a ceiling: 0.30 to the seed-0
+  reference, below every budget <= 17 (truncated context drifts beyond seed spread; only 1+32 stays within)
+  ([rq3](results/rq3.md#phase-b-stage-3-coverage-policies-and-the-seed-1-ceiling-matrix-game-budget-9-b200-2026-11-13))
 
 In progress:
 - H100 (CS cluster): upstream demo + parity test queued as of 2026-10-21, not yet run there.
 
 TODO (stubs raise `NotImplementedError`):
 - RQ3 phase B, next ([plan](results/rq3.md#phase-b-plan-view_overlap-vs-sink_window-at-equal-budget-2026-11-11-not-run)):
-  Matrix-Game seed-1 ceiling (20 runs); a coverage policy (spread over history) vs `random` readmit at 9; LingBot only at budget 17
+  LingBot only at budget 17
 - Third-person (orbit) camera paths for WBench cases
 - `eval/wbench_metrics.py` (WBench needs SAM2 / MegaSAM / Depth-Anything weights and a VLM API
   key for some metrics; decide which consistency metrics we need before wiring them)
@@ -324,5 +330,6 @@ Placeholders to fill:
    time linear in session length); ~~HY-World RQ2~~ (done: long-gap revisit advantage, mostly not from the retrieved
    view; camera following differs by model). ~~HY-World context ablation~~ (done: retrieval and
    recent chunks, not chunk 0). RQ3 phase A ~~runs~~ (all 60), ~~analysis~~ (done: mass diffuse beyond the last 1-2 chunks, tracks view overlap,
-   weak case for `attn_topk`). ~~Plan RQ3 phase B~~ (`view_overlap` vs `sink_window`, fidelity to full history); ~~stage 0 gates~~ (fidelity has range in Matrix-Game, little in LingBot; view picks keep no more mass). ~~Matrix-Game pilot~~ (older chunks beat recent ones at equal budget; view choice matters only at 17). ~~Re-admission at 9~~ (≈ 2x the GPU cache, but random retrieval as good as view-based). Next: coverage-based policy, seed-1 ceiling; camera following for Matrix-Game; WBench quality metrics to check what
+   weak case for `attn_topk`). ~~Plan RQ3 phase B~~ (`view_overlap` vs `sink_window`, fidelity to full history); ~~stage 0 gates~~ (fidelity has range in Matrix-Game, little in LingBot; view picks keep no more mass). ~~Matrix-Game pilot~~ (older chunks beat recent ones at equal budget; view choice matters only at 17). ~~Re-admission at 9~~ (≈ 2x the GPU cache, but random retrieval as good as view-based). ~~Coverage policy, seed-1 ceiling~~ (selection rule barely matters
+   with re-admission; seed spread 0.30 sits below every budget <= 17). Next: draw-to-draw variability of `random` readmit; camera following for Matrix-Game; WBench quality metrics to check what
    dropping chunk 0 costs beyond revisits.

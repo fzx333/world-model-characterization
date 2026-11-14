@@ -47,6 +47,24 @@ def test_policy_entry_restricted_to_workloads():
     sw = filter_specs(specs, ["policy=sink_window-sink1-window8"])
     assert sorted(s.workload_name for s in sw) == ["rq2_loop_5", "rq2_loop_72"]
     assert all("workloads" not in s.policy for s in specs)   # not a policy parameter: same tag as rq2_sweep
-    assert len(specs) == 6 * 20 + 2 * 2   # stage 1 + stage 2 (readmit), each with 2 regression repeats
+    # stage 1 + stage 2 (readmit), each with 2 regression repeats; stage 3: coverage x 2 + the seed-1 ceiling
+    assert len(specs) == 6 * 20 + 2 * 2 + 3 * 20
     assert len(filter_specs(specs, ["policy=sink_window-readmitTrue-sink1-window8"])) == 2
     assert len({s.run_id for s in specs}) == len(specs)
+
+
+def test_policy_entry_with_own_seeds():
+    specs = expand_experiment(CONFIG_ROOT / "experiments" / "rq3_retention.yaml")
+    full = filter_specs(specs, ["policy=full"])
+    assert len(full) == 20 and {s.seed for s in full} == {1}
+    assert all("seeds" not in s.policy for s in specs)   # not a policy parameter: tag `full`, as in rq2_sweep
+    assert {s.seed for s in specs if s.policy["name"] != "full"} == {0}
+
+
+def test_repeated_filter_key_is_or():
+    specs = expand_experiment(CONFIG_ROOT / "experiments" / "rq3_retention.yaml")
+    stage3 = filter_specs(specs, ["model=matrixgame", "policy=full",
+                                  "policy=coverage-k4-readmitTrue-sink1-spreadeven-window4",
+                                  "policy=coverage-k4-readmitTrue-sink1-spreadstratified-window4"])
+    assert len(stage3) == 3 * 20
+    assert filter_specs(specs, ["model=lingbot", "policy=full"]) == []

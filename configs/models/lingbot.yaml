@@ -15,4 +15,4 @@ intrinsics: [416.0, 416.0, 416.0, 240.0]
 # (examples/lingbot/generate_from_json_fast.py); upstream examples move 0.02-0.65/frame.
 move_step: 0.3
 compile: false       # must be false in instrumented mode
-supported_policies: [native, full, sink_window, attn_topk, view_overlap]
+supported_policies: [native, full, sink_window, attn_topk, view_overlap, coverage]

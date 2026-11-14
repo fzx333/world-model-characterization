@@ -13,4 +13,4 @@ compile_vae_decoder: true   # as inference.py (max-autotune-no-cudagraphs); the 
 cam_value: 0.1
 # Nominal translation per video frame for cached-chunk poses (view_overlap); same as LingBot.
 move_step: 0.3
-supported_policies: [native, full, sink_window, attn_topk, view_overlap]
+supported_policies: [native, full, sink_window, attn_topk, view_overlap, coverage]

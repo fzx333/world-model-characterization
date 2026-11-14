@@ -723,3 +723,132 @@ commanded overlap in Matrix-Game) and RQ2 (no long-gap revisit advantage at any 
   the late plateau may compress differences.
 - Next candidates: a coverage-based policy (e.g. evenly spaced or stratified by age) at 9 to test "spread beats match" directly;
   `random` readmit at 17; the seed-1 ceiling.
+
+## Phase B stage 3: coverage policies and the seed-1 ceiling, Matrix-Game budget 9 (B200, 2026-11-13)
+
+**Question.** Stage 2 found `random` readmit as good as or better than `view_overlap` readmit. Its k slots spread over all of
+history (median age 29.5); `view_overlap`'s sit on the two positions one and two laps back. Is a guaranteed spread over history
+what keeps Matrix-Game close to its full-history session, and does it beat a random one? Separately: how far is an unrelated
+session (the ceiling the plan asked for), i.e. how much of the late LPIPS range is left above budget 9?
+
+**Policy** (`wmh/policies/coverage.py`, `coverage(sink, window, k, spread)`): the same sink + window slots as `sink_window` /
+`view_overlap` (shared helper `sink_window_slots`), plus k older chunks. The older candidates (oldest first; with `readmit`,
+every past chunk outside sink and window) are split into k contiguous strata of equal size, and one chunk is kept per stratum:
+- `spread: even`: the middle chunk of each stratum (deterministic, evenly spaced over history);
+- `spread: stratified`: a uniformly random chunk of each stratum (seeded by the session seed, redrawn every step).
+
+`random` (stage 2) is the unstratified draw, so `random` → `stratified` → `even` separates "a guaranteed spread" from
+"randomness". With k = 0 it is `sink_window` (test). Without `readmit` the strata cover only what is still cached, so it is
+only run with re-admission.
+
+**Runs.** `rq3_retention.yaml` gains `coverage` 1+4+4 `readmit: true`, `spread: [even, stratified]` (40 runs: 20 loops, seed 0,
+clean) and `full` with `seeds: [1]` on the 20 loops (the ceiling; a policy entry can now carry its own `seeds`, kept out of
+the tag like `workloads`). 6 shards of 10 (`run.py --filter policy=A --filter policy=B ... --shard I/6`; a repeated filter key
+now means any of its values, so the split doesn't depend on which runs are already DONE), jobs 22958569-74, each after
+`tests/test_kv_swap_matrixgame.py`; scored by job 22958575 (`evaluate.py --scorers fidelity --ref-root runs/rq2_sweep`, then the
+same with `--ref-seed 0` for the seed-1 runs). `analysis/rq3_retention.py`: kinds `even` / `stratified` (+ " readmit"),
+paired with `sink_window`, `random` and `view_overlap` at the same budget and re-admission setting; `fidelity_ceiling.csv` and
+`norm_mean` = (F - floor) / (ceiling - floor) in `fidelity_summary.csv`; `dist_to_kept_mean` in `retention_slots.csv` (mean
+over past chunks of the distance to the nearest kept chunk); `fidelity.png` gains the ceiling (rows 1-2) and a fourth row,
+re-admission kinds minus `random` readmit per chunk.
+
+**Decision rule (fixed before the runs; chunks 45-60, paired over the 20 scenes, bootstrap 95% CI):**
+- "Spread, not view match" holds if both coverage arms beat `view_overlap` readmit (Δ < 0, CI excludes 0) and neither is worse
+  than `random` readmit (CI not above 0).
+- "A guaranteed spread beats a random one" if `even` or `stratified` readmit beats `random` readmit (CI excludes 0).
+- Otherwise: the slots' spread doesn't explain stage 2, and `random`'s edge over `view_overlap` comes from something else
+  (e.g. churn, i.e. drawing a fresh set each step).
+
+All 60 runs complete (61 chunks each); 6 shards of 12.6-16.5 min (~1.4 B200-hours), scoring 2.2 min. `figures/rq3_retention/`
+rebuilt (`make_figures.py`; `style.finish` now caps the header space in inches, so the tall figure has no gap under the legend,
+and every other figure re-rendered byte-identical).
+
+**The "ceiling" is not a ceiling** (`fidelity_ceiling.csv`, dashed line in `fidelity.png` rows 1-2). Matrix-Game `full` seed 1
+vs seed 0: LPIPS 0.04 at chunk 0 (different noise from the first chunk, PSNR <= 32.6 dB), up to ~0.38-0.40 at chunks 10-20,
+then *down* to 0.29 at chunk 60. Mean 0.297 [0.228, 0.358] over chunks 45-60 (0.314 over 18-60); per scene 0.02-0.51, < 0.06 in
+3 scenes (`rq2_loop_72`, `_87`, `_91`). A re-roll of the noise **with full history** stays closer to the reference than
+`sink_window` 1+8 **with the same noise** in 19/20 scenes, and closer than every policy at budget <= 17 on average:
+
+| chunks 45-60 | `sink_window` 3 / 5 / 9 / 17 / 33 | budget 17: `view_overlap` / `random` | budget 9 readmit: `random` / `view_overlap` / `even` / `stratified` |
+|---|---|---|---|
+| LPIPS | 0.655 / 0.614 / 0.561 / 0.514 / 0.182 | 0.340 / 0.392 | 0.427 / 0.452 / 0.466 / 0.483 |
+| ÷ seed spread (`norm_mean`) | 2.20 / 2.06 / 1.89 / 1.73 / 0.61 | 1.14 / 1.32 | 1.44 / 1.52 / 1.57 / 1.62 |
+
+- With full history, two seeds of the same session (same image, same actions) stay ~0.3 apart and converge a little over the laps,
+  consistent with the history anchoring them to the scene. A truncated context does more than perturb the session: it drifts to
+  frames that full history would not produce under *any* noise. Only `sink_window` 1+32 (0.18) is within the seed spread.
+- So the late plateau (~0.55-0.65) is not "as far as an unrelated session", and the earlier caveat that a ceiling might compress
+  differences at small budgets doesn't apply: there is room above the seed spread at every budget <= 17.
+- `norm_mean` is therefore read as the distance in units of seed spread (1 = as far as a full-history re-roll), not as a fraction
+  of the way to an unrelated session. As a quality yardstick: no policy at budget <= 17 gets within the seed spread; the closest
+  is `view_overlap` 17 (1.14).
+
+**Coverage results** (budget 9, re-admission; `fidelity_summary.csv`, `fidelity_pairs.csv`):
+
+| budget 9 readmit | LPIPS 45-60 | eq. `sink_window` budget | Δ vs `sink_window` 9 | Δ vs `random` readmit (scenes closer) |
+|---|---|---|---|---|
+| `random` (stage 2) | 0.427 | 20.2 | -0.134 [-0.160, -0.108], 20/20 | |
+| `view_overlap` (stage 2) | 0.452 | 19.2 | -0.109 [-0.147, -0.073], 18/20 | +0.025 [+0.001, +0.052], 6/20 |
+| **`even`** | **0.466** | **18.7** | -0.096 [-0.139, -0.046], 17/20 | **+0.038 [+0.011, +0.076], 6/20** |
+| **`stratified`** | **0.483** | **18.1** | -0.078 [-0.136, -0.000], 17/20 | **+0.056 [+0.011, +0.125], 6/20** |
+
+| other pairs (chunks 45-60) | Δ | scenes `a` closer |
+|---|---|---|
+| `view_overlap` readmit - `even` readmit | -0.013 [-0.066, +0.024] | 11/20 |
+| `view_overlap` readmit - `stratified` readmit | -0.030 [-0.114, +0.023] | 8/20 |
+| `even` readmit - `stratified` readmit | -0.017 [-0.050, +0.004] | 11/20 |
+| (chunks 18-60) `even` / `stratified` readmit - `random` readmit | +0.018 [-0.003, +0.045] / +0.030 [-0.005, +0.087] | 12/20, 11/20 |
+
+**Decision rule:**
+- "Spread, not view match": **not supported**. Neither coverage arm beats `view_overlap` readmit (both CIs include 0, and the
+  point estimates favour `view_overlap`).
+- "A guaranteed spread beats a random one": **no, the reverse**. Both coverage arms are *further* from the reference than `random`
+  readmit in the decision window (CIs exclude 0, narrowly: lower bounds +0.011), though not over chunks 18-60.
+- So by the rule, the slots' spread does not explain stage 2. Churn doesn't either: `stratified` redraws every step like `random`
+  (2.6 vs 2.7 restores per chunk) and is the worst of the four.
+
+**What the k slots hold** (`retention_slots.csv`, chunks 45-60; `dist_to_kept_mean` = mean over past chunks of the distance to
+the nearest kept chunk, lower = better covered):
+
+| budget 9 readmit | median age of k | keeps c-20 / any c-22..c-18 / c-40 | `dist_to_kept_mean` | restored per chunk | LPIPS 45-60 |
+|---|---|---|---|---|---|
+| `random` | 29.5 | 6% / 31% / 6% | 3.45 | 3.7 | 0.427 |
+| `view_overlap` | 22 | 95% / 96% / 95% | 2.94 | 3.6 | 0.452 |
+| `even` | 27 | 13% / 56% / 6% | **2.40** | 2.0 | 0.466 |
+| `stratified` | 27 | 6% / 44% / 0% | 3.03 | 3.5 | 0.483 |
+
+Coverage as measured doesn't predict fidelity: `even` covers history best and `random` worst, and their fidelity ranks the other
+way round. (Restores per chunk here are over chunks 45-60, where history is longest; the cost table below averages chunks 2-60.)
+
+**How big are these differences?** The four re-admission rules span 0.427-0.483 (0.056), about one `sink_window` doubling
+(0.048-0.053), and all sit at an equivalent `sink_window` budget of 18-20. Re-admission itself is worth 0.08-0.13 over
+`sink_window` 9. `random` and `stratified` draw every slot from the same uniform distribution over ages; the only difference is
+that `stratified` never puts two picks in the same quarter of history. That this alone separates them by 0.056 (CI excluding 0)
+suggests the ranking among re-admission rules is near the variability of *which* chunks happen to be drawn. Also, these are 6
+unadjusted pairwise comparisons, and the two that exclude 0 do so narrowly. The stage 2 reading ("random's spread beats view
+match") is withdrawn: **with re-admission at budget 9, reaching back into history matters; which 4 chunks are brought back
+matters about as much as one budget doubling or less, and no rule tried beats random**.
+
+**Cost** (`retention_cost.csv`, chunks 2-60):
+
+| budget 9 readmit | median chunk | median `kv_swap` (p95) | restored per chunk | ms per restore |
+|---|---|---|---|---|
+| `even` | 413 ms | 43.4 (69.7) ms | 1.6 | 13.5 |
+| `view_overlap` | 416 ms | 45.8 (70.5) ms | 1.8 | 13.3 |
+| `stratified` | 426 ms | 57.5 (81.4) ms | 2.6 | 13.9 |
+| `random` | 438 ms | 59.6 (82.1) ms | 2.7 | 14.1 |
+
+Same GPU memory (6.04 GiB KV, 17.4 GiB peak) and host pool (33.2 GiB K/V at chunk 60) for all. `even` churns least: its strata
+boundaries move by under one chunk per step, so most picks stay put. It needs no poses and is known before the chunk, so it could
+be prefetched. For reference, `full` (seed 1): 707 ms median chunk, 36.9 GiB KV, 48.2 GiB peak.
+
+**What it means.**
+- Fidelity at budget 9 with re-admission is decided by reaching back at all, not by the selection rule; random is nominally best,
+  and neither view matching nor even coverage improves on it. As a design choice, pick the rule on cost: `even` is deterministic,
+  pose-free, prefetchable and the cheapest (-16 ms per chunk of swaps vs `random`) at fidelity within the CI of `view_overlap`
+  readmit.
+- Every budget <= 17 drifts further from the full-history session than a re-roll of the noise would; only 1+32 stays within the
+  seed spread. "How faithful" is better reported in seed-spread units (`norm_mean`) than against an unrelated-session ceiling.
+- Next candidates: a second `random` readmit draw with a policy RNG independent of the generation seed (a `policy_seed`
+  parameter; 20 runs), to measure draw-to-draw variability directly and tell whether 0.03-0.06 between rules is above it;
+  `random` readmit at 17; LingBot only at 17.

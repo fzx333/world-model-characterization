@@ -22,7 +22,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("experiment")
     ap.add_argument("--filter", action="append", default=[], metavar="KEY=VALUE",
-                    help="keys: model, workload, policy, mode, seed (repeatable)")
+                    help="keys: model, workload, policy, mode, seed (repeatable; a repeated key = any of its values)")
     ap.add_argument("--index", type=int, help="run only the i-th spec (SLURM array task)")
     ap.add_argument("--shard", metavar="I/N",
                     help="run every N-th spec starting at I, in one process (one model load and, for "

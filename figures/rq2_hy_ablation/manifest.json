@@ -1,7 +1,7 @@
 {
-  "fingerprint": "1cc92b8b598d3e0eeec8cc949c3492d273cf1972d4963e0cb4839ed8c6e5d733",
-  "built_at": "2026-11-09T14:35:23+00:00",
-  "git_commit": "a620d03",
+  "fingerprint": "87584e1241f9a4d43fd37f64dc382d44736a9e572295611b90d20d9c3ed69f53",
+  "built_at": "2026-11-14T01:49:31+00:00",
+  "git_commit": "8987dc2",
   "script": "hy_ablation",
   "runs": [
     "hyworld/rq2_loop_102/ctx_sources-recent0-retrieved0-sink0/clean-seed0",

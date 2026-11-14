@@ -14,6 +14,13 @@
 #   budget  9: view_overlap 1+4+4 readmit, overlap and random
 # Regression: sink_window 1+8 readmit on the same 2 loops selects exactly what sink_window does (sink and
 # window are always resident), so it must reproduce rq2_sweep within decode noise through the offload path.
+#
+# Stage 3, coverage (stage 2 found random readmit >= view_overlap readmit, with random's k slots spread over
+# all of history and view_overlap's on two past positions): does a guaranteed spread beat a random one?
+#   budget  9: coverage 1+4+4 readmit, spread even (middle chunk of each of k equal age strata) and
+#              stratified (a random chunk of each stratum); vs view_overlap / random readmit above
+# Ceiling: Matrix-Game `full` with seed 1 (a fully independent session), scored against the seed-0 `full`
+# reference (`evaluate.py --scorers fidelity --ref-root runs/rq2_sweep --ref-seed 0`).
 name: rq3_retention
 models: [matrixgame]
 workloads: [rq2_loop_5, rq2_loop_53, rq2_loop_73, rq2_loop_78, rq2_loop_88,
@@ -27,5 +34,7 @@ policies:
   - {name: sink_window, sink: 1, window: 8, workloads: [rq2_loop_5, rq2_loop_72]}
   - {name: view_overlap, sink: 1, window: 4, k: 4, rank: [overlap, random], readmit: true}
   - {name: sink_window, sink: 1, window: 8, readmit: true, workloads: [rq2_loop_5, rq2_loop_72]}
+  - {name: coverage, sink: 1, window: 4, k: 4, spread: [even, stratified], readmit: true}
+  - {name: full, seeds: [1]}
 seeds: [0]
 modes: [clean]

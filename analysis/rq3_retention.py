@@ -8,7 +8,7 @@ between a run's chunk-end frame and the same session (model, workload, seed) und
 (LingBot `sink_window` 1 + 32, Matrix-Game `full`). `runs` plus `baseline_runs` (the `rq2_sweep` budgets)
 are pooled, so phase B policies sit on the `sink_window` curve. Loops only (every chunk has a keyframe).
 
-Budget = past chunks kept: `sink_window` 1 + w, `view_overlap` 1 + w + k, Matrix-Game `native` 1 (its
+Budget = past chunks kept: `sink_window` 1 + w, `view_overlap` / `coverage` 1 + w + k, Matrix-Game `native` 1 (its
 previous chunk), `full` / LingBot `native` all of them (LingBot's OOM at chunk 38, so only chunks 34-37
 differ from the 1 + 32 reference).
 
@@ -17,7 +17,11 @@ every budget; 18 = after the largest phase B budget, 17, starts evicting) and `l
 budget has diverged, so a larger budget's later onset doesn't count; the phase B decision window). Per scene
 the mean LPIPS over the window, then mean and bootstrap 95% CI over scenes. Floor: the phase A capture replays
 (`floor_runs`, same latents) against their clean twins: 0 for LingBot (bit-exact), Matrix-Game's VAE decode
-noise between processes.
+noise between processes. "Ceiling" (the plan's name): the reference policy with a different seed (`full` seed 1,
+in `runs`) scored against the seed-0 reference. It turned out *not* to be an upper bound: with full history the two
+seeds stay close (Matrix-Game ~0.30 late, below every budget <= 17), so it measures the seed-to-seed spread of the
+full-history session, and `norm_mean` = (mean - floor) / (ceiling - floor) is the distance in units of that spread
+(> 1 = further from the reference than a re-roll of the noise with full history).
 
 Runs in `runs` that repeat a `baseline_runs` session (same model, workload, policy, seed: the stage 1
 regression runs) are left out of the analysis, the baseline's copy is used; scored against that copy
@@ -30,15 +34,21 @@ regression runs) are left out of the analysis, the baseline's copy is used; scor
                           `onset_lpips`), and for phase B policies the equivalent `sink_window` budget (where
                           their mean falls on the `sink_window` curve, log-interpolated)
   fidelity_pairs.csv      per window: paired differences between neighbouring `sink_window` budgets, each
-                          `view_overlap` / `random` vs `sink_window` at the same budget, `view_overlap` vs `random`
+                          phase B policy vs `sink_window` at the same budget, every pair of phase B policies with
+                          the same budget and re-admission setting, and re-admission vs irreversible
   fidelity_floor.csv      per model: LPIPS / PSNR of the capture replays vs their clean twins
+  fidelity_ceiling.csv    per window x model: LPIPS of the seed-1 reference to the seed-0 one (mean, CI over scenes);
+                          the seed spread of the full-history session, not a maximum (see above)
   fidelity_regression.csv per repeated session: LPIPS / PSNR to its baseline copy (max over chunks)
-  retention_slots.csv     what the k extra slots hold in the late window (age, one lap back), per policy
+  retention_slots.csv     what the k extra slots hold in the late window (age, one lap back, how far a past
+                          chunk is from the nearest kept one), per policy
   retention_cost.csv      KV / peak memory, chunk time, and for re-admission runs (stage 2) `kv_swap` time
                           (split into ms per chunk offloaded / restored) and host memory
 
-Re-admission runs (policy `readmit: true`, stage 2) are their own kinds, "view_overlap readmit" / "random
-readmit", paired with `sink_window`, each other, and their irreversible counterpart at the same budget.
+Phase B kinds: `view_overlap` (rank overlap), `random` (view_overlap rank random), `even` / `stratified`
+(`coverage` spread even / stratified, stage 3). Re-admission runs (policy `readmit: true`, stage 2) are their own
+kinds, e.g. "random readmit", paired with `sink_window`, each other, and their irreversible counterpart at the
+same budget.
 `sink_window` with `readmit` selects exactly what it does without, so those runs are regression repeats of
 the baseline session (through the offload path).
 """
@@ -62,7 +72,12 @@ from wmh.config import PROJECT_ROOT
 from wmh.eval.fidelity import REF_POLICY
 
 MODELS = ["lingbot", "matrixgame"]
-PHASE_B = ["view_overlap", "random", "view_overlap readmit", "random readmit"]
+_KINDS = ["view_overlap", "even", "stratified", "random"]       # pair order: a - b for a listed before b
+PHASE_B = _KINDS + [f"{k} readmit" for k in _KINDS]
+# row 2 marker and x nudge (log axis), row 3-4 dash per kind (re-admission: hollow marker, ink line)
+KIND_STYLE = {"view_overlap": ("D", 1.06, "-"), "random": ("s", 1 / 1.06, (0, (3, 2))),
+              "even": ("^", 1.19, (0, (1, 1.5))), "stratified": ("v", 1 / 1.19, (0, (5, 1.5, 1, 1.5)))}
+NUDGE_READMIT = 1.07    # extra x nudge for re-admission markers
 LAP = 20   # chunks per lap on the rq2 loops (a still chunk + 3 laps = 61)
 N_CHUNKS = 61
 BOOT = 2000
@@ -78,7 +93,7 @@ def budget(row) -> float:
     name = row.policy_name
     if name == "sink_window":
         return 1 + row.policy_window
-    if name == "view_overlap":
+    if name in ("view_overlap", "coverage"):
         return 1 + row.policy_window + row.policy_k
     if name == "native" and row.model == "matrixgame":
         return 1
@@ -91,10 +106,13 @@ def _readmit(row) -> bool:
 
 
 def label(row) -> str:
-    """Policy kind: `sink_window`, `view_overlap`, `random`, with " readmit" for re-admission runs."""
+    """Policy kind: `sink_window`, `view_overlap`, `random`, `even`, `stratified` (coverage spreads), with
+    " readmit" for re-admission runs."""
     kind = row.policy_name
     if kind == "view_overlap":
         kind = "random" if getattr(row, "policy_rank", None) == "random" else "view_overlap"
+    elif kind == "coverage":
+        kind = row.policy_spread
     return f"{kind} readmit" if _readmit(row) else kind
 
 
@@ -161,8 +179,9 @@ def summary(f: pd.DataFrame, sm: pd.DataFrame, onset_lpips: float) -> pd.DataFra
 
 
 def pairs(sm: pd.DataFrame) -> pd.DataFrame:
-    """Paired (per scene) differences: neighbouring sink_window budgets, and phase B policies vs
-    sink_window at the same budget. diff = a - b; negative = a closer to the reference."""
+    """Paired (per scene) differences: neighbouring sink_window budgets, phase B policies vs sink_window at
+    the same budget, every pair of phase B kinds with the same budget and re-admission setting, and
+    re-admission vs irreversible. diff = a - b; negative = a closer to the reference."""
     rows = []
     for model, d in sm.groupby("model"):
         piv = d.pivot_table(index="workload", columns=["kind", "budget"], values="lpips")
@@ -170,8 +189,9 @@ def pairs(sm: pd.DataFrame) -> pd.DataFrame:
         comps = [(("sink_window", a), ("sink_window", b)) for a, b in zip(sw, sw[1:])]
         comps += [((k, b), ("sink_window", b)) for k, b in piv.columns
                   if k in PHASE_B and ("sink_window", b) in piv.columns]
-        comps += [((k, b), (k.replace("view_overlap", "random"), b)) for k, b in piv.columns
-                  if k.startswith("view_overlap") and (k.replace("view_overlap", "random"), b) in piv.columns]
+        comps += [((k, b), (k2, b)) for i, k in enumerate(PHASE_B) for k2 in PHASE_B[i + 1:]
+                  for b in sorted({b for kk, b in piv.columns if kk == k})
+                  if k.endswith(" readmit") == k2.endswith(" readmit") and (k2, b) in piv.columns]
         comps += [((k, b), (k.removesuffix(" readmit"), b)) for k, b in piv.columns    # re-admission vs irreversible
                   if k.endswith(" readmit") and (k.removesuffix(" readmit"), b) in piv.columns]
         for a, b in comps:
@@ -182,12 +202,12 @@ def pairs(sm: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def chunk_diffs(f: pd.DataFrame) -> pd.DataFrame:
-    """Per chunk: paired (per scene) LPIPS difference of each phase B policy to `sink_window` at the same
-    budget, mean and bootstrap 95% CI over scenes."""
+def chunk_diffs(f: pd.DataFrame, kinds: list[str] = PHASE_B, base: str = "sink_window") -> pd.DataFrame:
+    """Per chunk: paired (per scene) LPIPS difference of each of `kinds` to `base` at the same budget, mean
+    and bootstrap 95% CI over scenes."""
     rows = []
-    for (model, kind, b), g in f[f.kind.isin(PHASE_B)].groupby(["model", "kind", "budget"]):
-        sw = f[(f.model == model) & (f.kind == "sink_window") & (f.budget == b)]
+    for (model, kind, b), g in f[f.kind.isin(kinds) & (f.kind != base)].groupby(["model", "kind", "budget"]):
+        sw = f[(f.model == model) & (f.kind == base) & (f.budget == b)]
         if sw.empty:
             continue
         d = (g.pivot_table(index="chunk", columns="workload", values="lpips")
@@ -231,16 +251,18 @@ def _trace_kinds(t: pd.DataFrame) -> pd.DataFrame:
 def slots_table(t: pd.DataFrame, late_from: int) -> pd.DataFrame:
     """What the k extra slots hold in chunks `late_from`-60 (`extra.ctx_chunks`; the k slots = kept chunks
     other than chunk 0 and the window c-w..c-1): median age, share of chunks whose kept set holds c-20 (the
-    same commanded view one lap back), any of c-22..c-18, c-40; and, for re-admission runs, chunks restored
-    from host memory per chunk and the share of the k picks that had been evicted at some point before."""
+    same commanded view one lap back), any of c-22..c-18, c-40; how well the kept set covers the history
+    (mean over past chunks j < c of the distance, in chunks, to the nearest kept chunk; 0 = full history);
+    and, for re-admission runs, chunks restored from host memory per chunk."""
     rows = []
     t = t[t.kind.isin(PHASE_B) & (t.chunk_idx >= late_from) & t.ctx_chunks.notna()]
     for (model, kind, b), g in t.groupby(["model", "kind", "budget"]):
         w = int(g.policy_window.iloc[0])
-        ages, lap, near, lap2, back, n = [], 0, 0, 0, [], 0
+        ages, lap, near, lap2, back, dist, n = [], 0, 0, 0, [], [], 0
         for c, kept, re in zip(g.chunk_idx, g.ctx_chunks, g.get("readmitted", [None] * len(g))):
             extra = [j for j in kept if j != 0 and j < c - w]
             ages += [c - j for j in extra]
+            dist.append(np.abs(np.arange(c)[:, None] - np.asarray(kept)[None, :]).min(1).mean())
             lap += (c - LAP) in kept
             near += any(c - LAP + d in kept for d in range(-2, 3))
             lap2 += (c - 2 * LAP) in kept
@@ -250,6 +272,7 @@ def slots_table(t: pd.DataFrame, late_from: int) -> pd.DataFrame:
         rows.append({"model": model, "kind": kind, "budget": b, "runs": g.workload.nunique(), "chunks": n,
                      "k_age_median": float(np.median(ages)) if ages else np.nan,
                      "keeps_c-20": lap / n, "keeps_c-22..c-18": near / n, "keeps_c-40": lap2 / n,
+                     "dist_to_kept_mean": float(np.mean(dist)),
                      "readmitted_per_chunk": float(np.mean(back)) if back else np.nan})
     return pd.DataFrame(rows)
 
@@ -299,18 +322,74 @@ def floor_table(root: Path) -> pd.DataFrame:
                                   psnr_min=("psnr", "min")).reset_index()
 
 
+def ceiling_rows(f: pd.DataFrame) -> pd.DataFrame:
+    """The ceiling runs' fidelity rows: the reference policy with another seed, scored against the
+    reference's own seed (an independent session). Loops, clean."""
+    ref = f.model.map(REF_POLICY)
+    return f[(f.policy == ref) & (f.ref_policy == ref) & (f.ref_seed != f.seed) & (f["mode"] == "clean")
+             & f.workload.str.startswith("rq2_loop")]
+
+
+def ceiling_table(c: pd.DataFrame, first: int) -> pd.DataFrame:
+    """Per model: the scene-mean LPIPS of the ceiling runs over chunks `first`-60 (mean, CI over scenes)."""
+    rows = []
+    for model, g in c[c.chunk >= first].groupby("model"):
+        x = g.groupby("workload").lpips.mean()
+        lo, hi = boot_ci(x.values)
+        rows.append({"chunks": f"{first}-60", "model": model, "scenes": len(x), "lpips_mean": x.mean(),
+                     "ci_lo": lo, "ci_hi": hi, "q25": x.quantile(.25), "q75": x.quantile(.75),
+                     "psnr_mean": g.psnr.mean()})
+    return pd.DataFrame(rows)
+
+
 def _shade(color: str, t: float) -> tuple:
     """`color` mixed toward the surface: t = 1 full color, 0 surface."""
     c, s = np.array(to_rgb(color)), np.array(to_rgb(SURFACE))
     return tuple(s + (c - s) * (0.25 + 0.75 * t))
 
 
-def plot(f: pd.DataFrame, summ: pd.DataFrame, floor: pd.DataFrame, cd: pd.DataFrame, common_from: int,
-         late_from: int, title: str, out: Path) -> Path:
-    """`summ`: the late window's summary. `cd`: per-chunk phase B differences (third row, if any)."""
+def _kind_style(kind: str) -> tuple:
+    """(marker, x nudge, dash, re-admission?) of a phase B kind."""
+    base = kind.removesuffix(" readmit")
+    marker, dx, dash = KIND_STYLE[base]
+    readmit = kind.endswith(" readmit")
+    return marker, dx * NUDGE_READMIT ** (np.sign(np.log(dx)) if readmit else 0), dash, readmit
+
+
+def _diff_panel(ax, c: pd.DataFrame, model: str, late_from: int, title: str) -> None:
+    """Per-chunk paired Δ lines with CI bands: irreversible kinds in the model's shades (darker = larger
+    budget), re-admission kinds in ink; dash by kind."""
+    style.panel_title(ax, title)
+    if c.empty:
+        ax.text(0.5, 0.5, "no runs", transform=ax.transAxes, ha="center", color=TEXT_2)
+    budgets = sorted(c.budget.unique())
+    for kind in PHASE_B:
+        _, _, dash, readmit = _kind_style(kind)
+        for i, b in enumerate(budgets):
+            g = c[(c.kind == kind) & (c.budget == b)].sort_values("chunk")
+            if g.empty:
+                continue
+            col = TEXT if readmit else _shade(MODEL_COLORS[model], (i + 1) / len(budgets))
+            ax.fill_between(g.chunk, g.ci_lo, g.ci_hi, color=col, alpha=0.14, linewidth=0)
+            ax.plot(g.chunk, g.diff_mean, color=col, linestyle=dash, linewidth=1.6)
+            ax.annotate(f"{b:g}", (g.chunk.iloc[-1], g.diff_mean.iloc[-1]), xytext=(4, 0),
+                        textcoords="offset points", fontsize=8, color=TEXT_2, va="center")
+    ax.axhline(0, color=TEXT_2, linewidth=1)
+    ax.axvline(late_from, color=TEXT_2, linewidth=1, linestyle=(0, (1, 2)))
+    ax.set_xlim(0, N_CHUNKS + 3)
+    ax.set_xlabel("Chunk", fontsize=9, color=TEXT_2)
+    ax.set_ylabel("Δ LPIPS (negative = closer to reference)", fontsize=9, color=TEXT_2)
+
+
+def plot(f: pd.DataFrame, summ: pd.DataFrame, floor: pd.DataFrame, ceil: pd.DataFrame, ceil_late: pd.DataFrame,
+         cd: pd.DataFrame, cr: pd.DataFrame, common_from: int, late_from: int, title: str, out: Path) -> Path:
+    """`summ`: the late window's summary. `ceil`: ceiling fidelity rows; `ceil_late`: their late-window table.
+    `cd`: per-chunk phase B differences to `sink_window` (third row, if any); `cr`: re-admission kinds minus
+    `random readmit` (fourth row, if any)."""
     models = [m for m in MODELS if m in set(f.model)]
-    rows = 3 if len(cd) else 2
+    rows = 2 + bool(len(cd)) + bool(len(cr))
     fig, axes = style.subplots(rows, len(models), figsize=(5.4 * len(models), 4.1 * rows), squeeze=False)
+    ceil_style = {"color": TEXT_2, "linewidth": 1.4, "linestyle": (0, (4, 2))}
     for j, model in enumerate(models):
         d, s = f[f.model == model], summ[summ.model == model]
         sw = sorted(s[s.kind == "sink_window"].budget.dropna())
@@ -322,6 +401,10 @@ def plot(f: pd.DataFrame, summ: pd.DataFrame, floor: pd.DataFrame, cd: pd.DataFr
             ax.plot(m.index, m.values, color=_shade(MODEL_COLORS[model], (i + 1) / len(sw)), **LINE)
             ax.annotate(f"{b:g}", (m.index[-1], m.values[-1]), xytext=(4, 0), textcoords="offset points",
                         fontsize=8, color=TEXT_2, va="center")
+        cm = ceil[ceil.model == model]
+        if len(cm):
+            m = cm.groupby(["chunk", "workload"]).lpips.mean().groupby("chunk").mean()
+            ax.plot(m.index, m.values, **ceil_style)
         for c in (common_from, late_from):
             ax.axvline(c, color=TEXT_2, linewidth=1, linestyle=(0, (1, 2)))
         ax.set_xlim(0, N_CHUNKS + 3)
@@ -335,16 +418,18 @@ def plot(f: pd.DataFrame, summ: pd.DataFrame, floor: pd.DataFrame, cd: pd.DataFr
         ax.plot(p.budget, p.lpips_mean, color=MODEL_COLORS[model], marker="o", markersize=4, **LINE)
         ax.errorbar(p.budget, p.lpips_mean, yerr=[p.lpips_mean - p.ci_lo, p.ci_hi - p.lpips_mean],
                     color=MODEL_COLORS[model], linestyle="none", capsize=3, linewidth=1.2)
-        for kind, marker, dx in (("view_overlap", "D", 1.06), ("random", "s", 1 / 1.06),
-                                 ("view_overlap readmit", "D", 1.13), ("random readmit", "s", 1 / 1.13)):
+        for kind in PHASE_B:
             q = s[s.kind == kind]
             if len(q):    # nudged apart in x so the CIs don't overlap the sink_window point; readmit hollow
+                marker, dx, _, readmit = _kind_style(kind)
                 ax.errorbar(q.budget * dx, q.lpips_mean, yerr=[q.lpips_mean - q.ci_lo, q.ci_hi - q.lpips_mean],
                             color=TEXT, marker=marker, markersize=6, linestyle="none", capsize=3,
-                            markerfacecolor=SURFACE if kind.endswith("readmit") else TEXT)
+                            markerfacecolor=SURFACE if readmit else TEXT)
         if len(floor) and model in set(floor.model):
             ax.axhline(floor[floor.model == model].lpips_mean.iloc[0], color=TEXT_2, linewidth=1,
                        linestyle=(0, (1, 2)))
+        if len(ceil_late) and model in set(ceil_late.model):
+            ax.axhline(ceil_late[ceil_late.model == model].lpips_mean.iloc[0], **ceil_style)
         ax.set_xscale("log", base=2)
         ax.set_xticks(sw)
         ax.set_xticklabels([f"{b:g}" for b in sw])
@@ -352,38 +437,31 @@ def plot(f: pd.DataFrame, summ: pd.DataFrame, floor: pd.DataFrame, cd: pd.DataFr
         ax.set_xlabel("Past chunks kept (sink + window [+ k])", fontsize=9, color=TEXT_2)
         ax.set_ylabel("LPIPS to reference (mean, 95% CI, IQR band)", fontsize=9, color=TEXT_2)
 
-        if rows == 3:
-            ax = axes[2, j]
-            style.panel_title(ax, f"{SHORT[model]} · minus sink_window at the same budget, per chunk")
-            c = cd[cd.model == model]
-            if c.empty:
-                ax.text(0.5, 0.5, "no phase B runs", transform=ax.transAxes, ha="center", color=TEXT_2)
-            budgets = sorted(c.budget.unique())
-            for kind, dash in (("view_overlap", "-"), ("random", (0, (3, 2))),
-                               ("view_overlap readmit", "-"), ("random readmit", (0, (3, 2)))):
-                for i, b in enumerate(budgets):
-                    g = c[(c.kind == kind) & (c.budget == b)].sort_values("chunk")
-                    if g.empty:
-                        continue
-                    col = TEXT if kind.endswith("readmit") else _shade(MODEL_COLORS[model], (i + 1) / len(budgets))
-                    ax.fill_between(g.chunk, g.ci_lo, g.ci_hi, color=col, alpha=0.18, linewidth=0)
-                    ax.plot(g.chunk, g.diff_mean, color=col, linestyle=dash, linewidth=1.6)
-                    ax.annotate(f"{b:g}", (g.chunk.iloc[-1], g.diff_mean.iloc[-1]), xytext=(4, 0),
-                                textcoords="offset points", fontsize=8, color=TEXT_2, va="center")
-            ax.axhline(0, color=TEXT_2, linewidth=1)
-            ax.axvline(late_from, color=TEXT_2, linewidth=1, linestyle=(0, (1, 2)))
-            ax.set_xlim(0, N_CHUNKS + 3)
-            ax.set_xlabel("Chunk", fontsize=9, color=TEXT_2)
-            ax.set_ylabel("Δ LPIPS (negative = closer to reference)", fontsize=9, color=TEXT_2)
-    handles = [plt.Line2D([], [], color=TEXT, **LINE),
-               plt.Line2D([], [], color=TEXT, marker="D", linestyle="none"),
-               plt.Line2D([], [], color=TEXT, marker="s", linestyle="none"),
-               plt.Line2D([], [], color=TEXT_2, linewidth=1, linestyle=(0, (1, 2)))]
-    labels = ["sink_window (darker = more chunks kept)", "view_overlap (row 3: solid)",
-              "random older chunks (row 3: dashed)", f"floor / chunks {common_from} and {late_from}"]
+        r = 2
+        if len(cd):
+            _diff_panel(axes[r, j], cd[cd.model == model], model, late_from,
+                        f"{SHORT[model]} · minus sink_window at the same budget, per chunk")
+            r += 1
+        if len(cr):
+            _diff_panel(axes[r, j], cr[cr.model == model], model, late_from,
+                        f"{SHORT[model]} · re-admission: minus random readmit, per chunk")
+    kinds = [k for k in _KINDS if f.kind.isin([k, f"{k} readmit"]).any()]
+    names = {"view_overlap": "view_overlap", "random": "random older chunks", "even": "coverage, evenly spaced",
+             "stratified": "coverage, random per age stratum"}
+    handles = [plt.Line2D([], [], color=TEXT, **LINE)]
+    labels = ["sink_window (darker = more chunks kept)"]
+    for k in kinds:
+        marker, _, dash, _ = _kind_style(k)
+        handles.append(plt.Line2D([], [], color=TEXT, marker=marker, linestyle=dash, linewidth=1.4))
+        labels.append(names[k])
+    handles.append(plt.Line2D([], [], color=TEXT_2, linewidth=1, linestyle=(0, (1, 2))))
+    labels.append(f"floor / chunks {common_from} and {late_from}")
+    if len(ceil):
+        handles.append(plt.Line2D([], [], **ceil_style))
+        labels.append("full history, another seed (seed spread)")
     if f.kind.str.endswith("readmit").any():
         handles.append(plt.Line2D([], [], color=TEXT, marker="D", markerfacecolor=SURFACE, linestyle="none"))
-        labels.append("hollow / row 3 in ink: re-admission from host memory")
+        labels.append("hollow / ink lines: re-admission from host memory")
     return style.finish(fig, title, handles, labels, out, ncol=2)
 
 
@@ -397,21 +475,32 @@ def make(runs: Path, out: Path, baseline_runs: str | None = None, floor_runs: st
     f = pd.concat([base, new], ignore_index=True)
     if f.empty:
         return []
+    ceil = ceiling_rows(f)
     f = f[(f.ref_seed == f.seed) & (f.ref_policy == f.model.map(REF_POLICY))]    # same-seed reference only
     f = prepare(f)
     if f.empty:
         return []
-    summ, prs = [], []
+    floor = floor_table(_abs(floor_runs))
+    summ, prs, ceil_t = [], [], []
     for first in (common_from, late_from):
         sm = scene_means(f, first)
         s = summary(f, sm, onset_lpips)
         s["equiv_budget"] = equivalent_budget(s)
+        ct = ceiling_table(ceil, first)
+        if len(ct):    # (mean - floor) / (ceiling - floor), same window
+            lo = s.model.map(floor.set_index("model").lpips_mean).fillna(0) if len(floor) else 0
+            hi = s.model.map(ct.set_index("model").lpips_mean)
+            s["norm_mean"] = (s.lpips_mean - lo) / (hi - lo)
+            ceil_t.append(ct)
         summ.append(s.assign(chunks=f"{first}-60"))
         prs.append(pairs(sm).assign(chunks=f"{first}-60"))
     lead = lambda d: d[["chunks", *[c for c in d.columns if c != "chunks"]]]
     summ, prs = lead(pd.concat(summ, ignore_index=True)), lead(pd.concat(prs, ignore_index=True))
-    floor = floor_table(_abs(floor_runs))
+    ceil_t = pd.concat(ceil_t, ignore_index=True) if ceil_t else pd.DataFrame()
     cd = chunk_diffs(f)
+    readmit_kinds = [k for k in PHASE_B if k.endswith(" readmit")]
+    cr = chunk_diffs(f, readmit_kinds, "random readmit") if f.kind.isin(readmit_kinds).sum() else pd.DataFrame()
+    cr = cr if len(cr) and (cr.kind != "view_overlap readmit").any() else pd.DataFrame()   # only with coverage runs
     t = load_traces(runs) if runs.exists() else pd.DataFrame()
     t = _trace_kinds(t) if len(t) else t
     slots = slots_table(t, late_from) if "ctx_chunks" in t else pd.DataFrame()
@@ -419,13 +508,15 @@ def make(runs: Path, out: Path, baseline_runs: str | None = None, floor_runs: st
     out.mkdir(parents=True, exist_ok=True)
     written = []
     for df, name in ((summ, "fidelity_summary.csv"), (prs, "fidelity_pairs.csv"), (floor, "fidelity_floor.csv"),
-                     (regression_table(reg), "fidelity_regression.csv"), (slots, "retention_slots.csv"),
-                     (cost, "retention_cost.csv")):
+                     (ceil_t, "fidelity_ceiling.csv"), (regression_table(reg), "fidelity_regression.csv"),
+                     (slots, "retention_slots.csv"), (cost, "retention_cost.csv")):
         if len(df):
             df.to_csv(out / name, index=False, float_format="%.4f")
             written.append(out / name)
     gpu = f.gpu.mode().iloc[0] if f.gpu.notna().any() else "?"
-    written.append(plot(f, summ[summ.chunks == f"{late_from}-60"], floor, cd, common_from, late_from,
+    late = f"{late_from}-60"
+    written.append(plot(f, summ[summ.chunks == late], floor, ceil,
+                        ceil_t[ceil_t.chunks == late] if len(ceil_t) else ceil_t, cd, cr, common_from, late_from,
                         f"RQ3 phase B · fidelity to the full-history session ({gpu}, 20 loops)", out / "fidelity.png"))
     return written
 

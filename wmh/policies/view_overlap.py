@@ -4,6 +4,7 @@ import numpy as np
 
 from wmh.core.adapter import ChunkMeta
 from wmh.policies.base import CachePolicy
+from wmh.policies.sink_window import sink_window_slots
 from wmh.workloads.overlap import FOV_DEG, N_POINTS, fov_overlap, sphere_points
 
 RANKS = ("overlap", "random")
@@ -48,10 +49,7 @@ class ViewOverlapPolicy(CachePolicy):
         return fov_overlap(self._poses[step], self._poses[idx], self._pts, self.fov)
 
     def select(self, cached: list[ChunkMeta], step: int) -> list[int]:
-        flagged = [c.idx for c in cached if c.is_sink]
-        rest = [c.idx for c in cached if not c.is_sink]
-        base = set(flagged) | set(rest[:self.sink]) | set(rest[-self.window:] if self.window > 0 else [])
-        older = [i for i in rest if i not in base]
+        base, older = sink_window_slots(cached, self.sink, self.window)
         if self.k > 0 and older:
             if len(older) <= self.k:
                 base |= set(older)
