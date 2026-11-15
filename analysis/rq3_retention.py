@@ -52,7 +52,9 @@ the same candidates in every scene with the same seed, so each draw is one chunk
 scenes: `random` - `random2` measures how much two schedules of the same rule differ, on the same footing as
 two rules. With both draws, every other kind is also paired with their per-scene mean (`random 1-2 mean`).
 `random_scene` (rank random with `per_scene: true`, stage 5): the draw is seeded per scene, so each scene has its own
-schedule and the scene bootstrap covers draw-to-draw variance; the valid comparison for a random rule. The fourth
+schedule and the scene bootstrap covers draw-to-draw variance; the valid comparison for a random rule. `gap`
+(`coverage` spread gap, stage 6): irreversible, evicts the candidate whose removal leaves the smallest gap, so old
+chunks stay alive spread over history without poses or re-admission. The fourth
 figure row is re-admission kinds minus `random readmit`, or minus `random_scene readmit` where that is the random arm.
 Re-admission runs (policy `readmit: true`, stage 2) are their own
 kinds, e.g. "random readmit", paired with `sink_window`, each other, and their irreversible counterpart at the
@@ -80,12 +82,13 @@ from wmh.config import PROJECT_ROOT
 from wmh.eval.fidelity import REF_POLICY
 
 MODELS = ["lingbot", "matrixgame"]
-_KINDS = ["view_overlap", "even", "stratified", "random", "random2", "random_scene"]   # pair order: a - b for a listed before b
+_KINDS = ["view_overlap", "even", "stratified", "gap", "random", "random2", "random_scene"]   # pair order: a - b for a listed before b
 PHASE_B = _KINDS + [f"{k} readmit" for k in _KINDS]
 # row 2 marker and x nudge (log axis), row 3-4 dash per kind (re-admission: hollow marker, ink line)
 KIND_STYLE = {"view_overlap": ("D", 1.06, "-"), "random": ("s", 1 / 1.06, (0, (3, 2))),
               "even": ("^", 1.19, (0, (1, 1.5))), "stratified": ("v", 1 / 1.19, (0, (5, 1.5, 1, 1.5))),
-              "random2": ("X", 1 / 1.32, (0, (7, 2))), "random_scene": ("P", 1.32, (0, (2, 1, 2, 3)))}
+              "random2": ("X", 1 / 1.32, (0, (7, 2))), "random_scene": ("P", 1.32, (0, (2, 1, 2, 3))),
+              "gap": ("h", 1 / 1.19, (0, (6, 1.5, 1, 1.5, 1, 1.5)))}
 NUDGE_READMIT = 1.07    # extra x nudge for re-admission markers
 LAP = 20   # chunks per lap on the rq2 loops (a still chunk + 3 laps = 61)
 N_CHUNKS = 61
@@ -115,8 +118,8 @@ def _readmit(row) -> bool:
 
 
 def label(row) -> str:
-    """Policy kind: `sink_window`, `view_overlap`, `random` (`random2`: policy seed 1), `even`, `stratified`
-    (coverage spreads), "_scene" for per-scene draws, " readmit" for re-admission runs."""
+    """Policy kind: `sink_window`, `view_overlap`, `random` (`random2`: policy seed 1), `even`, `stratified`,
+    `gap` (coverage spreads), "_scene" for per-scene draws, " readmit" for re-admission runs."""
     kind = row.policy_name
     if kind == "view_overlap":
         kind = "random" if getattr(row, "policy_rank", None) == "random" else "view_overlap"
@@ -470,7 +473,8 @@ def plot(f: pd.DataFrame, summ: pd.DataFrame, floor: pd.DataFrame, ceil: pd.Data
     kinds = [k for k in _KINDS if f.kind.isin([k, f"{k} readmit"]).any()]
     names = {"view_overlap": "view_overlap", "random": "random older chunks", "even": "coverage, evenly spaced",
              "stratified": "coverage, random per age stratum", "random2": "random older chunks, 2nd draw",
-             "random_scene": "random older chunks, drawn per scene"}
+             "random_scene": "random older chunks, drawn per scene",
+             "gap": "coverage, smallest gap evicted"}
     handles = [plt.Line2D([], [], color=TEXT, **LINE)]
     labels = ["sink_window (darker = more chunks kept)"]
     for k in kinds:

@@ -33,6 +33,13 @@
 #   budget 17: view_overlap 1+8+8 rank random per_scene (irreversible: is view_overlap 17 still better than random?)
 #              view_overlap 1+8+8 rank random per_scene, readmit (does re-admission still pay at 17?)
 #              view_overlap 1+8+8 rank overlap, readmit (view match vs random with re-admission at 17)
+#
+# Stage 6, reach without view match and without re-admission (stage 5: irreversible view_overlap beats per-scene random
+# at 17, likely because ranking by view keeps earlier laps alive on loops, not because of the match itself). A pose-free,
+# deterministic rule that keeps old chunks alive irreversibly: `coverage spread: gap` drops, each step, the candidate
+# whose removal leaves the smallest gap, so the k slots stay spread over all of history (`coverage even` without
+# readmit would freeze chunks 1-7 instead; see wmh/policies/coverage.py).
+#   budget 17: coverage 1+8+8 spread gap (irreversible; vs view_overlap and per-scene random at 17)
 name: rq3_retention
 models: [matrixgame]
 workloads: [rq2_loop_5, rq2_loop_53, rq2_loop_73, rq2_loop_78, rq2_loop_88,
@@ -52,5 +59,6 @@ policies:
   - {name: view_overlap, sink: 1, window: 8, k: 8, rank: random, per_scene: true}
   - {name: view_overlap, sink: 1, window: 8, k: 8, rank: random, per_scene: true, readmit: true}
   - {name: view_overlap, sink: 1, window: 8, k: 8, rank: overlap, readmit: true}
+  - {name: coverage, sink: 1, window: 8, k: 8, spread: gap}
 seeds: [0]
 modes: [clean]

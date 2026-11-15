@@ -1051,3 +1051,102 @@ For reference, `full`: 707 ms, 36.9 GiB KV.
   - a non-view rule that keeps old chunks alive irreversibly (e.g. `coverage even` without readmit at 17) to test "reach, not
     match" without re-admission;
   - LingBot at 17.
+- *Done in [stage 6](#phase-b-stage-6-reach-without-view-match-or-re-admission-matrix-game-budget-17-b200-2026-11-15): the
+  non-view rule, as `coverage spread: gap` (irreversible `even` degenerates); it beats `view_overlap` at 17.*
+
+## Phase B stage 6: reach without view match or re-admission, Matrix-Game budget 17 (B200, 2026-11-15)
+
+**Question.** Stage 5's reading: irreversible `view_overlap` beats random at 17 because ranking by view keeps earlier laps
+alive on loops (its k slots cover history as well as random re-admission does), not because of the match itself. Test it with
+a rule that keeps old chunks alive irreversibly with no poses, no randomness and no host memory. Expectation stated before the
+runs (not a formal decision rule): "reach, not match" holds without re-admission if this rule is about as close to the
+reference as irreversible `view_overlap` (0.340) or closer, and clearly closer than per-scene random (0.436).
+
+**Why not `coverage even` (the stage 5 suggestion).** Without re-admission the strata are over the k + 1 surviving
+candidates, so `even` keeps k of k + 1 positions every step: at 1+8+8 it freezes chunks 1-7 forever and rotates one slot
+through the newest older chunk (kept set at chunk 60: 0-7 and 51-59; median age of k 48, `dist_to_kept_mean` ~6). That tests
+"keep the oldest chunks", not "keep a spread" (test `test_coverage_gap_irreversible_keeps_a_spread` records both).
+
+**Code.** `coverage spread: gap` (`wmh/policies/coverage.py: thin`): from the older candidates, drop one at a time the one
+whose removal leaves the smallest gap (in chunks) between its neighbours (sinks, window, other candidates, bounded by -1 and
+the upcoming chunk); ties drop the oldest. Irreversibly it evicts one chunk per step and keeps the k slots roughly evenly
+spread over all of history; with `readmit` it would thin all of history the same way (not run). Deterministic and pose-free.
+`analysis/rq3_retention.py`: kind `gap` (hexagon marker), paired with the other irreversible kinds at 17 and with
+`sink_window` 17; the existing CSV rows are unchanged (rows only added).
+
+**Runs.** `rq3_retention.yaml` gains `coverage` 1+8+8 `spread: gap` (20 runs: 20 loops, seed 0, clean; tag
+`coverage-k8-sink1-spreadgap-window8`; every earlier tag unchanged, 264 runs still DONE). 2 shards of 10 (`--filter
+policy=<tag> --shard I/2`), jobs 23014691-92 (14.5 / 14.0 min, each after `tests/test_kv_swap_matrixgame.py`, 2 passed);
+scored by job 23014694 (`evaluate.py --scorers fidelity --ref-root runs/rq2_sweep`, 1.2 min). All 20 complete, 61 chunks
+each. The traced kept set at chunk 60 is the one the unit test predicts (0, 8, 12, 16, 22, 28, 33, 38, 45, 52-59) in every scene.
+
+**Results** (LPIPS to the `full` session, chunks 45-60, mean over 20 scenes; `fidelity_summary.csv`, `fidelity_pairs.csv`):
+
+| budget 17 | LPIPS 45-60 [95% CI] | eq. `sink_window` budget | ÷ seed spread | Δ vs `sink_window` 17 (scenes closer) |
+|---|---|---|---|---|
+| `sink_window` 1+16 | 0.514 | 17 | 1.73 | |
+| `random`, per scene (stage 5) | 0.436 | 19.9 | 1.47 | -0.078 [-0.091, -0.065], 20/20 |
+| `view_overlap` (stage 1) | 0.340 | 24.1 | 1.14 | -0.174 [-0.210, -0.140], 20/20 |
+| `random` readmit, per scene (stage 5) | 0.314 | 25.3 | 1.06 | -0.199 [-0.240, -0.161], 20/20 |
+| **`gap`** | **0.303 [0.253, 0.349]** | **25.9** | **1.02** | **-0.210 [-0.253, -0.172], 20/20** |
+
+| paired Δ (a - b) | chunks 45-60 | scenes `a` closer | chunks 18-60 |
+|---|---|---|---|
+| `gap` - `random` per scene | **-0.133 [-0.171, -0.099]** | **20/20** | -0.065 [-0.087, -0.044], 20/20 |
+| `gap` - `random` shared (stage 1) | -0.088 [-0.113, -0.065] | 20/20 | -0.030 [-0.044, -0.018], 17/20 |
+| `gap` - `view_overlap` | **-0.037 [-0.059, -0.018]** | **18/20** | -0.016 [-0.031, -0.003], 14/20 |
+| `gap` - `random` readmit per scene* | -0.011 [-0.030, +0.007] | 11/20 | +0.002 [-0.012, +0.017], 9/20 |
+| `gap` - `view_overlap` readmit* | -0.038 [-0.052, -0.022] | 19/20 | -0.021 [-0.030, -0.010], 15/20 |
+
+\* computed for this note (not in `fidelity_pairs.csv`, which pairs across re-admission settings only within a kind).
+
+By lap (mean over the lap's chunks, `gap` minus): `view_overlap` -0.001 / -0.004 / -0.030; `random` per scene +0.002 / -0.025 /
+-0.116; `random` readmit per scene +0.001 / +0.011 / -0.007; `sink_window` 17 0.000 / -0.068 / -0.193. As in stage 5, the
+effects build up over laps 2-3.
+
+- **"Reach, not match" holds without re-admission.** A rule that never looks at poses and never brings a chunk back is
+  closer to the reference than irreversible `view_overlap` (-0.037, 18/20) and far closer than per-scene random (-0.133, 20/20).
+  It is the closest budget-17 arm so far: at the seed spread (1.02), eq. `sink_window` ~26 (rough: no `sink_window` points
+  between 17 and 33).
+- **Re-admission isn't needed to get its gain at 17.** `gap` is indistinguishable from per-scene `random` readmit (-0.011
+  [-0.030, +0.007]), which pays 30.7 GiB of host memory and +15% chunk time for it (cost below).
+- **Caveat: one schedule.** `gap` is deterministic and the candidates are the same in every scene, so like `even` it applies one
+  chunk schedule to all 20 scenes (0 of 61 chunks differ across scenes). The scene CI is the right error bar for *this rule*,
+  but it can't say whether the rule is good or this one schedule happens to suit Matrix-Game's 20-chunk laps. Stage 4-5 found
+  two schedules of the same random rule differ by 0.03-0.045. So the edge over `view_overlap` (0.037) is about one schedule
+  gap. The edge over per-scene random (0.133) is far beyond it, and so is the conclusion that view ranking isn't needed.
+  One lap-structure effect is visible: `gap`'s spacing near age 20 is 4-6 chunks, so the kept set always holds one of
+  c-22..c-18 (100%, table below).
+
+**What the k slots hold** (`retention_slots.csv`, chunks 45-60; `dist_to_kept_mean` = mean over past chunks of the distance to
+the nearest kept chunk):
+
+| budget 17 | median age of k | keeps c-20 / any c-22..c-18 / c-40 | `dist_to_kept_mean` | restored per chunk | LPIPS 45-60 |
+|---|---|---|---|---|---|
+| **`gap`** | 31 | 25% / **100%** / 19% | **1.10** | - | **0.303** |
+| `random` readmit, per scene | 30 | 18% / 68% / 17% | 1.71 | 6.3 | 0.314 |
+| `view_overlap` | 24 | 23% / 60% / 12% | 1.72 | - | 0.340 |
+| `view_overlap` readmit | 28 | 95% / 96% / 95% | 2.11 | 3.4 | 0.341 |
+| `random`, shared (stage 1) | 16 | 38% / 94% / 0% | 2.89 | - | 0.392 |
+| `random`, per scene | 14 | 22% / 78% / 3% | 3.46 | - | 0.436 |
+
+At 17, coverage now orders all six arms exactly as fidelity does, and the best-covering rule is the best. At 9 with
+re-admission it didn't (stage 3: `even` covered best and was not better). The rules there were within schedule-to-schedule
+noise of each other (stage 4), so that counter-example is weak. Holding the exact matching views (`view_overlap` readmit: c-20
+and c-40 95% of the time) is again worth nothing on its own.
+
+**Cost** (`retention_cost.csv`, chunks 2-60): `gap` is an irreversible policy. It has the same KV bytes as every budget-17 arm
+(10.88 GiB at chunk 60), peak GPU 22.2 GiB, no host memory, median chunk 505 ms (irreversible `view_overlap` / random 499-501 ms;
+`random` readmit 576 ms). The thinning is a few microseconds of Python per chunk. Like `even`, it is known before the chunk.
+
+**What it means / next.**
+- RQ3 answer for Matrix-Game at 17: **the retained context should be spread over all of history.** Evicting the chunk
+  whose removal leaves the smallest gap does that irreversibly, with no poses and no host memory, and matches the best
+  re-admission arm (at the seed spread, eq. `sink_window` ~26 from 17 slots). Ranking by view helps only as a side effect of
+  spreading on loops. Random eviction lets old chunks die off and is the worst.
+- Next candidates:
+  - `gap` at budget 9, irreversible (20 runs): does it reach re-admission's eq. `sink_window` ~20 at 9 too (irreversible
+    `view_overlap` 9 was no better than `sink_window` 9)?
+  - a check on the one-schedule caveat: `gap` with a per-scene random tie-break or offset (a schedule per scene, so the scene
+    CI covers it), or loops with a different lap length;
+  - per-scene draws at budget 9 readmit; LingBot at 17.

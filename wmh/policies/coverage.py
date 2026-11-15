@@ -6,7 +6,7 @@ from wmh.core.adapter import ChunkMeta
 from wmh.policies.base import CachePolicy, policy_rng
 from wmh.policies.sink_window import sink_window_slots
 
-SPREADS = ("even", "stratified")
+SPREADS = ("even", "stratified", "gap")
 
 
 class CoveragePolicy(CachePolicy):
@@ -19,8 +19,16 @@ class CoveragePolicy(CachePolicy):
       - `spread: stratified`  a uniformly random chunk of each stratum (seeded by the session seed).
     `view_overlap rank: random` is the unstratified draw, so random -> stratified -> even isolates
     "guaranteed spread" from "randomness". It re-selects before every chunk; without `readmit` the
-    candidates are only what is still cached, so the spread is over the surviving chunks, not all of
-    history. `per_scene: true` (stratified only) also seeds the draw by the workload name (`policy_rng`).
+    candidates are only what is still cached, so the strata are over the surviving chunks, not all of
+    history: irreversibly, `even` and `stratified` keep k of k + 1 positions and degenerate (`even` freezes
+    the k - 1 oldest chunks and rotates one slot), so they are only run with `readmit`.
+      - `spread: gap`         (RQ3 stage 6) thin the candidates greedily: drop, one at a time, the one whose
+                              removal leaves the smallest gap (in chunks) between its neighbours (the kept
+                              sinks / window / other candidates, bounded by -1 and the upcoming chunk);
+                              ties drop the oldest. Deterministic and pose-free; irreversibly it keeps old
+                              chunks alive with roughly even spacing over all of history (one eviction per
+                              step), so it is the non-view rule that reaches back without re-admission.
+    `per_scene: true` (stratified only) also seeds the draw by the workload name (`policy_rng`).
     With k = 0 it is `sink_window`.
     """
 
@@ -46,8 +54,23 @@ class CoveragePolicy(CachePolicy):
             return [int(p) for p in (lo + hi) // 2]
         return [int(self._rng.integers(a, b)) for a, b in zip(lo, hi)]
 
+    def thin(self, older: list[int], fixed: set[int], step: int) -> list[int]:
+        """`spread: gap`: the k of `older` (idx, oldest first) left after greedy smallest-gap thinning."""
+        keep, fixed = list(older), sorted(fixed)
+        while len(keep) > self.k:
+            pts = sorted([-1, step, *fixed, *keep])
+            pos = {c: i for i, c in enumerate(pts)}
+            gaps = [pts[pos[c] + 1] - pts[pos[c] - 1] for c in keep]
+            keep.pop(int(np.argmin(gaps)))      # first minimum = oldest on ties
+        return keep
+
     def select(self, cached: list[ChunkMeta], step: int) -> list[int]:
         base, older = sink_window_slots(cached, self.sink, self.window)
         if self.k > 0 and older:
-            base |= set(older) if len(older) <= self.k else {older[p] for p in self.picks(len(older))}
+            if len(older) <= self.k:
+                base |= set(older)
+            elif self.spread == "gap":
+                base |= set(self.thin(older, base, step))
+            else:
+                base |= {older[p] for p in self.picks(len(older))}
         return [c.idx for c in cached if c.idx in base]

@@ -6,6 +6,7 @@ chunks,model,kind,policy,budget,scenes,lpips_mean,ci_lo,ci_hi,q25,q75,onset_medi
 18-60,lingbot,sink_window,sink_window-sink1-window8,9.0000,20,0.6110,0.5851,0.6365,0.5579,0.6590,10.0000,20,,
 18-60,lingbot,sink_window,sink_window-sink1-window16,17.0000,20,0.4946,0.4713,0.5191,0.4550,0.5294,18.0000,20,,
 18-60,matrixgame,even readmit,coverage-k4-readmitTrue-sink1-spreadeven-window4,9.0000,20,0.4309,0.3547,0.4980,0.3951,0.5432,10.0000,20,12.9951,1.3731
+18-60,matrixgame,gap,coverage-k8-sink1-spreadgap-window8,17.0000,20,0.2515,0.2088,0.2931,0.1620,0.3229,18.0000,20,22.4468,0.8014
 18-60,matrixgame,native,native,,20,0.7322,0.6818,0.7755,0.7029,0.7918,2.0000,20,,2.3331
 18-60,matrixgame,random,view_overlap-k4-rankrandom-sink1-window4,9.0000,20,0.4896,0.4207,0.5511,0.3531,0.5909,10.0000,20,9.9148,1.5600
 18-60,matrixgame,random,view_overlap-k8-rankrandom-sink1-window8,17.0000,20,0.2817,0.2453,0.3153,0.2259,0.3407,18.0000,20,20.9441,0.8977
@@ -28,6 +29,7 @@ chunks,model,kind,policy,budget,scenes,lpips_mean,ci_lo,ci_hi,q25,q75,onset_medi
 45-60,lingbot,sink_window,sink_window-sink1-window8,9.0000,20,0.6387,0.6138,0.6637,0.5961,0.6857,10.0000,20,,
 45-60,lingbot,sink_window,sink_window-sink1-window16,17.0000,20,0.5838,0.5569,0.6104,0.5515,0.6424,18.0000,20,,
 45-60,matrixgame,even readmit,coverage-k4-readmitTrue-sink1-spreadeven-window4,9.0000,20,0.4656,0.3963,0.5251,0.4175,0.5617,10.0000,20,18.7119,1.5656
+45-60,matrixgame,gap,coverage-k8-sink1-spreadgap-window8,17.0000,20,0.3034,0.2533,0.3492,0.2027,0.4066,18.0000,20,25.8921,1.0201
 45-60,matrixgame,native,native,,20,0.7427,0.6774,0.7960,0.7146,0.7970,2.0000,20,,2.4973
 45-60,matrixgame,random,view_overlap-k4-rankrandom-sink1-window4,9.0000,20,0.5326,0.4652,0.5935,0.4235,0.6413,10.0000,20,13.1743,1.7908
 45-60,matrixgame,random,view_overlap-k8-rankrandom-sink1-window8,17.0000,20,0.3915,0.3442,0.4365,0.3148,0.4669,18.0000,20,21.7043,1.3164

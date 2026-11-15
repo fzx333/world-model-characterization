@@ -8,6 +8,10 @@ def _cache(n, sinks=0):
     return [ChunkMeta(idx=i, num_tokens=10, nbytes=100, is_sink=i < sinks) for i in range(n)]
 
 
+def _cache_of(idx):
+    return [ChunkMeta(idx=i, num_tokens=10, nbytes=100) for i in idx]
+
+
 def test_full_keeps_everything():
     assert build_policy({"name": "full"}).select(_cache(5), 5) == [0, 1, 2, 3, 4]
 
@@ -206,7 +210,7 @@ def _cov(**kw):
 
 def test_coverage_k0_is_sink_window():
     sw = build_policy({"name": "sink_window", "sink": 1, "window": 3})
-    for spread in ("even", "stratified"):
+    for spread in ("even", "stratified", "gap"):
         cov = _cov(sink=1, window=3, k=0, spread=spread)
         for step in range(1, 13):
             assert cov.select(_cache(step), step) == sw.select(_cache(step), step)
@@ -229,6 +233,23 @@ def test_coverage_stratified_one_per_stratum_and_seeded():
         assert [(i - 1) // 9 for i in extra] == [0, 1, 2, 3]
         picks.append(tuple(extra))
     assert len(set(picks)) > 1                                 # redrawn every step
+
+
+def test_coverage_gap_thins_smallest_gap_first():
+    # candidates 1..6 between sink 0 and window 7, 8 (bounds -1, 9): all gaps 2 -> drop 1 (oldest on ties);
+    # then 3 (gap 2..4), then 5 (4..6), then 6 (4..7 = 3 < 4)
+    assert _cov(sink=1, window=2, k=2, spread="gap").select(_cache(9), 9) == [0, 2, 4, 7, 8]
+
+
+def test_coverage_gap_irreversible_keeps_a_spread():
+    # irreversible: before chunk t the cache is what was kept before chunk t - 1, plus chunk t - 1
+    cov, sw = _cov(sink=1, window=8, k=8, spread="gap"), _cov(sink=1, window=8, k=8, spread="even")
+    kept_gap = kept_even = []
+    for t in range(1, 61):
+        kept_gap = cov.select(_cache_of(kept_gap + [t - 1]), t)
+        kept_even = sw.select(_cache_of(kept_even + [t - 1]), t)
+    assert kept_gap == [0, 8, 12, 16, 22, 28, 33, 38, 45] + list(range(52, 60))
+    assert kept_even == list(range(8)) + list(range(51, 60))     # why `even` is run only with readmit
 
 
 def test_coverage_short_history_keeps_all():
