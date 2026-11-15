@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import zlib
 from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING
+
+import numpy as np
 
 from wmh.core.adapter import ChunkMeta
 
@@ -29,3 +32,13 @@ class CachePolicy(ABC):
     def select(self, cached: list[ChunkMeta], step: int) -> list[int]:
         """Return the idx values of chunks to keep, given the cache before generating chunk `step`
         (with `readmit`: the cached and the offloaded chunks, oldest first)."""
+
+
+def policy_rng(seed: int, workload: Workload, per_scene: bool = False) -> np.random.Generator:
+    """RNG of a randomized policy for one session. By default seeded by `seed` alone, so with re-admission
+    (the same candidates in every scene) every scene with that seed draws the same chunk schedule. With
+    `per_scene`, also by a stable hash of the workload name: each scene draws its own schedule, so a
+    bootstrap over scenes covers draw-to-draw variance (RQ3 stage 5)."""
+    if not per_scene:
+        return np.random.default_rng(seed)
+    return np.random.default_rng([seed, zlib.crc32(workload.name.encode())])

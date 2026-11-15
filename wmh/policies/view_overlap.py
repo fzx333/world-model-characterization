@@ -3,7 +3,7 @@ from __future__ import annotations
 import numpy as np
 
 from wmh.core.adapter import ChunkMeta
-from wmh.policies.base import CachePolicy
+from wmh.policies.base import CachePolicy, policy_rng
 from wmh.policies.sink_window import sink_window_slots
 from wmh.workloads.overlap import FOV_DEG, N_POINTS, fov_overlap, sphere_points
 
@@ -23,29 +23,31 @@ class ViewOverlapPolicy(CachePolicy):
     (seeded by the session seed), so "the right old chunks" can be told apart from "any old chunks".
     `policy_seed` seeds that draw independently of the session (generation) seed, so the same session
     can be re-run with a different draw (draw-to-draw variability, RQ3 stage 4); unset, it is the session
-    seed, and `policy_seed` = session seed reproduces the unset draw. With k = 0 it is `sink_window`.
+    seed, and `policy_seed` = session seed reproduces the unset draw. `per_scene: true` also seeds it by the
+    workload name (`policy_rng`), so scenes don't share one schedule (RQ3 stage 5). With k = 0 it is `sink_window`.
     """
 
     name = "view_overlap"
 
     def __init__(self, sink: int = 1, window: int = 4, k: int = 4, rank: str = "overlap",
                  fov: tuple[float, float] | list[float] = FOV_DEG, points: int = N_POINTS,
-                 policy_seed: int | None = None):
+                 policy_seed: int | None = None, per_scene: bool = False):
         if rank not in RANKS:
             raise ValueError(f"rank must be one of {RANKS}, got {rank!r}")
-        if policy_seed is not None and rank != "random":
-            raise ValueError("policy_seed only applies to rank: random")
+        if (policy_seed is not None or per_scene) and rank != "random":
+            raise ValueError("policy_seed / per_scene only apply to rank: random")
         super().__init__(sink=sink, window=window, k=k, rank=rank,
-                         **({} if policy_seed is None else {"policy_seed": policy_seed}))
+                         **({} if policy_seed is None else {"policy_seed": policy_seed}),
+                         **({"per_scene": True} if per_scene else {}))
         self.sink, self.window, self.k, self.rank = sink, window, k, rank
-        self.policy_seed = policy_seed
+        self.policy_seed, self.per_scene = policy_seed, per_scene
         self.fov = tuple(fov)
         self._pts = sphere_points(points) if rank == "overlap" else None
         self._poses = None
         self._rng = np.random.default_rng(0)
 
     def reset(self, workload, seed: int) -> None:
-        self._rng = np.random.default_rng(seed if self.policy_seed is None else self.policy_seed)
+        self._rng = policy_rng(seed if self.policy_seed is None else self.policy_seed, workload, self.per_scene)
         self._poses = None if workload.poses is None else np.asarray(workload.poses, dtype=float).reshape(-1, 4, 4)
 
     def scores(self, idx: list[int], step: int) -> np.ndarray:

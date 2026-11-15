@@ -11,6 +11,8 @@ chunks,model,kind,policy,budget,scenes,lpips_mean,ci_lo,ci_hi,q25,q75,onset_medi
 18-60,matrixgame,random,view_overlap-k8-rankrandom-sink1-window8,17.0000,20,0.2817,0.2453,0.3153,0.2259,0.3407,18.0000,20,20.9441,0.8977
 18-60,matrixgame,random readmit,view_overlap-k4-rankrandom-readmitTrue-sink1-window4,9.0000,20,0.4132,0.3404,0.4760,0.2969,0.5293,10.0000,20,14.1004,1.3167
 18-60,matrixgame,random2 readmit,view_overlap-k4-policy_seed1-rankrandom-readmitTrue-sink1-window4,9.0000,20,0.4378,0.3638,0.5039,0.4201,0.5322,10.0000,20,12.5879,1.3951
+18-60,matrixgame,random_scene,view_overlap-k8-per_sceneTrue-rankrandom-sink1-window8,17.0000,20,0.3163,0.2705,0.3576,0.2662,0.4008,18.0000,20,19.3491,1.0077
+18-60,matrixgame,random_scene readmit,view_overlap-k8-per_sceneTrue-rankrandom-readmitTrue-sink1-window8,17.0000,20,0.2496,0.2076,0.2885,0.1884,0.3110,18.0000,20,22.5478,0.7952
 18-60,matrixgame,sink_window,sink_window-sink1-window2,3.0000,20,0.6559,0.6303,0.6798,0.6234,0.6978,4.0000,20,,2.0898
 18-60,matrixgame,sink_window,sink_window-sink1-window4,5.0000,20,0.6059,0.5664,0.6415,0.5534,0.6658,6.0000,20,,1.9306
 18-60,matrixgame,sink_window,sink_window-sink1-window8,9.0000,20,0.5106,0.4498,0.5639,0.4225,0.5967,10.0000,20,,1.6268
@@ -20,6 +22,7 @@ chunks,model,kind,policy,budget,scenes,lpips_mean,ci_lo,ci_hi,q25,q75,onset_medi
 18-60,matrixgame,view_overlap,view_overlap-k4-rankoverlap-sink1-window4,9.0000,20,0.4859,0.4152,0.5495,0.3534,0.5935,10.0000,20,10.0858,1.5482
 18-60,matrixgame,view_overlap,view_overlap-k8-rankoverlap-sink1-window8,17.0000,20,0.2676,0.2205,0.3133,0.2147,0.3237,18.0000,20,21.6324,0.8528
 18-60,matrixgame,view_overlap readmit,view_overlap-k4-rankoverlap-readmitTrue-sink1-window4,9.0000,20,0.4286,0.3417,0.5035,0.3073,0.5567,10.0000,20,13.1378,1.3655
+18-60,matrixgame,view_overlap readmit,view_overlap-k8-rankoverlap-readmitTrue-sink1-window8,17.0000,20,0.2721,0.2230,0.3206,0.2056,0.3503,18.0000,20,21.4112,0.8670
 45-60,lingbot,sink_window,sink_window-sink1-window2,3.0000,20,0.6686,0.6449,0.6941,0.6188,0.6990,4.0000,20,,
 45-60,lingbot,sink_window,sink_window-sink1-window4,5.0000,20,0.6454,0.6229,0.6686,0.6067,0.6778,6.0000,20,,
 45-60,lingbot,sink_window,sink_window-sink1-window8,9.0000,20,0.6387,0.6138,0.6637,0.5961,0.6857,10.0000,20,,
@@ -30,6 +33,8 @@ chunks,model,kind,policy,budget,scenes,lpips_mean,ci_lo,ci_hi,q25,q75,onset_medi
 45-60,matrixgame,random,view_overlap-k8-rankrandom-sink1-window8,17.0000,20,0.3915,0.3442,0.4365,0.3148,0.4669,18.0000,20,21.7043,1.3164
 45-60,matrixgame,random readmit,view_overlap-k4-rankrandom-readmitTrue-sink1-window4,9.0000,20,0.4272,0.3605,0.4853,0.3429,0.5223,10.0000,20,20.2049,1.4366
 45-60,matrixgame,random2 readmit,view_overlap-k4-policy_seed1-rankrandom-readmitTrue-sink1-window4,9.0000,20,0.4563,0.3928,0.5126,0.3855,0.5273,10.0000,20,19.0613,1.5345
+45-60,matrixgame,random_scene,view_overlap-k8-per_sceneTrue-rankrandom-sink1-window8,17.0000,20,0.4360,0.3838,0.4834,0.3580,0.5120,18.0000,20,19.8525,1.4662
+45-60,matrixgame,random_scene readmit,view_overlap-k8-per_sceneTrue-rankrandom-readmitTrue-sink1-window8,17.0000,20,0.3140,0.2706,0.3550,0.2489,0.3890,18.0000,20,25.3442,1.0560
 45-60,matrixgame,sink_window,sink_window-sink1-window2,3.0000,20,0.6554,0.6231,0.6834,0.6338,0.7075,4.0000,20,,2.2038
 45-60,matrixgame,sink_window,sink_window-sink1-window4,5.0000,20,0.6138,0.5817,0.6440,0.5692,0.6620,6.0000,20,,2.0641
 45-60,matrixgame,sink_window,sink_window-sink1-window8,9.0000,20,0.5611,0.5039,0.6125,0.4881,0.6326,10.0000,20,,1.8867
@@ -39,3 +44,4 @@ chunks,model,kind,policy,budget,scenes,lpips_mean,ci_lo,ci_hi,q25,q75,onset_medi
 45-60,matrixgame,view_overlap,view_overlap-k4-rankoverlap-sink1-window4,9.0000,20,0.5410,0.4722,0.6028,0.4358,0.6499,10.0000,20,11.7683,1.8192
 45-60,matrixgame,view_overlap,view_overlap-k8-rankoverlap-sink1-window8,17.0000,20,0.3399,0.2903,0.3871,0.2676,0.4075,18.0000,20,24.0659,1.1429
 45-60,matrixgame,view_overlap readmit,view_overlap-k4-rankoverlap-readmitTrue-sink1-window4,9.0000,20,0.4523,0.3678,0.5253,0.3579,0.5673,10.0000,20,19.2146,1.5210
+45-60,matrixgame,view_overlap readmit,view_overlap-k8-rankoverlap-readmitTrue-sink1-window8,17.0000,20,0.3409,0.2861,0.3890,0.2575,0.4347,18.0000,20,24.0164,1.1464

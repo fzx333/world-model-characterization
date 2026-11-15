@@ -48,8 +48,8 @@ def test_policy_entry_restricted_to_workloads():
     assert sorted(s.workload_name for s in sw) == ["rq2_loop_5", "rq2_loop_72"]
     assert all("workloads" not in s.policy for s in specs)   # not a policy parameter: same tag as rq2_sweep
     # stage 1 + stage 2 (readmit), each with 2 regression repeats; stage 3: coverage x 2 + the seed-1 ceiling;
-    # stage 4: a second random readmit draw
-    assert len(specs) == 6 * 20 + 2 * 2 + 3 * 20 + 20
+    # stage 4: a second random readmit draw; stage 5: budget 17 per-scene random (irreversible, readmit), overlap readmit
+    assert len(specs) == 6 * 20 + 2 * 2 + 3 * 20 + 20 + 3 * 20
     assert len(filter_specs(specs, ["policy=sink_window-readmitTrue-sink1-window8"])) == 2
     assert len({s.run_id for s in specs}) == len(specs)
 

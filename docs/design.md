@@ -299,13 +299,19 @@ Results so far (all three models, B200):
   within draw-to-draw noise (each random arm is one chunk schedule shared by all 20 scenes). Stands: re-admission ≈ 2x GPU cache
   (all arms eq. `sink_window` 18-20); no rule better than another
   ([rq3](results/rq3.md#phase-b-stage-4-draw-to-draw-variability-of-random-readmit-matrix-game-budget-9-b200-2026-11-14))
+- RQ3 phase B stage 5, Matrix-Game budget 17 (60 runs, `per_scene: true` = one random schedule per scene, valid scene CIs):
+  `view_overlap` beats random by 0.096 [0.066, 0.128], 20/20 (stage 1's shared draw understated it); `random` readmit is best
+  (0.314, eq. `sink_window` ~25; -0.122 vs irreversible random); view match + readmit gains nothing (+0.001) and loses to random
+  readmit (+0.027 [0.007, 0.048]). Reach into history, not the view match, is the effect
+  ([rq3](results/rq3.md#phase-b-stage-5-budget-17-with-per-scene-draws-matrix-game-b200-2026-11-14))
 
 In progress:
 - H100 (CS cluster): upstream demo + parity test queued as of 2026-10-21, not yet run there.
 
 TODO (stubs raise `NotImplementedError`):
 - RQ3 phase B, next ([plan](results/rq3.md#phase-b-plan-view_overlap-vs-sink_window-at-equal-budget-2026-11-11-not-run)):
-  LingBot only at budget 17; `random` readmit at 17; per-scene policy draws if the selection-rule question still matters
+  per-scene draws at budget 9 readmit (valid CIs for the stage 2-3 rule comparison); a non-view rule that keeps old chunks
+  alive without readmit at 17 (e.g. `coverage even`); LingBot only at budget 17
 - Third-person (orbit) camera paths for WBench cases
 - `eval/wbench_metrics.py` (WBench needs SAM2 / MegaSAM / Depth-Anything weights and a VLM API
   key for some metrics; decide which consistency metrics we need before wiring them)
@@ -337,5 +343,6 @@ Placeholders to fill:
    recent chunks, not chunk 0). RQ3 phase A ~~runs~~ (all 60), ~~analysis~~ (done: mass diffuse beyond the last 1-2 chunks, tracks view overlap,
    weak case for `attn_topk`). ~~Plan RQ3 phase B~~ (`view_overlap` vs `sink_window`, fidelity to full history); ~~stage 0 gates~~ (fidelity has range in Matrix-Game, little in LingBot; view picks keep no more mass). ~~Matrix-Game pilot~~ (older chunks beat recent ones at equal budget; view choice matters only at 17). ~~Re-admission at 9~~ (≈ 2x the GPU cache, but random retrieval as good as view-based). ~~Coverage policy, seed-1 ceiling~~ (selection rule barely matters
    with re-admission; seed spread 0.30 sits below every budget <= 17). ~~Draw-to-draw variability~~ (as large as
-   the rule differences: no rule beats another). Next: camera following for Matrix-Game; WBench quality metrics to check what
+   the rule differences: no rule beats another). ~~Budget 17, per-scene draws~~ (reach, not view match: `view_overlap` wins
+   irreversibly, random wins with re-admission). Next: camera following for Matrix-Game; WBench quality metrics to check what
    dropping chunk 0 costs beyond revisits.

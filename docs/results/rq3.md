@@ -582,6 +582,9 @@ For scale: one `sink_window` doubling is worth 0.053 (5 vs 9) and 0.048 (9 vs 17
   doubling. So there is a view effect at 17, but only at that budget, and only in lap 3: over chunks 18-60 the
   `view_overlap` - `random` CI includes 0. The per-chunk Δ (`fidelity.png`, bottom row) shows the two curves separating at
   chunk ~45.
+- *Revised in [stage 5](#phase-b-stage-5-budget-17-with-per-scene-draws-matrix-game-b200-2026-11-14): this `random` arm is one
+  chunk schedule shared by all scenes (a favourable one). Against per-scene draws `view_overlap` wins by 0.096 [0.066, 0.128],
+  20/20, but its edge is reach (keeping old chunks alive), not the view match: with re-admission it gains nothing and random wins.*
 - Even at 17, most of the gain is not from choosing by view. Any 8 older chunks instead of the 8 most recent ones gives -0.122;
   choosing them by commanded view adds -0.052 on top.
 
@@ -938,3 +941,113 @@ process-level allocator effect, not the policy.
   ~0.5 B200-h each) and place the deterministic rules in the distribution of draw means. `even` is one fixed schedule for all
   scenes either way (a per-scene random offset of the strata would make it comparable). Only worth it if the rule question
   matters for the paper; otherwise `random` readmit at 17 and LingBot at 17 remain the candidates.
+- *Done in [stage 5](#phase-b-stage-5-budget-17-with-per-scene-draws-matrix-game-b200-2026-11-14): `random` readmit at 17,
+  with per-scene draws (`per_scene: true`).*
+
+## Phase B stage 5: budget 17 with per-scene draws, Matrix-Game (B200, 2026-11-14)
+
+**Question.** Stage 4 found that a random rule keeps the same chunks in every scene, so the scene bootstrap never samples the
+draw. That also applies to stage 1's `random` 17 arm, which is behind the only view effect found so far (`view_overlap` -
+`random` = -0.052 at 17). Three questions at budget 17 (1+8+8), with a random arm whose draw varies by scene so its CI is
+valid: (1) does `view_overlap` still beat random? (2) Does re-admission still pay at 17 (stage 4's "next")? (3) With
+re-admission, does view matching beat random?
+
+**Code.** `per_scene: true` (`view_overlap rank: random`, `coverage spread: stratified`): the policy RNG is seeded by
+`[seed, crc32(workload name)]` (`wmh/policies/base.py: policy_rng`), so each scene draws its own schedule and the scene bootstrap
+covers draw-to-draw variance. Unset, nothing changes (left out of `params` and the tag; every earlier tag unchanged, test).
+`analysis/rq3_retention.py`: kind `random_scene` (+ " readmit"), paired like the other kinds; the fourth figure row also
+shows re-admission kinds minus `random_scene readmit` at 17. With the earlier data alone the CSVs are unchanged.
+
+**Runs.** `rq3_retention.yaml` gains `view_overlap` 1+8+8 `rank: random, per_scene: true` (irreversible and `readmit: true`) and
+`view_overlap` 1+8+8 `rank: overlap, readmit: true` (60 runs: 20 loops, seed 0, clean). 6 shards of 10 (`--filter policy=<3 tags>
+--shard I/6`), jobs 22985316-21 (11.7-15.0 min, each after `tests/test_kv_swap_matrixgame.py`, 2 passed); scored by job 22985322
+(`evaluate.py --scorers fidelity --ref-root runs/rq2_sweep`, 2.0 min). All 60 complete, 61 chunks each. Traces confirm the
+per-scene arms differ across scenes at all 43 chunks with a choice (18-60; the shared `random` 17 arm: 0 of 61).
+
+**Results** (LPIPS to the `full` session, chunks 45-60, mean over 20 scenes; `fidelity_summary.csv`, `fidelity_pairs.csv`):
+
+| budget 17 | LPIPS 45-60 [95% CI] | eq. `sink_window` budget | ÷ seed spread | Δ vs `sink_window` 17 (scenes closer) |
+|---|---|---|---|---|
+| `sink_window` 1+16 | 0.514 | 17 | 1.73 | |
+| `random`, one shared schedule (stage 1) | 0.392 | 21.7 | 1.32 | -0.122 [-0.157, -0.092], 20/20 |
+| **`random`, per scene** | **0.436 [0.384, 0.483]** | **19.9** | 1.47 | -0.078 [-0.091, -0.065], 20/20 |
+| `view_overlap` (stage 1) | 0.340 | 24.1 | 1.14 | -0.174 [-0.210, -0.140], 20/20 |
+| **`view_overlap` readmit** | **0.341 [0.286, 0.389]** | **24.0** | 1.15 | -0.173 [-0.210, -0.135], 20/20 |
+| **`random` readmit, per scene** | **0.314 [0.271, 0.355]** | **25.3** | 1.06 | **-0.199 [-0.240, -0.161], 20/20** |
+
+| paired Δ (a - b) | chunks 45-60 | scenes `a` closer | chunks 18-60 |
+|---|---|---|---|
+| `view_overlap` - `random` per scene | **-0.096 [-0.128, -0.066]** | **20/20** | -0.049 [-0.070, -0.028], 20/20 |
+| `view_overlap` - `random` shared (stage 1) | -0.052 [-0.081, -0.021] | 14/20 | -0.014 [-0.033, +0.007], 12/20 |
+| `random` shared - `random` per scene | -0.045 [-0.073, -0.023] | 18/20 | -0.035 [-0.059, -0.015], 15/20 |
+| `random` readmit - `random` (both per scene) | **-0.122 [-0.158, -0.088]** | 19/20 | -0.067 [-0.085, -0.049], 19/20 |
+| `view_overlap` readmit - `view_overlap` | **+0.001 [-0.025, +0.024]** | 8/20 | +0.005 [-0.008, +0.018], 9/20 |
+| `view_overlap` readmit - `random` readmit per scene | **+0.027 [+0.007, +0.048]** | 5/20 | +0.023 [+0.007, +0.039], 5/20 |
+| `random` readmit per scene - `view_overlap` (irreversible)* | -0.026 [-0.045, -0.011] | 14/20 | -0.018 [-0.031, -0.007], 13/20 |
+
+\* computed for this note (not in `fidelity_pairs.csv`, which pairs across re-admission settings only within a kind).
+
+By lap (mean over the lap's chunks, a - b): `view_overlap` - `random` per scene +0.003 / -0.021 / -0.086; `random` readmit -
+`random` (per scene) +0.001 / -0.035 / -0.109; `view_overlap` readmit - `random` readmit per scene +0.002 / +0.018 / +0.028;
+`view_overlap` readmit - `view_overlap` 0.000 / +0.004 / +0.006. All the effects build up over laps 2-3.
+
+- **(1) Irreversible: `view_overlap` beats random at 17, by more than stage 1 said.** Against per-scene draws the gap is -0.096,
+  20/20 scenes, CI well clear of 0 (stage 1's -0.052 was against one shared schedule). The shared schedule was again a good
+  draw: 0.045 better than the per-scene average, like stage 4's draw 1 at budget 9 (0.029 better than draw 2). Both seed-0 shared
+  draws were favourable, so the stage 1-3 `random` arms flattered random.
+- **(2) Re-admission still pays at 17, for random**: -0.122 in the decision window, 19/20 scenes. It moves budget 17 from about
+  `sink_window` 20 to about 25 (rough: the `sink_window` curve has no points between 17 and 33). At budget 9 it was 13 → 20.
+  `random` readmit 17 is the closest to the reference of any budget-17 arm: 1.06 seed spreads, -0.026 vs irreversible
+  `view_overlap`.
+- **(3) With re-admission, view matching does not beat random; random is better** (+0.027 [+0.007, +0.048], random closer in
+  15/20). This time the CI is valid: the random arm varies by scene, and `view_overlap` varies by pose. This settles the stage 2
+  direction that stage 4 left open, at least at 17.
+- **Re-admission doesn't help `view_overlap` at all** (+0.001 [-0.025, +0.024]), although it changes what the slots hold: with
+  re-admission `view_overlap` holds the exact views one and two laps back (c-20 and c-40) 95% of the time, against 23% / 12%
+  irreversibly (table below). Holding the matching views is not what makes irreversible `view_overlap` good.
+
+**What the k slots hold** (`retention_slots.csv`, chunks 45-60; `dist_to_kept_mean` = mean over past chunks of the distance to
+the nearest kept chunk):
+
+| budget 17 | median age of k | keeps c-20 / any c-22..c-18 / c-40 | `dist_to_kept_mean` | restored per chunk | LPIPS 45-60 |
+|---|---|---|---|---|---|
+| `random` readmit, per scene | 30 | 18% / 68% / 17% | **1.71** | 6.3 | **0.314** |
+| `view_overlap` | 24 | 23% / 60% / 12% | 1.72 | - | 0.340 |
+| `view_overlap` readmit | 28 | 95% / 96% / 95% | 2.11 | 3.4 | 0.341 |
+| `random`, shared (stage 1) | 16 | 38% / 94% / 0% | 2.89 | - | 0.392 |
+| `random`, per scene | 14 | 22% / 78% / 3% | 3.46 | - | 0.436 |
+
+- Irreversible random at 17 keeps young chunks (median age 14) and almost never lap 1 (c-40 3%). Each step it evicts a random one
+  of the k + 1 candidates, so old chunks die off geometrically. `view_overlap` ranks a chunk by its overlap with the upcoming
+  view. On loops that keeps chunks from earlier laps alive, so it covers history about as well as random re-admission does
+  (1.72 vs 1.71). That reach, not the match itself, is the likely source of its edge over random: with re-admission it holds
+  the matches almost always and gains nothing.
+- At 17, coverage orders the five arms the same way as fidelity. At 9 it didn't (stage 3: `even` covered best and wasn't
+  better), so this is suggestive, not a rule.
+
+**Cost** (`retention_cost.csv`, chunks 2-60):
+
+| budget 17 | KV at chunk 60 | peak GPU | median chunk | median `kv_swap` (p95) | restored per chunk | ms per restore | host K/V at 60 |
+|---|---|---|---|---|---|---|---|
+| irreversible (`view_overlap` / `random` x2) | 10.88 GiB | 22.2 GiB | 499-501 ms | - | - | - | 0 |
+| `view_overlap` readmit | 10.88 GiB | 22.2 GiB | 513 ms (+3%) | 22.7 (93.4) ms | 1.4 | 16.1 | 30.8 GiB |
+| `random` readmit, per scene | 10.88 GiB | 22.6 GiB | 576 ms (+15%) | 87.5 (126.3) ms | 3.7 | 14.4 | 30.7 GiB |
+
+`view_overlap` readmit barely churns, so its swaps are mostly the one first-time offload per chunk (~18 ms); `random` redraws 8 slots
+every step. Host memory is the same pool as at 9 (every chunk that ever left the GPU cache, ~51 x 619 MiB at chunk 60; RSS 43.8 GiB).
+For reference, `full`: 707 ms, 36.9 GiB KV.
+
+**What it means / next.**
+- RQ3 answer for Matrix-Game, now with valid error bars at 17: **what matters is how far back the retained context reaches.**
+  - Without re-admission, a rule that keeps old chunks alive beats one that lets them die. `view_overlap` does this on loops as
+    a side effect of ranking by view, and beats random by ~0.1 LPIPS (about two 9 → 17 doublings) at the same KV bytes.
+  - With re-admission, random reach is best, and matching the view adds nothing or loses a little.
+  - Re-admission is worth ~2x the GPU cache at 9 and ~1.5x at 17 (eq. `sink_window` 20 / ~25), for 31-33 GiB of host memory
+    and +3-15% chunk time.
+- Earlier rule comparisons used one shared draw, which flattered `random` at 9 readmit and at 17. Read them through stages 4-5.
+- Next candidates:
+  - per-scene draws at budget 9 with re-admission (`random`, `stratified`: 40 runs), so stage 2-3's rule comparison gets valid
+    error bars too;
+  - a non-view rule that keeps old chunks alive irreversibly (e.g. `coverage even` without readmit at 17) to test "reach, not
+    match" without re-admission;
+  - LingBot at 17.

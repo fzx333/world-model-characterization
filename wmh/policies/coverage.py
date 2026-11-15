@@ -3,7 +3,7 @@ from __future__ import annotations
 import numpy as np
 
 from wmh.core.adapter import ChunkMeta
-from wmh.policies.base import CachePolicy
+from wmh.policies.base import CachePolicy, policy_rng
 from wmh.policies.sink_window import sink_window_slots
 
 SPREADS = ("even", "stratified")
@@ -20,20 +20,23 @@ class CoveragePolicy(CachePolicy):
     `view_overlap rank: random` is the unstratified draw, so random -> stratified -> even isolates
     "guaranteed spread" from "randomness". It re-selects before every chunk; without `readmit` the
     candidates are only what is still cached, so the spread is over the surviving chunks, not all of
-    history. With k = 0 it is `sink_window`.
+    history. `per_scene: true` (stratified only) also seeds the draw by the workload name (`policy_rng`).
+    With k = 0 it is `sink_window`.
     """
 
     name = "coverage"
 
-    def __init__(self, sink: int = 1, window: int = 4, k: int = 4, spread: str = "even"):
+    def __init__(self, sink: int = 1, window: int = 4, k: int = 4, spread: str = "even", per_scene: bool = False):
         if spread not in SPREADS:
             raise ValueError(f"spread must be one of {SPREADS}, got {spread!r}")
-        super().__init__(sink=sink, window=window, k=k, spread=spread)
-        self.sink, self.window, self.k, self.spread = sink, window, k, spread
+        if per_scene and spread != "stratified":
+            raise ValueError("per_scene only applies to spread: stratified")
+        super().__init__(sink=sink, window=window, k=k, spread=spread, **({"per_scene": True} if per_scene else {}))
+        self.sink, self.window, self.k, self.spread, self.per_scene = sink, window, k, spread, per_scene
         self._rng = np.random.default_rng(0)
 
     def reset(self, workload, seed: int) -> None:
-        self._rng = np.random.default_rng(seed)
+        self._rng = policy_rng(seed, workload, self.per_scene)
 
     def picks(self, n: int) -> list[int]:
         """Positions (0 = oldest) of the k picks among n > k candidates."""

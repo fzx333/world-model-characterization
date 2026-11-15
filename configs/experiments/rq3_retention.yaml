@@ -26,6 +26,13 @@
 # noise of which chunks a random rule happens to draw): a second random readmit draw, same sessions (seed 0),
 # policy RNG seeded by `policy_seed: 1` instead of the session seed (the stage 2 runs are draw 1 = policy seed 0).
 #   budget  9: view_overlap 1+4+4 readmit, rank random, policy_seed 1
+#
+# Stage 5, budget 17 with draws that vary by scene (stage 4: a random rule keeps the same chunks in every scene, so
+# the scene bootstrap omits draw variance; that includes the stage 1 random 17 arm behind the one view effect found).
+# `per_scene: true` seeds the policy RNG by the session seed and the workload name, one schedule per scene:
+#   budget 17: view_overlap 1+8+8 rank random per_scene (irreversible: is view_overlap 17 still better than random?)
+#              view_overlap 1+8+8 rank random per_scene, readmit (does re-admission still pay at 17?)
+#              view_overlap 1+8+8 rank overlap, readmit (view match vs random with re-admission at 17)
 name: rq3_retention
 models: [matrixgame]
 workloads: [rq2_loop_5, rq2_loop_53, rq2_loop_73, rq2_loop_78, rq2_loop_88,
@@ -42,5 +49,8 @@ policies:
   - {name: coverage, sink: 1, window: 4, k: 4, spread: [even, stratified], readmit: true}
   - {name: full, seeds: [1]}
   - {name: view_overlap, sink: 1, window: 4, k: 4, rank: random, readmit: true, policy_seed: 1}
+  - {name: view_overlap, sink: 1, window: 8, k: 8, rank: random, per_scene: true}
+  - {name: view_overlap, sink: 1, window: 8, k: 8, rank: random, per_scene: true, readmit: true}
+  - {name: view_overlap, sink: 1, window: 8, k: 8, rank: overlap, readmit: true}
 seeds: [0]
 modes: [clean]

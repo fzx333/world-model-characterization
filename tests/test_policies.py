@@ -138,6 +138,39 @@ def test_view_overlap_policy_seed():
         build_policy({"name": "view_overlap", "rank": "overlap", "policy_seed": 1})
 
 
+def test_per_scene_draws_differ_by_workload():
+    import dataclasses
+
+    from wmh.config import policy_tag
+
+    a, b = _turn_loop(), dataclasses.replace(_turn_loop(), name="other_scene")
+
+    def draws(cfg, wl, seed=0):
+        p = build_policy(cfg)
+        p.reset(wl, seed=seed)
+        return [p.select(_cache(41), 41) for _ in range(5)]
+
+    for cfg in ({"name": "view_overlap", "sink": 1, "window": 4, "k": 4, "rank": "random"},
+                {"name": "coverage", "sink": 1, "window": 4, "k": 4, "spread": "stratified"}):
+        assert draws(cfg, a) == draws(cfg, b)                                  # default: one shared schedule
+        ps = {**cfg, "per_scene": True}
+        assert draws(ps, a) != draws(ps, b)                                    # per scene: its own schedule
+        assert draws(ps, a) == draws(ps, dataclasses.replace(b, name=a.name))  # by name only, reproducible
+        assert draws(ps, a) != draws(ps, a, seed=1)
+        assert "per_scene" not in build_policy(cfg).params                     # unset: earlier tags unchanged
+    vo = {"name": "view_overlap", "sink": 1, "window": 4, "k": 4, "rank": "random"}
+    p = build_policy({**vo, "per_scene": True, "policy_seed": 1})
+    p.reset(a, seed=7)
+    q = build_policy({**vo, "per_scene": True, "policy_seed": 1})
+    q.reset(a, seed=0)
+    assert p.select(_cache(41), 41) == q.select(_cache(41), 41)               # policy_seed still overrides
+    assert policy_tag({**vo, "per_scene": True}) == "view_overlap-k4-per_sceneTrue-rankrandom-sink1-window4"
+    with pytest.raises(ValueError):
+        build_policy({"name": "view_overlap", "rank": "overlap", "per_scene": True})
+    with pytest.raises(ValueError):
+        build_policy({"name": "coverage", "spread": "even", "per_scene": True})
+
+
 def test_view_overlap_needs_poses():
     p = build_policy({"name": "view_overlap", "sink": 1, "window": 1, "k": 1})
     with pytest.raises(ValueError):
