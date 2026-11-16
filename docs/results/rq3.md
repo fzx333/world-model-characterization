@@ -1270,3 +1270,47 @@ re-admission arms it matches take 413-438 ms (+10-16%, `kv_swap` 43-60 ms median
     so the scene CI covers the schedule; or non-loop paths / a different lap length;
   - `gap` at budget 5 (1+2+2): where does the spread stop paying?
   - per-scene draws at budget 9 readmit; LingBot at 17.
+
+## Phase B stage 8: rule or schedule? `gap` with per-scene tie-breaks, Matrix-Game budgets 9 and 17 (B200, 2026-11-16)
+
+**Question.** Stages 6-7: irreversible `coverage gap` matches re-admission at 9 and 17 and beats irreversible
+`view_overlap` at 17 (-0.037, about one schedule gap). But `gap` is deterministic and its candidates are the same in every
+scene, so it applies *one* chunk schedule to all 20 scenes, and the scene CI can't tell the rule from that schedule (stages
+4-5: two schedules of one random rule differ by 0.03-0.045, and both shared seed-0 draws were favourable). Do the stage 6-7
+conclusions hold when every scene thins along its own schedule under the same rule?
+
+**Code.** `coverage spread: gap, per_scene: true`: ties between equal smallest gaps are broken by the per-scene policy RNG
+(`policy_rng(seed, workload, per_scene=True)`, as in stage 5) instead of dropping the oldest. The rule itself is
+unchanged: the chunk that goes always leaves the smallest gap. Without ties the choice is the deterministic one (test).
+Unset, nothing changes: the parameter is left out of `params` and the tag, and the earlier tags are unchanged (304 runs
+still DONE). `analysis/rq3_retention.py`: kind `gap_scene` (star marker), paired like `gap`. With the earlier data alone,
+every CSV is byte-identical.
+
+**Prediction (simulated from the policy alone, irreversibly, for the 20 workload names, before the runs).** Ties are
+frequent (10 of 60 steps at 9, 15 at 17 have one), so the schedules really differ: kept sets differ across scenes at 51 / 43
+of 60 chunks (9 / 17), all 20 kept sets at chunk 60 are distinct, and none equals `gap`'s in chunks 45-60. Coverage is the
+same as `gap`'s: `dist_to_kept_mean` over chunks 45-60 is 2.47 (scene range 2.32-2.59) vs 2.46 at 9, and 1.11 (1.09-1.14)
+vs 1.10 at 17. What changes is lap alignment: the median age of k is 28.9 vs 28 (9) and 30.4 vs 31 (17); "keeps any of
+c-22..c-18" falls from 56% to 46% at 9 and from 100% to 89% at 17 (c-20 itself: 12.5% → 9%, 25% → 19%). If coverage is
+what matters, `gap_scene` ≈ `gap` at both budgets. If `gap`'s schedule was lucky about the 20-chunk laps, `gap_scene`
+is worse, most likely at 17, where `gap` always held a chunk from one lap back.
+
+**Decision rule (fixed before the runs; chunks 45-60, paired over the 20 scenes, bootstrap 95% CI):**
+- **R1, "spreading beats letting old chunks die, as a rule"**: `gap_scene` 9 beats irreversible `view_overlap` 9 and
+  `random` 9, and `gap_scene` 17 beats per-scene `random` 17 (Δ < 0, CI excludes 0).
+- **R2, "spreading beats view ranking at 17, as a rule"**: `gap_scene` 17 - `view_overlap` 17 has CI upper bound < 0.
+  If not, but the upper bound is < +0.03: "no worse than view ranking" (stage 6's edge was the schedule). Upper bound
+  ≥ +0.03: view ranking may be better.
+- **R3, "matches re-admission, as a rule"**: at 17, `gap_scene` - per-scene `random` readmit has CI upper bound < +0.03
+  (both arms vary by scene, so the CI covers both schedules); at 9, `gap_scene` - `random 1-2 mean readmit` has CI upper
+  bound < +0.03 (as stage 7's R2; that baseline is still two shared schedules). Upper bound < -0.03 = "beats".
+  The margin is one schedule gap, as in stage 7.
+- Outcomes: R1 + R2 + R3 at both budgets: stages 6-7 stand as statements about the rule. R1 + R3 without R2: spreading
+  matches re-admission as a rule, but its edge over irreversible `view_overlap` at 17 was `gap`'s schedule (view ranking
+  spreads about as well on loops). R3 fails at a budget: `gap`'s match with re-admission there was schedule luck. R1 fails:
+  the spread effect itself was the schedule (not expected: stage 6-7 margins ~0.1).
+- Reported, not part of the rule: `gap_scene` - `gap` at each budget (how the oldest-first schedule compares with the
+  average per-scene schedule), the slot table (does lap alignment move with fidelity?), cost.
+
+**Runs.** `rq3_retention.yaml` gains `coverage` 1+4+4 and 1+8+8 `spread: gap, per_scene: true` (40 runs: 20 loops, seed 0,
+clean; tags `coverage-k4-per_sceneTrue-sink1-spreadgap-window4`, `coverage-k8-per_sceneTrue-sink1-spreadgap-window8`).

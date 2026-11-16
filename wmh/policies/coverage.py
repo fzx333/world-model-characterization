@@ -28,7 +28,11 @@ class CoveragePolicy(CachePolicy):
                               ties drop the oldest. Deterministic and pose-free; irreversibly it keeps old
                               chunks alive with roughly even spacing over all of history (one eviction per
                               step), so it is the non-view rule that reaches back without re-admission.
-    `per_scene: true` (stratified only) also seeds the draw by the workload name (`policy_rng`).
+    `per_scene: true` (stratified, gap) also seeds the draw by the workload name (`policy_rng`). For `gap`
+    (RQ3 stage 8) it breaks ties between equal smallest gaps at random instead of dropping the oldest: the
+    rule is unchanged (always a smallest-gap chunk goes) and covers history as well, but each scene thins
+    along its own schedule, so the scene bootstrap covers schedule variance (the deterministic `gap` applies
+    one schedule to every scene).
     With k = 0 it is `sink_window`.
     """
 
@@ -37,8 +41,8 @@ class CoveragePolicy(CachePolicy):
     def __init__(self, sink: int = 1, window: int = 4, k: int = 4, spread: str = "even", per_scene: bool = False):
         if spread not in SPREADS:
             raise ValueError(f"spread must be one of {SPREADS}, got {spread!r}")
-        if per_scene and spread != "stratified":
-            raise ValueError("per_scene only applies to spread: stratified")
+        if per_scene and spread not in ("stratified", "gap"):
+            raise ValueError("per_scene only applies to spread: stratified or gap")
         super().__init__(sink=sink, window=window, k=k, spread=spread, **({"per_scene": True} if per_scene else {}))
         self.sink, self.window, self.k, self.spread, self.per_scene = sink, window, k, spread, per_scene
         self._rng = np.random.default_rng(0)
@@ -55,13 +59,18 @@ class CoveragePolicy(CachePolicy):
         return [int(self._rng.integers(a, b)) for a, b in zip(lo, hi)]
 
     def thin(self, older: list[int], fixed: set[int], step: int) -> list[int]:
-        """`spread: gap`: the k of `older` (idx, oldest first) left after greedy smallest-gap thinning."""
+        """`spread: gap`: the k of `older` (idx, oldest first) left after greedy smallest-gap thinning
+        (ties: the oldest, or with `per_scene` a random one)."""
         keep, fixed = list(older), sorted(fixed)
         while len(keep) > self.k:
             pts = sorted([-1, step, *fixed, *keep])
             pos = {c: i for i, c in enumerate(pts)}
             gaps = [pts[pos[c] + 1] - pts[pos[c] - 1] for c in keep]
-            keep.pop(int(np.argmin(gaps)))      # first minimum = oldest on ties
+            if self.per_scene:
+                ties = np.flatnonzero(np.asarray(gaps) == min(gaps))
+                keep.pop(int(ties[0] if len(ties) == 1 else self._rng.choice(ties)))
+            else:
+                keep.pop(int(np.argmin(gaps)))  # first minimum = oldest on ties
         return keep
 
     def select(self, cached: list[ChunkMeta], step: int) -> list[int]:

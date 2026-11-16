@@ -45,6 +45,11 @@
 # view_overlap / random keep chunks just past the window, and only re-admission reached back). Does an irreversible
 # spread reach re-admission's level at 9 (eq. sink_window ~19-20)?
 #   budget  9: coverage 1+4+4 spread gap (irreversible; vs view_overlap / random at 9 and the readmit arms at 9)
+#
+# Stage 8, rule vs schedule (stages 6-7: gap is deterministic, so it applies one chunk schedule to all 20 scenes and the
+# scene CI can't separate the rule from that schedule). `per_scene: true` breaks equal-gap ties with a per-scene RNG:
+# same rule, same coverage of history, a different schedule in every scene.
+#   budget 9 and 17: coverage 1+w+k spread gap per_scene (irreversible; vs gap and the stage 6-7 comparisons)
 name: rq3_retention
 models: [matrixgame]
 workloads: [rq2_loop_5, rq2_loop_53, rq2_loop_73, rq2_loop_78, rq2_loop_88,
@@ -66,5 +71,7 @@ policies:
   - {name: view_overlap, sink: 1, window: 8, k: 8, rank: overlap, readmit: true}
   - {name: coverage, sink: 1, window: 8, k: 8, spread: gap}
   - {name: coverage, sink: 1, window: 4, k: 4, spread: gap}
+  - {name: coverage, sink: 1, window: 4, k: 4, spread: gap, per_scene: true}
+  - {name: coverage, sink: 1, window: 8, k: 8, spread: gap, per_scene: true}
 seeds: [0]
 modes: [clean]

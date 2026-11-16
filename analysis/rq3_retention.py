@@ -36,7 +36,7 @@ regression runs) are left out of the analysis, the baseline's copy is used; scor
   fidelity_pairs.csv      per window: paired differences between neighbouring `sink_window` budgets, each
                           phase B policy vs `sink_window` at the same budget, every pair of phase B policies with
                           the same budget and re-admission setting, re-admission vs irreversible, and `gap`
-                          (irreversible) vs every re-admission kind at its budget (stage 7)
+                          / `gap_scene` (irreversible) vs every re-admission kind at its budget (stages 7-8)
   fidelity_floor.csv      per model: LPIPS / PSNR of the capture replays vs their clean twins
   fidelity_ceiling.csv    per window x model: LPIPS of the seed-1 reference to the seed-0 one (mean, CI over scenes);
                           the seed spread of the full-history session, not a maximum (see above)
@@ -55,7 +55,8 @@ two rules. With both draws, every other kind is also paired with their per-scene
 `random_scene` (rank random with `per_scene: true`, stage 5): the draw is seeded per scene, so each scene has its own
 schedule and the scene bootstrap covers draw-to-draw variance; the valid comparison for a random rule. `gap`
 (`coverage` spread gap, stage 6): irreversible, evicts the candidate whose removal leaves the smallest gap, so old
-chunks stay alive spread over history without poses or re-admission. The fourth
+chunks stay alive spread over history without poses or re-admission; `gap_scene` (`per_scene: true`, stage 8):
+the same rule with equal-gap ties broken by a per-scene RNG, so each scene has its own schedule. The fourth
 figure row is re-admission kinds minus `random readmit`, or minus `random_scene readmit` where that is the random arm.
 Re-admission runs (policy `readmit: true`, stage 2) are their own
 kinds, e.g. "random readmit", paired with `sink_window`, each other, and their irreversible counterpart at the
@@ -83,13 +84,13 @@ from wmh.config import PROJECT_ROOT
 from wmh.eval.fidelity import REF_POLICY
 
 MODELS = ["lingbot", "matrixgame"]
-_KINDS = ["view_overlap", "even", "stratified", "gap", "random", "random2", "random_scene"]   # pair order: a - b for a listed before b
+_KINDS = ["view_overlap", "even", "stratified", "gap", "gap_scene", "random", "random2", "random_scene"]   # pair order: a - b for a listed before b
 PHASE_B = _KINDS + [f"{k} readmit" for k in _KINDS]
 # row 2 marker and x nudge (log axis), row 3-4 dash per kind (re-admission: hollow marker, ink line)
 KIND_STYLE = {"view_overlap": ("D", 1.06, "-"), "random": ("s", 1 / 1.06, (0, (3, 2))),
               "even": ("^", 1.19, (0, (1, 1.5))), "stratified": ("v", 1 / 1.19, (0, (5, 1.5, 1, 1.5))),
               "random2": ("X", 1 / 1.32, (0, (7, 2))), "random_scene": ("P", 1.32, (0, (2, 1, 2, 3))),
-              "gap": ("h", 1 / 1.19, (0, (6, 1.5, 1, 1.5, 1, 1.5)))}
+              "gap": ("h", 1 / 1.19, (0, (6, 1.5, 1, 1.5, 1, 1.5))), "gap_scene": ("*", 1 / 1.5, (0, (4, 1, 1, 1)))}
 NUDGE_READMIT = 1.07    # extra x nudge for re-admission markers
 LAP = 20   # chunks per lap on the rq2 loops (a still chunk + 3 laps = 61)
 N_CHUNKS = 61
@@ -201,7 +202,7 @@ def pairs(sm: pd.DataFrame) -> pd.DataFrame:
     """Paired (per scene) differences: neighbouring sink_window budgets, phase B policies vs sink_window at
     the same budget, every pair of phase B kinds with the same budget and re-admission setting, and
     re-admission vs irreversible, and the irreversible spread rule `gap` vs every re-admission kind at the same
-    budget. diff = a - b; negative = a closer to the reference."""
+    budget (and `gap_scene`, stage 8). diff = a - b; negative = a closer to the reference."""
     rows = []
     for model, d in sm.groupby("model"):
         piv = d.pivot_table(index="workload", columns=["kind", "budget"], values="lpips")
@@ -214,14 +215,14 @@ def pairs(sm: pd.DataFrame) -> pd.DataFrame:
                   if k.endswith(" readmit") == k2.endswith(" readmit") and (k2, b) in piv.columns]
         comps += [((k, b), (k.removesuffix(" readmit"), b)) for k, b in piv.columns    # re-admission vs irreversible
                   if k.endswith(" readmit") and (k.removesuffix(" readmit"), b) in piv.columns]
-        comps += [(("gap", b), (k, b)) for k, b in piv.columns    # the irreversible spread rule vs re-admission
-                  if k.endswith(" readmit") and ("gap", b) in piv.columns]
+        comps += [((g, b), (k, b)) for g in ("gap", "gap_scene") for k, b in piv.columns    # irreversible spread
+                  if k.endswith(" readmit") and (g, b) in piv.columns]                         # vs re-admission
         for r in ("", " readmit"):     # with two random draws: every other kind vs their per-scene mean
             for b in sorted({b for k, b in piv.columns if k == f"random{r}"}):
                 if (f"random2{r}", b) in piv.columns:
                     mean = (f"random 1-2 mean{r}", b)
                     piv[mean] = (piv[(f"random{r}", b)] + piv[(f"random2{r}", b)]) / 2
-                    comps += [((k, b), mean) for k in PHASE_B if (k.endswith(" readmit") == bool(r) or k == "gap")
+                    comps += [((k, b), mean) for k in PHASE_B if (k.endswith(" readmit") == bool(r) or k.startswith("gap"))
                               and not k.startswith("random") and (k, b) in piv.columns]
         for a, b in comps:
             x = (piv[a] - piv[b]).dropna()
@@ -478,7 +479,7 @@ def plot(f: pd.DataFrame, summ: pd.DataFrame, floor: pd.DataFrame, ceil: pd.Data
     names = {"view_overlap": "view_overlap", "random": "random older chunks", "even": "coverage, evenly spaced",
              "stratified": "coverage, random per age stratum", "random2": "random older chunks, 2nd draw",
              "random_scene": "random older chunks, drawn per scene",
-             "gap": "coverage, smallest gap evicted"}
+             "gap": "coverage, smallest gap evicted", "gap_scene": "coverage, smallest gap evicted, ties per scene"}
     handles = [plt.Line2D([], [], color=TEXT, **LINE)]
     labels = ["sink_window (darker = more chunks kept)"]
     for k in kinds:

@@ -1,3 +1,4 @@
+import numpy as np
 import pytest
 
 from wmh.core.adapter import ChunkMeta
@@ -173,6 +174,44 @@ def test_per_scene_draws_differ_by_workload():
         build_policy({"name": "view_overlap", "rank": "overlap", "per_scene": True})
     with pytest.raises(ValueError):
         build_policy({"name": "coverage", "spread": "even", "per_scene": True})
+
+
+def test_coverage_gap_per_scene_breaks_ties_at_random():
+    # RQ3 stage 8: same rule (a smallest-gap chunk goes), ties broken by a per-scene RNG -> a schedule per scene
+    import dataclasses
+
+    from wmh.config import policy_tag
+
+    def irreversible(cfg, name, seed=0, k=4):
+        p = build_policy({"name": "coverage", "sink": 1, "window": k, "k": k, "spread": "gap", **cfg})
+        p.reset(dataclasses.replace(_turn_loop(), name=name), seed=seed)
+        kept, hist = [], []
+        for t in range(1, 61):
+            kept = p.select(_cache_of(kept + [t - 1]), t)
+            hist.append(kept)
+        return hist
+
+    def dist(hist, t0=45):    # mean over chunks t0..60 and past chunks of the distance to the nearest kept chunk
+        return np.mean([np.abs(np.arange(t)[:, None] - np.asarray(hist[t - 1])[None]).min(1).mean()
+                        for t in range(t0, 61)])
+
+    for k in (4, 8):
+        det = irreversible({}, "a", k=k)
+        assert irreversible({}, "b", k=k) == det                                   # unset: one schedule
+        a, b = irreversible({"per_scene": True}, "a", k=k), irreversible({"per_scene": True}, "b", k=k)
+        assert a == irreversible({"per_scene": True}, "a", k=k)                    # reproducible
+        assert a != b and a[-1] != det[-1] and a != irreversible({"per_scene": True}, "a", seed=1, k=k)
+        for h in (a, b):
+            assert all(len(s) == min(t, 1 + 2 * k) and s[0] == 0 and s[-k:] == list(range(t - k, t))
+                       for t, s in enumerate(h[k:], start=k + 1))
+            assert abs(dist(h) - dist(det)) < 0.2                                  # covers history as well
+    # no ties -> the deterministic choice: candidates 1, 2, 5 between sink 0 and window 6 (bounds -1, 7):
+    # gaps 2, 4, 4 -> drop 1 whatever the RNG
+    p = _cov(sink=1, window=1, k=2, spread="gap", per_scene=True)
+    assert all(p.select(_cache_of([0, 1, 2, 5, 6]), 7) == [0, 2, 5, 6] for _ in range(10))
+    assert policy_tag({"name": "coverage", "sink": 1, "window": 4, "k": 4, "spread": "gap", "per_scene": True}) \
+        == "coverage-k4-per_sceneTrue-sink1-spreadgap-window4"
+    assert "per_scene" not in build_policy({"name": "coverage", "spread": "gap"}).params
 
 
 def test_view_overlap_needs_poses():
