@@ -1270,6 +1270,8 @@ re-admission arms it matches take 413-438 ms (+10-16%, `kv_swap` 43-60 ms median
     so the scene CI covers the schedule; or non-loop paths / a different lap length;
   - `gap` at budget 5 (1+2+2): where does the spread stop paying?
   - per-scene draws at budget 9 readmit; LingBot at 17.
+- *Done in [stage 8](#phase-b-stage-8-rule-or-schedule-gap-with-per-scene-tie-breaks-matrix-game-budgets-9-and-17-b200-2026-11-16):
+  `gap` with per-scene tie-breaks at 9 and 17. Every stage 6-7 conclusion holds with valid scene CIs (R1 + R2 + R3).*
 
 ## Phase B stage 8: rule or schedule? `gap` with per-scene tie-breaks, Matrix-Game budgets 9 and 17 (B200, 2026-11-16)
 
@@ -1314,3 +1316,97 @@ is worse, most likely at 17, where `gap` always held a chunk from one lap back.
 
 **Runs.** `rq3_retention.yaml` gains `coverage` 1+4+4 and 1+8+8 `spread: gap, per_scene: true` (40 runs: 20 loops, seed 0,
 clean; tags `coverage-k4-per_sceneTrue-sink1-spreadgap-window4`, `coverage-k8-per_sceneTrue-sink1-spreadgap-window8`).
+Every earlier tag is unchanged (304 runs still DONE). 4 shards of 10 (`--filter policy=<2 tags> --shard I/4`), jobs
+23041970-73 (11.0-12.4 min, each after `tests/test_kv_swap_matrixgame.py`, 2 passed); scored by job 23041974 (`evaluate.py
+--scorers fidelity --ref-root runs/rq2_sweep`, 1.6 min). All 40 complete, 61 chunks each. In every scene the traced kept
+set at every chunk is exactly the simulated one, and it differs across scenes at 51 / 43 of 61 chunks (9 / 17).
+`figures/rq3_retention/` rebuilt.
+
+**Results** (LPIPS to the `full` session, chunks 45-60, mean over 20 scenes; `fidelity_summary.csv`, `fidelity_pairs.csv`):
+
+| | LPIPS 45-60 [95% CI] | eq. `sink_window` budget | ÷ seed spread | Δ vs `sink_window` same budget (scenes closer) |
+|---|---|---|---|---|
+| `gap` 9 (stage 7, one schedule) | 0.434 [0.361, 0.496] | 19.9 | 1.46 | -0.127 [-0.157, -0.096], 20/20 |
+| **`gap_scene` 9** | **0.451 [0.386, 0.506]** | **19.3** | **1.52** | **-0.110 [-0.147, -0.071], 19/20** |
+| `gap` 17 (stage 6, one schedule) | 0.303 [0.253, 0.349] | 25.9 | 1.02 | -0.210 [-0.253, -0.172], 20/20 |
+| **`gap_scene` 17** | **0.292 [0.247, 0.335]** | **26.5** | **0.98** | **-0.221 [-0.267, -0.179], 20/20** |
+
+| paired Δ, `gap_scene` minus | chunks 45-60 | scenes `gap_scene` closer | chunks 18-60 | rule |
+|---|---|---|---|---|
+| `view_overlap` 9 (irreversible) | **-0.090 [-0.127, -0.048]** | 18/20 | -0.051 [-0.087, -0.006] | R1 |
+| `random` 9 (irreversible) | **-0.081 [-0.123, -0.035]** | 18/20 | -0.054 [-0.093, -0.005] | R1 |
+| `random` 17, per scene | **-0.144 [-0.184, -0.107]** | 20/20 | -0.081 [-0.107, -0.058] | R1 |
+| `view_overlap` 17 (irreversible) | **-0.048 [-0.069, -0.030]** | 19/20 | -0.032 [-0.047, -0.020] | R2 |
+| `random` readmit 17, per scene | **-0.022 [-0.040, -0.007]** | 15/20 | -0.014 [-0.029, -0.002] | R3 |
+| `random 1-2 mean readmit` 9 | **+0.010 [-0.006, +0.028]** | 9/20 | +0.010 [-0.004, +0.029] | R3 |
+| `random` readmit 9, draw 1 / draw 2 | +0.024 [+0.001, +0.052] / -0.005 [-0.016, +0.007] | 10/20 / 12/20 | +0.022 / -0.003 | |
+| `view_overlap` readmit 9 / 17 | -0.001 [-0.034, +0.044] / -0.049 [-0.067, -0.029] | 14/20 / 18/20 | +0.007 / -0.037 | |
+| `even` / `stratified` readmit 9 | -0.014 [-0.030, +0.001] / -0.031 [-0.075, -0.002] | 13/20 / 14/20 | +0.004 / -0.008 | |
+| **`gap` 9** (same rule, one schedule) | **+0.017 [-0.017, +0.064]** | 11/20 | +0.018 [-0.012, +0.061] | |
+| **`gap` 17** (same rule, one schedule) | **-0.011 [-0.020, -0.003]** | 15/20 | -0.016 [-0.025, -0.009] | |
+| `sink_window` 17 (from `gap_scene` 9)* | -0.062 [-0.104, -0.015] | 14/20 | | |
+| `gap_scene` 17 (from `gap_scene` 9)* | +0.159 [+0.120, +0.196] | 0/20 | | |
+
+\* computed for this note (not in `fidelity_pairs.csv`). `fidelity_pairs.csv` lists irreversible pairs in `_KINDS` order,
+so e.g. the R2 row appears as `view_overlap 17 - gap_scene 17` = +0.048; signs are flipped here.
+
+By lap (mean over chunks 1-20 / 21-40 / 41-60, `gap_scene` minus): at 9, `view_overlap` +0.012 / -0.024 / -0.084, `random`
+-0.005 / -0.036 / -0.077, `random 1-2 mean readmit` 0.000 / +0.011 / +0.010, `gap` -0.005 / +0.021 / +0.019; at 17,
+`view_overlap` -0.003 / -0.021 / -0.045, `random` per scene -0.001 / -0.042 / -0.131, `random` readmit per scene -0.002 /
+-0.007 / -0.022, `gap` -0.003 / -0.017 / -0.014.
+
+**Decision rule:**
+- **R1 holds** at both budgets: with a schedule per scene the spread rule beats irreversible `view_overlap` 9 (-0.090) and
+  `random` 9 (-0.081), and per-scene `random` 17 (-0.144). All CIs are well clear of 0, with 18-20/20 scenes.
+- **R2 holds**: `gap_scene` 17 - `view_overlap` 17 = -0.048 [-0.069, -0.030], 19/20, so the upper bound is below 0. This edge
+  is larger than stage 6's one-schedule -0.037. It is now a comparison of two rules that both vary by scene (by schedule and
+  by pose), so its CI covers schedule luck.
+- **R3 holds at both budgets.** At 17, `gap_scene` - per-scene `random` readmit = -0.022 [-0.040, -0.007]. The upper bound is
+  below +0.03 and, unlike stage 6, below 0, but not below -0.03, so this is "matches" under the rule, with `gap_scene`
+  slightly closer (15/20). At 9, against the two-draw readmit mean: +0.010 [-0.006, +0.028]. The upper bound is below +0.03,
+  but only by 0.002, so at 9 "matches" passes narrowly. It is the comparison stage 4's shared readmit schedules still blur:
+  `gap_scene` is +0.024 [+0.001, +0.052] from draw 1 and -0.005 from draw 2.
+- **Outcome: R1 + R2 + R3 at both budgets.** Stages 6-7 stand as statements about the rule, not about its one schedule.
+  Spreading the retained chunks over history, irreversibly and without poses, beats letting old chunks die (at both
+  budgets). It beats view ranking at 17 and matches re-admission at 9 and 17.
+
+**`gap_scene` vs `gap` (schedule luck of the oldest-first schedule).** At 17 the per-scene schedules are *slightly better*
+than the fixed one (-0.011 [-0.020, -0.003], 15/20). That is despite holding one of c-22..c-18 less often (89% vs 100%), so
+the prediction that `gap`'s schedule was lucky about the 20-chunk laps is wrong. At 9 they are 0.017 worse on average, with a
+CI covering 0 ([-0.017, +0.064]; the gap builds in laps 2-3, +0.021 / +0.019). So `gap`'s single schedule was neither
+favourable nor unfavourable beyond ~0.02. Stages 4-5's shared random draws were 0.03-0.045 favourable, but those were draws
+from a much wider set of schedules. Thinning by smallest gap leaves little room for luck: coverage is the same in every scene.
+
+**What the k slots hold** (`retention_slots.csv`, chunks 45-60):
+
+| | median age of k | keeps c-20 / any c-22..c-18 / c-40 | `dist_to_kept_mean` | LPIPS 45-60 |
+|---|---|---|---|---|
+| `gap` 9 | 28 | 12.5% / 56% / 12.5% | 2.46 | 0.434 |
+| `gap_scene` 9 | 29 | 9% / 46% / 10% | 2.47 | 0.451 |
+| `gap` 17 | 31 | 25% / 100% / 19% | 1.10 | 0.303 |
+| `gap_scene` 17 | 30 | 19% / 89% / 20% | 1.11 | 0.292 |
+
+All as simulated. Exploratory, post hoc (not part of the rule; across scenes, so scene content is confounded): at 9, a scene
+whose own schedule covers history worse tends to sit further from the reference than `gap` does (rank correlation of
+per-scene `dist_to_kept_mean`, range 2.32-2.59, with `gap_scene` - `gap`: +0.65, n = 20). The share holding c-22..c-18 (31-62%)
+shows a weaker opposite sign (-0.35). At 17 neither shows anything (coverage range 1.09-1.14; ρ -0.25 / +0.22). This fits
+"coverage, not lap alignment" at 9; at 17 the schedules don't vary enough in coverage to test it.
+
+**Cost** (`retention_cost.csv`, chunks 2-60): the same as `gap` at each budget. KV at chunk 60 is 6.04 / 10.88 GiB, peak GPU
+17.4 / 22.2 GiB, median chunk 377 / 500 ms (`gap`: 376 / 505; per-scene `random` readmit 17: 576 ms and 30.7 GiB host),
+with no host memory. The random tie-break is one RNG call per tied step.
+
+**What it means / next.**
+- RQ3 answer for Matrix-Game, with the one-schedule caveat now removed: **spread the retained context over all of history.**
+  With equal-gap ties broken per scene, the smallest-gap eviction rule covers history exactly as well as before (traced
+  `dist_to_kept_mean` 2.47 / 1.11). It gets re-admission's gain at 9 and 17 (eq. `sink_window` ~19 and ~26, i.e. ~2x and ~1.5x
+  the GPU cache) and beats irreversible view ranking at 17 by 0.048 (19/20). That is all with valid scene CIs, irreversibly,
+  without poses and without host memory.
+- Remaining caveats: loops with 20-chunk laps only (the spread rule never looks at the path, but every path here revisits);
+  Matrix-Game only; fidelity to the full-history session, not quality. At 9 the re-admission baseline is still two shared
+  schedules, and R3 passed there by 0.002.
+- Next candidates:
+  - `gap` at budget 5 (1+2+2): where does the spread stop paying?
+  - non-loop paths, or loops with a different lap length (does spreading help when nothing is revisited, or does it cost
+    vs `sink_window`?);
+  - per-scene draws at budget 9 readmit (the R3 baseline at 9 is still shared schedules); LingBot at 17.
