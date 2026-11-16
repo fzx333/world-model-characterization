@@ -1,5 +1,6 @@
 model,kind,budget,runs,kv_gib_last,peak_gib_max,chunk_ms_median,kv_swap_ms_median,kv_swap_ms_p95,kv_swap_ms_max,kv_swap_share_median,offloaded_per_chunk,restored_per_chunk,swap_fixed_ms,ms_per_offload,ms_per_restore,chunk_mib,d2h_gbps,h2d_gbps,host_kv_gib_last,host_rss_gib_max
 matrixgame,even readmit,9.0000,20,6.0442,17.3682,413.4284,43.4137,69.6817,85.3413,0.1038,0.9322,1.6441,1.1684,15.0035,13.5074,618.9258,43.2560,48.0471,33.2431,45.4035
+matrixgame,gap,9.0000,20,6.0442,17.3682,376.4250,,,,,,,,,,,,,,
 matrixgame,random,9.0000,20,6.0442,17.3682,375.8034,,,,,,,,,,,,,,
 matrixgame,random readmit,9.0000,20,6.0442,17.3682,437.5972,59.6269,82.1490,812.9755,0.1384,0.9322,2.6949,4.1737,11.8370,14.0620,618.9258,54.8272,46.1520,33.2431,43.8262
 matrixgame,random2 readmit,9.0000,20,6.0442,18.3607,428.8035,58.2193,82.0628,84.3789,0.1360,0.9322,2.6610,3.8240,12.1684,13.9157,618.9258,53.3342,46.6372,33.2431,43.8328

@@ -250,6 +250,10 @@ def test_coverage_gap_irreversible_keeps_a_spread():
         kept_even = sw.select(_cache_of(kept_even + [t - 1]), t)
     assert kept_gap == [0, 8, 12, 16, 22, 28, 33, 38, 45] + list(range(52, 60))
     assert kept_even == list(range(8)) + list(range(51, 60))     # why `even` is run only with readmit
+    cov9, kept9 = _cov(sink=1, window=4, k=4, spread="gap"), []    # stage 7: budget 9
+    for t in range(1, 61):
+        kept9 = cov9.select(_cache_of(kept9 + [t - 1]), t)
+    assert kept9 == [0, 8, 19, 36, 52, 56, 57, 58, 59]
 
 
 def test_coverage_short_history_keeps_all():

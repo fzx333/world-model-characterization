@@ -35,7 +35,8 @@ regression runs) are left out of the analysis, the baseline's copy is used; scor
                           their mean falls on the `sink_window` curve, log-interpolated)
   fidelity_pairs.csv      per window: paired differences between neighbouring `sink_window` budgets, each
                           phase B policy vs `sink_window` at the same budget, every pair of phase B policies with
-                          the same budget and re-admission setting, and re-admission vs irreversible
+                          the same budget and re-admission setting, re-admission vs irreversible, and `gap`
+                          (irreversible) vs every re-admission kind at its budget (stage 7)
   fidelity_floor.csv      per model: LPIPS / PSNR of the capture replays vs their clean twins
   fidelity_ceiling.csv    per window x model: LPIPS of the seed-1 reference to the seed-0 one (mean, CI over scenes);
                           the seed spread of the full-history session, not a maximum (see above)
@@ -199,7 +200,8 @@ def summary(f: pd.DataFrame, sm: pd.DataFrame, onset_lpips: float) -> pd.DataFra
 def pairs(sm: pd.DataFrame) -> pd.DataFrame:
     """Paired (per scene) differences: neighbouring sink_window budgets, phase B policies vs sink_window at
     the same budget, every pair of phase B kinds with the same budget and re-admission setting, and
-    re-admission vs irreversible. diff = a - b; negative = a closer to the reference."""
+    re-admission vs irreversible, and the irreversible spread rule `gap` vs every re-admission kind at the same
+    budget. diff = a - b; negative = a closer to the reference."""
     rows = []
     for model, d in sm.groupby("model"):
         piv = d.pivot_table(index="workload", columns=["kind", "budget"], values="lpips")
@@ -212,12 +214,14 @@ def pairs(sm: pd.DataFrame) -> pd.DataFrame:
                   if k.endswith(" readmit") == k2.endswith(" readmit") and (k2, b) in piv.columns]
         comps += [((k, b), (k.removesuffix(" readmit"), b)) for k, b in piv.columns    # re-admission vs irreversible
                   if k.endswith(" readmit") and (k.removesuffix(" readmit"), b) in piv.columns]
+        comps += [(("gap", b), (k, b)) for k, b in piv.columns    # the irreversible spread rule vs re-admission
+                  if k.endswith(" readmit") and ("gap", b) in piv.columns]
         for r in ("", " readmit"):     # with two random draws: every other kind vs their per-scene mean
             for b in sorted({b for k, b in piv.columns if k == f"random{r}"}):
                 if (f"random2{r}", b) in piv.columns:
                     mean = (f"random 1-2 mean{r}", b)
                     piv[mean] = (piv[(f"random{r}", b)] + piv[(f"random2{r}", b)]) / 2
-                    comps += [((k, b), mean) for k in PHASE_B if k.endswith(" readmit") == bool(r)
+                    comps += [((k, b), mean) for k in PHASE_B if (k.endswith(" readmit") == bool(r) or k == "gap")
                               and not k.startswith("random") and (k, b) in piv.columns]
         for a, b in comps:
             x = (piv[a] - piv[b]).dropna()
