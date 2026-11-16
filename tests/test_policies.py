@@ -195,7 +195,7 @@ def test_coverage_gap_per_scene_breaks_ties_at_random():
         return np.mean([np.abs(np.arange(t)[:, None] - np.asarray(hist[t - 1])[None]).min(1).mean()
                         for t in range(t0, 61)])
 
-    for k in (4, 8):
+    for k in (2, 4, 8):    # stage 9: budget 5
         det = irreversible({}, "a", k=k)
         assert irreversible({}, "b", k=k) == det                                   # unset: one schedule
         a, b = irreversible({"per_scene": True}, "a", k=k), irreversible({"per_scene": True}, "b", k=k)
@@ -293,6 +293,10 @@ def test_coverage_gap_irreversible_keeps_a_spread():
     for t in range(1, 61):
         kept9 = cov9.select(_cache_of(kept9 + [t - 1]), t)
     assert kept9 == [0, 8, 19, 36, 52, 56, 57, 58, 59]
+    cov5, kept5 = _cov(sink=1, window=2, k=2, spread="gap"), []    # stage 9: budget 5
+    for t in range(1, 61):
+        kept5 = cov5.select(_cache_of(kept5 + [t - 1]), t)
+    assert kept5 == [0, 25, 49, 58, 59]
 
 
 def test_coverage_short_history_keeps_all():

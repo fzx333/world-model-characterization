@@ -321,11 +321,14 @@ Results so far (all three models, B200):
   ([rq3](results/rq3.md#phase-b-stage-8-rule-or-schedule-gap-with-per-scene-tie-breaks-matrix-game-budgets-9-and-17-b200-2026-11-16))
 
 In progress:
+- RQ3 phase B stage 9, Matrix-Game budget 5 (20 runs, `coverage gap` 1+2+2 per scene): where does the spread stop paying?
+  Decision rule fixed before the runs: R1 beats `sink_window` 5, R2 within +0.03 of `sink_window` 9
+  ([rq3](results/rq3.md#phase-b-stage-9-where-does-the-spread-stop-paying-gap-per-scene-at-budget-5-matrix-game-b200-2026-11-16))
 - H100 (CS cluster): upstream demo + parity test queued as of 2026-10-21, not yet run there.
 
 TODO (stubs raise `NotImplementedError`):
 - RQ3 phase B, next ([plan](results/rq3.md#phase-b-plan-view_overlap-vs-sink_window-at-equal-budget-2026-11-11-not-run)):
-  `gap` at budget 5 (where does the spread stop paying?); non-loop paths / another lap length (does spreading help when
+  non-loop paths / another lap length (does spreading help when
   nothing is revisited?); per-scene draws at budget 9 readmit (the stage 8 R3 baseline at 9 is still shared schedules);
   LingBot only at budget 17
 - Third-person (orbit) camera paths for WBench cases

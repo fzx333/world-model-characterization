@@ -50,6 +50,10 @@
 # scene CI can't separate the rule from that schedule). `per_scene: true` breaks equal-gap ties with a per-scene RNG:
 # same rule, same coverage of history, a different schedule in every scene.
 #   budget 9 and 17: coverage 1+w+k spread gap per_scene (irreversible; vs gap and the stage 6-7 comparisons)
+#
+# Stage 9, where does the spread stop paying? (stages 6-8: the rule is worth ~2x the cache at 9 and ~1.5x at 17.) Budget 5
+# trades 2 of sink_window 1+4's recent chunks for 2 spread slots; per-scene tie-breaks, as stage 8 (the rule, not a schedule).
+#   budget  5: coverage 1+2+2 spread gap per_scene (irreversible; vs rq2_sweep sink_window 1+4 and 1+8)
 name: rq3_retention
 models: [matrixgame]
 workloads: [rq2_loop_5, rq2_loop_53, rq2_loop_73, rq2_loop_78, rq2_loop_88,
@@ -73,5 +77,6 @@ policies:
   - {name: coverage, sink: 1, window: 4, k: 4, spread: gap}
   - {name: coverage, sink: 1, window: 4, k: 4, spread: gap, per_scene: true}
   - {name: coverage, sink: 1, window: 8, k: 8, spread: gap, per_scene: true}
+  - {name: coverage, sink: 1, window: 2, k: 2, spread: gap, per_scene: true}
 seeds: [0]
 modes: [clean]

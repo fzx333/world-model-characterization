@@ -1410,3 +1410,47 @@ with no host memory. The random tie-break is one RNG call per tied step.
   - non-loop paths, or loops with a different lap length (does spreading help when nothing is revisited, or does it cost
     vs `sink_window`?);
   - per-scene draws at budget 9 readmit (the R3 baseline at 9 is still shared schedules); LingBot at 17.
+
+## Phase B stage 9: where does the spread stop paying? `gap` per scene at budget 5, Matrix-Game (B200, 2026-11-16)
+
+**Question.** Stages 6-8: the smallest-gap rule (per-scene tie-breaks, stage 8) is worth ~2x the GPU cache at 9 (eq.
+`sink_window` ~19) and ~1.5x at 17 (~26). Its gain over `sink_window` at the same budget grew with the budget (-0.110 at 9,
+-0.221 at 17). At budget 5, `coverage` 1+2+2 gives up 2 of `sink_window` 1+4's recent chunks for 2 spread slots. Do 2 slots
+spread over 60 chunks still pay, and are they still worth a budget doubling?
+
+**Arm.** `coverage` 1+2+2 `spread: gap, per_scene: true` (`gap_scene` 5), the rule version from stage 8, so the scene CI
+covers the schedule. No deterministic `gap` 5: at 9 and 17 the two differed by at most ~0.02 (stage 8). Baselines from
+`rq2_sweep`: `sink_window` 1+2 (3), 1+4 (5), 1+8 (9).
+
+**Prediction (simulated from the policy alone, irreversibly, for the 20 workload names, before the runs).** Fixed-schedule
+`gap` 5 keeps 0, 25, 49, 58, 59 at chunk 60 (test `test_coverage_gap_irreversible_keeps_a_spread`). Ties are rarer than at 9 /
+17 (6 of 60 steps on that schedule vs 10 / 15), but an early tie shifts every later choice. So the per-scene kept sets differ
+across scenes at 55 of 60 chunks, with 13 distinct sets at chunk 60. Over chunks 45-60, `gap_scene` 5's `dist_to_kept_mean` is
+4.49 (scene range 4.11-4.82; fixed schedule 4.81). That compares with 11.20 for `sink_window` 5, 9.43 for `sink_window` 9 and
+6.35 for `sink_window` 17. Median age of k is 28.5. It keeps c-20 / any of c-22..c-18 / c-40 in 6% / 27% / 5% of chunks. So
+coverage alone says it should beat `sink_window` 5 and 9, but coverage didn't order fidelity among the reaching arms at 9
+(stage 3, stage 7), and here the recent window is only 2 chunks (`sink_window` 3 → 5, i.e. 2 more recent chunks, is worth
+0.042). If the gain over `sink_window` halves again from 9 to 5, as it did from 17 to 9 (-0.221 → -0.110), it is about -0.055.
+`gap_scene` 5 would then land near `sink_window` 9 (0.614 - 0.055 = 0.559 vs 0.561): R1 holds, R2 is on the edge.
+
+**Decision rule (fixed before the runs; chunks 45-60, paired over the 20 scenes, bootstrap 95% CI; both rows in
+`fidelity_pairs.csv`):**
+- **R1, "the spread still pays at 5"**: `gap_scene` 5 - `sink_window` 5 < 0, CI excludes 0.
+- **R2, "worth a budget doubling at 5, as at 9"**: `gap_scene` 5 - `sink_window` 9 has CI upper bound < +0.03 ("matches a
+  doubling"; < 0: "more than a doubling"). The margin is one schedule gap, as in stages 7-8. At 9 the same comparison,
+  `gap_scene` 9 - `sink_window` 17, is -0.062 [-0.104, -0.015] (more than a doubling); at 17, `gap_scene` 17 - `sink_window`
+  33 is +0.110 [+0.079, +0.141] (less than one).
+- Outcomes: R1 + R2: 2 spread slots are still worth a doubling, so the spread hasn't stopped paying at 5. R1 alone: it pays at 5
+  but less than at 9. The gain shrinks with the budget, and the GPU cache it saves at 5 is less than half. Not R1: at 5, 2
+  spread slots don't make up for 2 lost recent chunks, so the rule needs more than 2 slots (it stops paying between 5 and 9).
+- Reported, not part of the rule: the equivalent `sink_window` budget; `gap_scene` 5 - `sink_window` 3 (the same 1+2 sink and
+  window plus 2 spread slots, next to `sink_window` 5 - 3 = the same 2 slots spent on recent chunks); the gain at 5 vs at 9
+  (paired per scene: (`gap_scene` 5 - `sink_window` 5) - (`gap_scene` 9 - `sink_window` 9)); `gap_scene` 9 - 5 (the cost of
+  halving); by lap; the slot table; cost.
+
+**Analysis change.** `fidelity_pairs.csv` now also pairs `gap` / `gap_scene` with `sink_window` at the next larger budget
+(one doubling up). Rows are only added; on the earlier data they reproduce the stage 7-8 hand-computed rows (`gap` 9 -
+`sink_window` 17 = -0.080, `gap_scene` 9 - `sink_window` 17 = -0.062), and every other CSV is byte-identical.
+
+**Runs.** `rq3_retention.yaml` gains `coverage` 1+2+2 `spread: gap, per_scene: true` (20 runs: 20 loops, seed 0, clean; tag
+`coverage-k2-per_sceneTrue-sink1-spreadgap-window2`; every earlier tag unchanged, 344 runs still DONE).

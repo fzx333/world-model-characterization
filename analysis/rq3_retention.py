@@ -36,7 +36,8 @@ regression runs) are left out of the analysis, the baseline's copy is used; scor
   fidelity_pairs.csv      per window: paired differences between neighbouring `sink_window` budgets, each
                           phase B policy vs `sink_window` at the same budget, every pair of phase B policies with
                           the same budget and re-admission setting, re-admission vs irreversible, and `gap`
-                          / `gap_scene` (irreversible) vs every re-admission kind at its budget (stages 7-8)
+                          / `gap_scene` (irreversible) vs every re-admission kind at its budget (stages 7-8) and
+                          vs `sink_window` one doubling up (stage 9)
   fidelity_floor.csv      per model: LPIPS / PSNR of the capture replays vs their clean twins
   fidelity_ceiling.csv    per window x model: LPIPS of the seed-1 reference to the seed-0 one (mean, CI over scenes);
                           the seed spread of the full-history session, not a maximum (see above)
@@ -202,7 +203,8 @@ def pairs(sm: pd.DataFrame) -> pd.DataFrame:
     """Paired (per scene) differences: neighbouring sink_window budgets, phase B policies vs sink_window at
     the same budget, every pair of phase B kinds with the same budget and re-admission setting, and
     re-admission vs irreversible, and the irreversible spread rule `gap` vs every re-admission kind at the same
-    budget (and `gap_scene`, stage 8). diff = a - b; negative = a closer to the reference."""
+    budget (and `gap_scene`, stage 8), and `gap` / `gap_scene` vs `sink_window` at the next larger budget (one
+    doubling up, stage 9). diff = a - b; negative = a closer to the reference."""
     rows = []
     for model, d in sm.groupby("model"):
         piv = d.pivot_table(index="workload", columns=["kind", "budget"], values="lpips")
@@ -217,6 +219,9 @@ def pairs(sm: pd.DataFrame) -> pd.DataFrame:
                   if k.endswith(" readmit") and (k.removesuffix(" readmit"), b) in piv.columns]
         comps += [((g, b), (k, b)) for g in ("gap", "gap_scene") for k, b in piv.columns    # irreversible spread
                   if k.endswith(" readmit") and (g, b) in piv.columns]                         # vs re-admission
+        comps += [((g, b), ("sink_window", nb)) for g in ("gap", "gap_scene")                # spread rule vs
+                  for b in sorted({b for k, b in piv.columns if k == g})                        # sink_window one
+                  for nb in [min((x for x in sw if x > b), default=None)] if nb is not None]  # doubling up
         for r in ("", " readmit"):     # with two random draws: every other kind vs their per-scene mean
             for b in sorted({b for k, b in piv.columns if k == f"random{r}"}):
                 if (f"random2{r}", b) in piv.columns:
