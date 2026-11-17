@@ -1530,6 +1530,8 @@ investigated.
   - the window / k split at a small budget (1+3+1, 1+1+3 at 5; does 1+6+2 beat 1+4+4 at 9?);
   - non-loop paths, or loops with a different lap length;
   - per-scene draws at budget 9 readmit; LingBot at 17.
+- *Done in [stage 10](#phase-b-stage-10-the-window--k-split-at-budget-5-matrix-game-b200-2026-11-16): 1+1+3 and 1+3+1 at 5.
+  Neither beats `sink_window` 5 late (1+1+3: -0.028 [-0.060, +0.001]), and the split moves fidelity by ≤ 0.02.*
 
 ## Phase B stage 10: the window / k split at budget 5, Matrix-Game (B200, 2026-11-16)
 
@@ -1593,5 +1595,79 @@ Fixed-schedule `gap` keeps 0, 21, 32, 52, 59 (1+1+3) and 0, 2, 57, 58, 59 (1+3+1
 
 **Runs.** `rq3_retention.yaml` gains `coverage` 1+1+3 and 1+3+1 `spread: gap, per_scene: true` (40 runs: 20 loops, seed 0,
 clean; tags `coverage-k3-per_sceneTrue-sink1-spreadgap-window1`, `coverage-k1-per_sceneTrue-sink1-spreadgap-window3`; every
-earlier tag unchanged, 364 runs still DONE). 4 shards of 10 (`--filter policy=<2 tags> --shard I/4`), each after
-`tests/test_kv_swap_matrixgame.py`; scored by one dependent job (`evaluate.py --scorers fidelity --ref-root runs/rq2_sweep`).
+earlier tag unchanged, 364 runs still DONE). 4 shards of 10 (`--filter policy=<2 tags> --shard I/4`), jobs 23054742-45
+(11.4-12.3 min, each after `tests/test_kv_swap_matrixgame.py`, 2 passed); scored by job 23054746 (`evaluate.py --scorers
+fidelity --ref-root runs/rq2_sweep`, 1.6 min). All 40 complete, 61 chunks each. In every scene the traced kept set at every
+chunk is exactly the simulated one. It differs across scenes at 55 of 61 chunks for both splits, with 16 (1+1+3) / 5 (1+3+1)
+distinct sets at chunk 60. `figures/rq3_retention/` rebuilt (rows only added).
+
+**Results** (LPIPS to the `full` session, mean over 20 scenes; `fidelity_summary.csv`, `fidelity_pairs.csv`):
+
+| | LPIPS 45-60 [95% CI] | eq. `sink_window` budget | Δ vs `sink_window` 5, 45-60 (scenes closer) | same, 18-60 |
+|---|---|---|---|---|
+| `sink_window` 1+2 (3) | 0.655 | 3 | | |
+| `sink_window` 1+4 (5) | 0.614 | 5 | | |
+| **`gap_scene_k1` 1+3+1** | **0.606 [0.569, 0.637]** | **5.4** | **-0.008 [-0.028, +0.014], 11/20** | -0.027 [-0.048, -0.008], 13/20 |
+| `gap_scene` 1+2+2 (stage 9) | 0.593 [0.545, 0.632] | 6.3 | -0.021 [-0.053, +0.010], 13/20 | -0.043 [-0.076, -0.019], 18/20 |
+| **`gap_scene_k3` 1+1+3** | **0.585 [0.541, 0.626]** | **6.9** | **-0.028 [-0.060, +0.001], 14/20** | -0.057 [-0.088, -0.031], 17/20 |
+| `sink_window` 1+8 (9) | 0.561 | 9 | | |
+
+| paired Δ, chunks 45-60 | Δ [95% CI] | scenes first closer | chunks 18-60 | rule |
+|---|---|---|---|---|
+| `gap_scene_k3` 5 - `sink_window` 5 | **-0.028 [-0.060, +0.001]** | 14/20 | -0.057 [-0.088, -0.031], 17/20 | R1 |
+| `gap_scene_k3` 5 - `gap_scene` 5 (1+1+3 - 1+2+2) | **-0.007 [-0.023, +0.009]** | 11/20 | -0.014 [-0.029, +0.001], 13/20 | R2 |
+| `gap_scene_k1` 5 - `sink_window` 5 | **-0.008 [-0.028, +0.014]** | 11/20 | -0.027 [-0.048, -0.008], 13/20 | R3 |
+| `gap_scene_k3` 5 - `sink_window` 9 | +0.024 [-0.025, +0.083] | 9/20 | +0.039 [-0.007, +0.098], 7/20 | (R4, not read) |
+| `gap_scene_k1` 5 - `gap_scene` 5 (1+3+1 - 1+2+2) | +0.014 [-0.020, +0.042] | 5/20 | +0.017 [-0.002, +0.036], 5/20 | |
+| `gap_scene_k1` 5 - `gap_scene_k3` 5 | +0.021 [-0.013, +0.051] | 7/20 | +0.030 [+0.006, +0.050], 5/20 | |
+| `gap_scene_k1` 5 - `sink_window` 9 | +0.045 [+0.005, +0.088] | 6/20 | +0.069 | |
+| `gap_scene_k3` 5 - `sink_window` 3* (1+1 + 3 spread slots) | -0.070 [-0.104, -0.033] | 18/20 | -0.107 | |
+| `gap_scene_k3` 5 - `sink_window` 17* | +0.072 [+0.020, +0.125] | 6/20 | +0.176 | |
+
+\* computed for this note (not in `fidelity_pairs.csv`). The script reproduces the `fidelity_pairs.csv` rows above exactly.
+
+By lap (mean over chunks 1-20 / 21-40 / 41-60, minus `sink_window` 5): 1+1+3 -0.055 / -0.068 / -0.036, 1+2+2 -0.040 / -0.057 /
+-0.024 (stage 9), 1+3+1 -0.022 / -0.040 / -0.011. All three splits have the same shape: largest gain in lap 2, fading in lap 3.
+They differ by a near-constant offset: 1+1+3 - 1+2+2 = -0.014 / -0.011 / -0.012.
+
+**Decision rule:**
+- **R1 fails**, narrowly. `gap_scene_k3` 5 - `sink_window` 5 = -0.028 [-0.060, +0.001] (14/20): the upper bound is just above 0.
+  Over chunks 18-60 it is clearly closer (-0.057 [-0.088, -0.031], 17/20), as 1+2+2 was, but that is not the decision window.
+- **R2 covers 0.** 1+1+3 - 1+2+2 = -0.007 [-0.023, +0.009] (11/20). The 3rd spread slot and c-2 are worth about the same; the
+  two splits are not distinguishable late (the by-lap offset, ~0.012 in every lap, is consistent but small).
+- **R3: equivalent.** 1+3+1 - `sink_window` 5 = -0.008 [-0.028, +0.014], inside ±0.03. One chunk from the start of lap 1,
+  frozen, does as well late as the 4th recent chunk c-4.
+- R4 is not read (R1 fails). For the record, 1+1+3 - `sink_window` 9 = +0.024 [-0.025, +0.083].
+- **Outcome: not R1, R2 covering 0.** No split of budget 5 we tried beats `sink_window` 5 in chunks 45-60, so the spread stops
+  paying between 5 and 9 whatever the split. Stage 9's failure was the budget, not the 1+2+2 split.
+- Both predictions held: 1+1+3 ≈ 1+2+2 ± 0.01 (-0.007, ~0.59 predicted, 0.585 observed) and 1+3+1 ≈ `sink_window` 5 (-0.008).
+
+**What the k slots hold** (`retention_slots.csv`, chunks 45-60; all as simulated):
+
+| | median age of k | keeps c-20 / any c-22..c-18 / c-40 | `dist_to_kept_mean` | LPIPS 45-60 |
+|---|---|---|---|---|
+| `gap_scene_k1` 1+3+1 | 49.5 | 0% / 0% / 0.6% | 10.36 | 0.606 |
+| `gap_scene` 1+2+2 | 28 | 6% / 27% / 5% | 4.49 | 0.593 |
+| `gap_scene_k3` 1+1+3 | 27 | 7% / 33% / 7% | 3.48 | 0.585 |
+
+At a fixed budget and rule, fidelity orders with coverage across the three splits (3.48 < 4.49 < 10.36 ↔ 0.585 < 0.593 <
+0.606). But the spread is 0.021 for a 3x range of coverage, against 0.110 for the same rule at 9 vs `sink_window` 9. Coverage
+moves fidelity at 5, but not by enough to matter late.
+
+**Cost** (`retention_cost.csv`, chunks 2-60): KV at chunk 60 3.63 GiB, peak GPU 15.0 GiB for all three splits (as `sink_window`
+5), no host memory. Median chunk 330 (1+1+3) / 347 (1+3+1) / 344 ms (1+2+2). These are across jobs on the same partition and
+not investigated.
+
+**What it means / next.**
+- RQ3 answer for Matrix-Game, lower limit confirmed: the spread rule needs room. At budget 5, giving the 4 non-sink slots 3 / 2
+  / 1 to the spread puts fidelity in chunks 45-60 within 0.03 of `sink_window` 5, and none of the splits is distinguishable from
+  it there. The split hardly matters (0.021 from 1+3+1 to 1+1+3). Over chunks 18-60 every split with ≥ 2 spread slots is
+  clearly closer than `sink_window` 5 (-0.04 to -0.06); the gain fades in lap 3 at every split.
+- A frozen chunk from the start of lap 1 is as good as c-4 late, and better over chunks 18-60 (-0.027, 13/20). Old context is
+  not worthless at 5; a 4th recent chunk just isn't worth much either.
+- Caveats: Matrix-Game only, loops with 20-chunk laps, fidelity to the full-history session. R1 missed by 0.001 at the upper
+  bound, so "no split pays" means "not shown at 20 scenes", not "the gain is 0".
+- Next candidates:
+  - the split at 9 (1+2+6 or 1+6+2 vs 1+4+4): at 5 the split moved fidelity by ≤ 0.02; is it larger where the spread pays?
+  - non-loop paths, or loops with a different lap length;
+  - per-scene draws at budget 9 readmit; LingBot at 17.

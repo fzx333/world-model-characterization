@@ -1,5 +1,7 @@
 model,kind,budget,runs,kv_gib_last,peak_gib_max,chunk_ms_median,kv_swap_ms_median,kv_swap_ms_p95,kv_swap_ms_max,kv_swap_share_median,offloaded_per_chunk,restored_per_chunk,swap_fixed_ms,ms_per_offload,ms_per_restore,chunk_mib,d2h_gbps,h2d_gbps,host_kv_gib_last,host_rss_gib_max
 matrixgame,gap_scene,5.0000,20,3.6265,14.9505,343.5230,,,,,,,,,,,,,,
+matrixgame,gap_scene_k1,5.0000,20,3.6265,14.9505,347.1563,,,,,,,,,,,,,,
+matrixgame,gap_scene_k3,5.0000,20,3.6265,14.9505,330.1942,,,,,,,,,,,,,,
 matrixgame,even readmit,9.0000,20,6.0442,17.3682,413.4284,43.4137,69.6817,85.3413,0.1038,0.9322,1.6441,1.1684,15.0035,13.5074,618.9258,43.2560,48.0471,33.2431,45.4035
 matrixgame,gap,9.0000,20,6.0442,17.3682,376.4250,,,,,,,,,,,,,,
 matrixgame,gap_scene,9.0000,20,6.0442,17.3682,376.5167,,,,,,,,,,,,,,

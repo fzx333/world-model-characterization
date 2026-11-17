@@ -323,17 +323,18 @@ Results so far (all three models, B200):
   rule fails: R1 -0.021 [-0.053, +0.010] vs `sink_window` 5 (13/20; -0.043 over chunks 18-60), R2 +0.031 [-0.020, +0.092] vs
   `sink_window` 9. The spread stops paying between 5 and 9 (gain -0.110 at 9 → -0.021 at 5); coverage doesn't replace the window
   ([rq3](results/rq3.md#phase-b-stage-9-where-does-the-spread-stop-paying-gap-per-scene-at-budget-5-matrix-game-b200-2026-11-16))
+- RQ3 phase B stage 10, Matrix-Game budget 5 (40 runs, `coverage gap` per scene split 1+1+3 and 1+3+1): 0.585 / 0.606
+  (eq. `sink_window` 6.9 / 5.4). Pre-set rule: R1 fails narrowly (1+1+3 - `sink_window` 5 = -0.028 [-0.060, +0.001]); R2 covers 0
+  (1+1+3 - 1+2+2 = -0.007); R3 1+3+1 (one slot frozen on an early chunk) ≈ `sink_window` 5 (-0.008). Stage 9's failure was the
+  budget, not the split
+  ([rq3](results/rq3.md#phase-b-stage-10-the-window--k-split-at-budget-5-matrix-game-b200-2026-11-16))
 
 In progress:
-- RQ3 phase B stage 10, Matrix-Game budget 5 (40 runs, `coverage gap` per scene split 1+1+3 and 1+3+1): was stage 9's failure
-  the budget or the split? Decision rule fixed before the runs: R1 1+1+3 beats `sink_window` 5, R2 1+1+3 vs 1+2+2, R3 1+3+1 (its
-  one slot freezes on an early chunk) vs `sink_window` 5, R4 doubling
-  ([rq3](results/rq3.md#phase-b-stage-10-the-window--k-split-at-budget-5-matrix-game-b200-2026-11-16))
 - H100 (CS cluster): upstream demo + parity test queued as of 2026-10-21, not yet run there.
 
 TODO (stubs raise `NotImplementedError`):
 - RQ3 phase B, next ([plan](results/rq3.md#phase-b-plan-view_overlap-vs-sink_window-at-equal-budget-2026-11-11-not-run)):
-  non-loop paths / another lap length (does spreading help when
+  the split at 9 (1+2+6 / 1+6+2 vs 1+4+4: does the split matter where the spread pays?); non-loop paths / another lap length (does spreading help when
   nothing is revisited?); per-scene draws at budget 9 readmit (the stage 8 R3 baseline at 9 is still shared schedules);
   LingBot only at budget 17
 - Third-person (orbit) camera paths for WBench cases
