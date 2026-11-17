@@ -333,10 +333,11 @@ In progress:
 - H100 (CS cluster): upstream demo + parity test queued as of 2026-10-21, not yet run there.
 
 TODO (stubs raise `NotImplementedError`):
-- RQ3 phase B, next ([plan](results/rq3.md#phase-b-plan-view_overlap-vs-sink_window-at-equal-budget-2026-11-11-not-run)):
-  the split at 9 (1+2+6 / 1+6+2 vs 1+4+4: does the split matter where the spread pays?); non-loop paths / another lap length (does spreading help when
-  nothing is revisited?); per-scene draws at budget 9 readmit (the stage 8 R3 baseline at 9 is still shared schedules);
-  LingBot only at budget 17
+- RQ3 phase B, next ([candidates](results/rq3.md#phase-b-stage-10-the-window--k-split-at-budget-5-matrix-game-b200-2026-11-16)):
+  other path shapes first (every phase B result is on 20-chunk loops; start with the 5 out-and-back scenes, whose references
+  exist; `analysis/rq3_retention.py` assumes the loops and needs per-workload windows first); the split at 9 (1+2+6 / 1+6+2
+  vs 1+4+4); per-scene draws at budget 9 readmit (the stage 8 R3 baseline at 9 is still shared schedules); LingBot only at
+  budget 17. Pre-/post-run tools: `scripts/rq3/`
 - Third-person (orbit) camera paths for WBench cases
 - `eval/wbench_metrics.py` (WBench needs SAM2 / MegaSAM / Depth-Anything weights and a VLM API
   key for some metrics; decide which consistency metrics we need before wiring them)

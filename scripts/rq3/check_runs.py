@@ -1,0 +1,115 @@
+"""RQ3 phase B post-run checks: paired comparisons not in `fidelity_pairs.csv`, by lap, and traced kept sets
+vs the simulation.
+
+Pairs: `--pair "gap_scene_k3:5-sink_window:3"` (kind:budget - kind:budget, kinds as `analysis/rq3_retention.py`
+labels them). For each: mean, bootstrap 95% CI and scenes where the first is closer, over chunks `--late-from`..end
+and `--common-from`..end, and the mean per lap. Uses the analysis module's own loading, labels and bootstrap, so a
+pair that is also in `fidelity_pairs.csv` reproduces it exactly (check one before quoting the others).
+
+Traces: `--trace-policy <tag>` (repeatable) rebuilds each run's policy from its traced parameters, simulates it
+(`simulate_kept.py`) and counts chunks whose traced `ctx_chunks` differ from the simulation (should be 0), plus how
+many chunks' kept sets differ across scenes and the distinct sets at the last chunk.
+
+    python scripts/rq3/check_runs.py --pair "gap_scene_k3:5-sink_window:3" \\
+        --trace-policy coverage-k3-per_sceneTrue-sink1-spreadgap-window1
+
+Caveat: it inherits `analysis/rq3_retention.py`'s loop assumptions (workloads starting `rq2_loop`, laps of `--lap`
+chunks). Used for the starred rows and by-lap means of stages 8-10 in docs/results/rq3.md.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from wmh.config import PROJECT_ROOT
+
+sys.path.insert(0, str(PROJECT_ROOT / "analysis"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import rq3_retention as r  # noqa: E402
+from load import load_fidelity, load_traces  # noqa: E402
+from simulate_kept import simulate  # noqa: E402
+
+
+def fidelity(runs: Path, baseline: Path, model: str) -> pd.DataFrame:
+    base, new = load_fidelity(baseline), load_fidelity(runs)
+    new, _ = r.split_repeats(new, base)
+    f = pd.concat([base, new], ignore_index=True)
+    f = f[(f.ref_seed == f.seed) & (f.ref_policy == f.model.map(r.REF_POLICY))]
+    f = r.prepare(f)
+    return f[f.model == model]
+
+
+def pairs(f: pd.DataFrame, specs: list[str], late_from: int, common_from: int, lap: int) -> None:
+    f = f[f.chunk >= 1].assign(lap=lambda d: (d.chunk - 1) // lap + 1)
+    win = {w: f[f.chunk >= w].groupby(["kind", "budget", "workload"]).lpips.mean().unstack(["kind", "budget"])
+           for w in (late_from, common_from)}
+    laps = f.groupby(["kind", "budget", "workload", "lap"]).lpips.mean().unstack(["kind", "budget"])
+    for spec in specs:
+        a, b = ((k, float(v)) for k, v in (x.rsplit(":", 1) for x in spec.split("-", 1)))
+        if a not in laps.columns or b not in laps.columns:
+            print(f"{spec}: no runs for {a if a not in laps.columns else b}")
+            continue
+        parts = []
+        for w, piv in win.items():
+            x = (piv[a] - piv[b]).dropna()
+            lo, hi = r.boot_ci(x.values)
+            parts.append(f"chunks {w}+ {x.mean():+.3f} [{lo:+.3f}, {hi:+.3f}] {int((x < 0).sum())}/{len(x)}")
+        by_lap = (laps[a] - laps[b]).groupby("lap").mean()
+        print(f"{a[0]} {a[1]:g} - {b[0]} {b[1]:g}: {'; '.join(parts)}; by lap "
+              + " / ".join(f"{v:+.3f}" for v in by_lap.values))
+
+
+def traces(runs: Path, tags: list[str]) -> None:
+    t = load_traces(runs)
+    for tag in tags:
+        g = t[t.policy == tag]
+        if g.empty:
+            print(f"{tag}: no traces")
+            continue
+        row = g.iloc[0]
+        cfg = {k.removeprefix("policy_"): v for k, v in row.items()
+               if k.startswith("policy_") and not (isinstance(v, float) and np.isnan(v))}
+        cfg = {k: int(v) if isinstance(v, float) and float(v).is_integer() else v for k, v in cfg.items()}
+        bad, kept = 0, {}
+        for (wl, seed), s in g.groupby(["workload", "seed"]):
+            try:
+                sim = simulate(cfg, wl, int(seed), int(s.chunk_idx.max()) + 1)
+            except ValueError as e:     # e.g. view_overlap rank overlap: needs poses
+                print(f"{tag}: not simulated ({e})")
+                break
+            kept[wl] = {int(c): tuple(x) for c, x in zip(s.chunk_idx, s.ctx_chunks)}
+            bad += sum(list(x) != sim[int(c)] for c, x in zip(s.chunk_idx, s.ctx_chunks))
+        if not kept:
+            continue
+        common = sorted(set.intersection(*(set(v) for v in kept.values())))
+        differ = sum(len({kept[w][c] for w in kept}) > 1 for c in common)
+        print(f"{tag} ({cfg}): {len(kept)} scenes, {len(common)} chunks; {bad} chunks differ from the simulation;"
+              f" kept sets differ across scenes at {differ}, {len({kept[w][common[-1]] for w in kept})} distinct"
+              f" at chunk {common[-1]}")
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--runs", type=Path, default=PROJECT_ROOT / "runs/rq3_retention")
+    ap.add_argument("--baseline-runs", type=Path, default=PROJECT_ROOT / "runs/rq2_sweep")
+    ap.add_argument("--model", default="matrixgame")
+    ap.add_argument("--pair", action="append", default=[], help='"kind:budget-kind:budget" (repeatable)')
+    ap.add_argument("--trace-policy", action="append", default=[], help="policy tag (repeatable)")
+    ap.add_argument("--late-from", type=int, default=45)
+    ap.add_argument("--common-from", type=int, default=18)
+    ap.add_argument("--lap", type=int, default=20)
+    args = ap.parse_args()
+    if args.pair:
+        pairs(fidelity(args.runs, args.baseline_runs, args.model), args.pair, args.late_from, args.common_from,
+              args.lap)
+    if args.trace_policy:
+        traces(args.runs, args.trace_policy)
+
+
+if __name__ == "__main__":
+    main()

@@ -1668,6 +1668,16 @@ not investigated.
 - Caveats: Matrix-Game only, loops with 20-chunk laps, fidelity to the full-history session. R1 missed by 0.001 at the upper
   bound, so "no split pays" means "not shown at 20 scenes", not "the gain is 0".
 - Next candidates:
+  - **other path shapes (the main open caveat; recommended next).** Every phase B result is on 20-chunk loops that revisit.
+    The cheap first test is the 5 out-and-back scenes (`rq2_oab_*`, 241 chunks), which already have Matrix-Game `full` and
+    `sink_window` references in `rq2_sweep`, so only the `gap_scene` arms are new (e.g. budgets 9 and 17). It has 5 scenes
+    (wide CIs), ~4x longer runs, and still a revisiting path. A path that never revisits needs new workloads and `full`
+    references. **Before fixing a rule there**: `analysis/rq3_retention.py` assumes the rq2 loops (`prepare` / `_trace_kinds`
+    keep only workloads starting `rq2_loop`; `LAP = 20`, `N_CHUNKS = 61`; `late_from` 45 and `common_from` 18 are loop
+    chunk numbers). Make the decision window and lap structure per workload set, keeping the loop CSVs byte-identical;
   - the split at 9 (1+2+6 or 1+6+2 vs 1+4+4): at 5 the split moved fidelity by ≤ 0.02; is it larger where the spread pays?
-  - non-loop paths, or loops with a different lap length;
   - per-scene draws at budget 9 readmit; LingBot at 17.
+- Tools for the workflow (stages 8-10): `scripts/rq3/simulate_kept.py` (pre-run prediction from the policy alone: coverage,
+  slot ages, lap alignment, schedule spread across scenes, for any pose-free policy), `scripts/rq3/check_runs.py` (post-run:
+  pairs not in `fidelity_pairs.csv` with by-lap means; traced kept sets vs the simulation). Both default to the rq2 loops
+  (61 chunks, 20-chunk laps) and need `--chunks` / `--lap` / `--late-from` elsewhere.
