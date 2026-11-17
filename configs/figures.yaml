@@ -41,7 +41,7 @@ figures:
 
   - name: rq3_retention
     script: rq3_retention        # phase B: fidelity to the full-history session vs budget, per policy
-    runs: runs/rq3_retention     # stage 1: view_overlap / random (+ 2 sink_window regression repeats); stage 2: readmit; 3: coverage; 4: random draw 2; 5: budget 17 per-scene draws; 6: coverage gap 17; 7: coverage gap 9; 8: per-scene gap 9, 17
+    runs: runs/rq3_retention     # stage 1: view_overlap / random (+ 2 sink_window regression repeats); stage 2: readmit; 3: coverage; 4: random draw 2; 5: budget 17 per-scene draws; 6: coverage gap 17; 7: coverage gap 9; 8: per-scene gap 9, 17; 9: per-scene gap 5
     out: figures/rq3_retention
     options:                     # not fingerprinted: --force after rescoring these
       baseline_runs: runs/rq2_sweep    # the sink_window budgets and the reference sessions

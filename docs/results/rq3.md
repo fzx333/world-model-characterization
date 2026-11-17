@@ -1410,6 +1410,8 @@ with no host memory. The random tie-break is one RNG call per tied step.
   - non-loop paths, or loops with a different lap length (does spreading help when nothing is revisited, or does it cost
     vs `sink_window`?);
   - per-scene draws at budget 9 readmit (the R3 baseline at 9 is still shared schedules); LingBot at 17.
+- *Done in [stage 9](#phase-b-stage-9-where-does-the-spread-stop-paying-gap-per-scene-at-budget-5-matrix-game-b200-2026-11-16):
+  `gap` per scene at budget 5. R1 and R2 fail: 2 + 2 slots don't beat `sink_window` 5 late (-0.021 [-0.053, +0.010]).*
 
 ## Phase B stage 9: where does the spread stop paying? `gap` per scene at budget 5, Matrix-Game (B200, 2026-11-16)
 
@@ -1454,3 +1456,77 @@ coverage alone says it should beat `sink_window` 5 and 9, but coverage didn't or
 
 **Runs.** `rq3_retention.yaml` gains `coverage` 1+2+2 `spread: gap, per_scene: true` (20 runs: 20 loops, seed 0, clean; tag
 `coverage-k2-per_sceneTrue-sink1-spreadgap-window2`; every earlier tag unchanged, 344 runs still DONE).
+2 shards of 10 (`--filter policy=<tag> --shard I/2`), jobs 23046460-61 (11.9 / 10.9 min, each after
+`tests/test_kv_swap_matrixgame.py`, 2 passed); scored by job 23046462 (`evaluate.py --scorers fidelity --ref-root
+runs/rq2_sweep`, 1.2 min). All 20 complete, 61 chunks each. In every scene the traced kept set at every chunk is exactly the
+simulated one; it differs across scenes at 55 of 61 chunks, with 13 distinct sets at chunk 60. `figures/rq3_retention/`
+rebuilt (rows only added).
+
+**Results** (LPIPS to the `full` session, mean over 20 scenes; `fidelity_summary.csv`, `fidelity_pairs.csv`):
+
+| | LPIPS 45-60 [95% CI] | eq. `sink_window` budget | ÷ seed spread | Δ vs `sink_window` same budget, 45-60 (scenes closer) | same, 18-60 |
+|---|---|---|---|---|---|
+| `sink_window` 1+2 (3) | 0.655 | 3 | 2.20 | | |
+| `sink_window` 1+4 (5) | 0.614 | 5 | 2.06 | | |
+| **`gap_scene` 5** | **0.593 [0.545, 0.632]** | **6.3** | **1.99** | **-0.021 [-0.053, +0.010], 13/20** | -0.043 [-0.076, -0.019], 18/20 |
+| `sink_window` 1+8 (9) | 0.561 | 9 | 1.89 | | |
+| `gap_scene` 9 (stage 8) | 0.451 | 19.3 | 1.52 | -0.110 [-0.147, -0.071], 19/20 | -0.075 [-0.118, -0.025], 18/20 |
+| `gap_scene` 17 (stage 8) | 0.292 | 26.5 | 0.98 | -0.221 [-0.267, -0.179], 20/20 | |
+
+| paired Δ, chunks 45-60 | Δ [95% CI] | scenes first closer | chunks 18-60 | rule |
+|---|---|---|---|---|
+| `gap_scene` 5 - `sink_window` 5 | **-0.021 [-0.053, +0.010]** | 13/20 | -0.043 [-0.076, -0.019], 18/20 | R1 |
+| `gap_scene` 5 - `sink_window` 9 | **+0.031 [-0.020, +0.092]** | 8/20 | +0.052 [+0.007, +0.107], 7/20 | R2 |
+| `gap_scene` 5 - `sink_window` 3* (same 1+2 sink and window, + 2 spread slots) | -0.063 [-0.094, -0.035] | 18/20 | -0.093 | |
+| `sink_window` 5 - `sink_window` 3 (the same 2 slots on recent chunks) | -0.042 [-0.072, -0.006] | 16/20 | -0.050 | |
+| gain at 5 - gain at 9*: (`gap_scene` 5 - `sink_window` 5) - (`gap_scene` 9 - `sink_window` 9) | +0.088 [+0.051, +0.124] | 3/20 | +0.032 [-0.014, +0.073] | |
+| `gap_scene` 9 - `gap_scene` 5* (halving from 9 to 5) | -0.141 [-0.188, -0.100] | 20/20 | -0.128 | |
+| `gap_scene` 5 - `sink_window` 17* | +0.079 [+0.021, +0.133] | 8/20 | +0.190 | |
+
+\* computed for this note (not in `fidelity_pairs.csv`); script as in stage 8, checked to reproduce stage 8's budget-9 rows.
+
+By lap (mean over chunks 1-20 / 21-40 / 41-60, `gap_scene` 5 minus): `sink_window` 5 -0.040 / -0.057 / -0.024; `sink_window`
+9 +0.141 / +0.054 / +0.036; `sink_window` 3 -0.111 / -0.108 / -0.070. At 9 the gain over `sink_window` built up with each lap
+(+0.012 / -0.057 / -0.105, stage 8). At 5 it is largest in lap 2 and shrinks in lap 3.
+
+**Decision rule:**
+- **R1 fails.** `gap_scene` 5 - `sink_window` 5 = -0.021 [-0.053, +0.010] (13/20 scenes closer): the CI includes 0 in the
+  decision window. Over chunks 18-60 the spread is closer (-0.043 [-0.076, -0.019], 18/20), but that is not the window the
+  rule was fixed on, and the by-lap means show the gain fading late, not building.
+- **R2 fails.** `gap_scene` 5 - `sink_window` 9 = +0.031 [-0.020, +0.092], upper bound well above +0.03. 2 spread slots are
+  not worth a budget doubling (eq. `sink_window` 6.3, vs 19.3 from 9 slots).
+- **Outcome: not R1.** At 5, 2 spread slots don't make up for 2 lost recent chunks in chunks 45-60. The spread rule stops
+  paying between budgets 5 and 9, more abruptly than predicted: its gain over `sink_window` at the same budget shrinks from
+  -0.110 at 9 to -0.021 at 5, by 0.088 [0.051, 0.124] (17/20 scenes), not by the half the prediction extrapolated (-0.055).
+- The prediction from coverage was wrong. `gap_scene` 5 covers history better than `sink_window` 17 (`dist_to_kept_mean`
+  4.49 vs 6.35) and is still 0.079 further from the reference late (`sink_window` 17 closer in 12/20 scenes). So coverage
+  doesn't stand in for the recent window: with 2 recent chunks, holding 2 chunks spread over 60 isn't enough. At a fixed budget
+  and window it did separate the arms that reach back from those that don't (stages 6-7); what it fails at is comparing
+  different windows.
+
+**What the k slots hold** (`retention_slots.csv`, chunks 45-60; all as simulated):
+
+| | median age of k | keeps c-20 / any c-22..c-18 / c-40 | `dist_to_kept_mean` | LPIPS 45-60 |
+|---|---|---|---|---|
+| `gap_scene` 5 | 28 | 6% / 27% / 5% | 4.49 | 0.593 |
+| `gap_scene` 9 | 29 | 9% / 46% / 10% | 2.47 | 0.451 |
+| `gap_scene` 17 | 30 | 19% / 89% / 20% | 1.11 | 0.292 |
+
+With 2 slots spaced ~25 chunks apart on 20-chunk laps, a kept chunk is near one lap back in a quarter of the late chunks.
+
+**Cost** (`retention_cost.csv`, chunks 2-60): KV at chunk 60 is 3.63 GiB (as `sink_window` 5), peak GPU 15.0 GiB, median chunk
+344 ms, no host memory. `sink_window` 5 in `rq2_sweep` (other jobs, same B200 partition): 3.63 GiB, peak 15.9 GiB, 325 ms. The
+19 ms gap (6%) is larger than at 9, where `gap` and `sink_window` took 376 / 380 ms; it is across jobs and not
+investigated.
+
+**What it means / next.**
+- RQ3 answer for Matrix-Game, with its lower limit: **spread the retained context over all of history, once there are enough
+  slots to spread.** With 4 spread slots plus a window of 4 (budget 9) the smallest-gap rule is worth ~2x the GPU cache; with
+  2 + 2 (budget 5) it is worth ~1.3x (eq. `sink_window` 6.3), not distinguishable from plain `sink_window` 5 late in the
+  session. Where the cache is that small, the recent window matters about as much as reach.
+- Caveats: one lap length (20 chunks) and loops only; one split of budget 5 (1+2+2). 1+3+1 or 1+1+3 might split it better,
+  and the result says only that 2 + 2 doesn't pay late. Matrix-Game only; fidelity to the full-history session, not quality.
+- Next candidates:
+  - the window / k split at a small budget (1+3+1, 1+1+3 at 5; does 1+6+2 beat 1+4+4 at 9?);
+  - non-loop paths, or loops with a different lap length;
+  - per-scene draws at budget 9 readmit; LingBot at 17.

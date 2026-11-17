@@ -319,16 +319,17 @@ Results so far (all three models, B200):
   0.048 [0.030, 0.069] (19/20); matches re-admission (17: -0.022 [-0.040, -0.007]; 9: +0.010 [-0.006, +0.028]). The one-schedule
   caveat on stages 6-7 is lifted
   ([rq3](results/rq3.md#phase-b-stage-8-rule-or-schedule-gap-with-per-scene-tie-breaks-matrix-game-budgets-9-and-17-b200-2026-11-16))
+- RQ3 phase B stage 9, Matrix-Game budget 5 (20 runs, `coverage gap` 1+2+2 per scene): 0.593, eq. `sink_window` 6.3. Pre-set
+  rule fails: R1 -0.021 [-0.053, +0.010] vs `sink_window` 5 (13/20; -0.043 over chunks 18-60), R2 +0.031 [-0.020, +0.092] vs
+  `sink_window` 9. The spread stops paying between 5 and 9 (gain -0.110 at 9 → -0.021 at 5); coverage doesn't replace the window
+  ([rq3](results/rq3.md#phase-b-stage-9-where-does-the-spread-stop-paying-gap-per-scene-at-budget-5-matrix-game-b200-2026-11-16))
 
 In progress:
-- RQ3 phase B stage 9, Matrix-Game budget 5 (20 runs, `coverage gap` 1+2+2 per scene): where does the spread stop paying?
-  Decision rule fixed before the runs: R1 beats `sink_window` 5, R2 within +0.03 of `sink_window` 9
-  ([rq3](results/rq3.md#phase-b-stage-9-where-does-the-spread-stop-paying-gap-per-scene-at-budget-5-matrix-game-b200-2026-11-16))
 - H100 (CS cluster): upstream demo + parity test queued as of 2026-10-21, not yet run there.
 
 TODO (stubs raise `NotImplementedError`):
 - RQ3 phase B, next ([plan](results/rq3.md#phase-b-plan-view_overlap-vs-sink_window-at-equal-budget-2026-11-11-not-run)):
-  non-loop paths / another lap length (does spreading help when
+  window / k split at small budgets (1+3+1, 1+1+3 at 5; stage 9: 1+2+2 doesn't pay late); non-loop paths / another lap length (does spreading help when
   nothing is revisited?); per-scene draws at budget 9 readmit (the stage 8 R3 baseline at 9 is still shared schedules);
   LingBot only at budget 17
 - Third-person (orbit) camera paths for WBench cases
@@ -364,5 +365,5 @@ Placeholders to fill:
    with re-admission; seed spread 0.30 sits below every budget <= 17). ~~Draw-to-draw variability~~ (as large as
    the rule differences: no rule beats another). ~~Budget 17, per-scene draws~~ (reach, not view match: `view_overlap` wins
    irreversibly, random wins with re-admission). ~~Irreversible spread rule~~ (`coverage gap` at 17: at the seed spread without
-   poses or host memory; ~~at 9~~ too: matches re-admission; ~~per-scene schedules~~: the rule, not its schedule). Next: camera following for Matrix-Game; WBench quality metrics to check what
+   poses or host memory; ~~at 9~~ too: matches re-admission; ~~per-scene schedules~~: the rule, not its schedule; ~~budget 5~~: stops paying, 2 + 2 slots ≈ `sink_window` 5). Next: camera following for Matrix-Game; WBench quality metrics to check what
    dropping chunk 0 costs beyond revisits.
