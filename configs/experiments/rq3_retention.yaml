@@ -54,6 +54,10 @@
 # Stage 9, where does the spread stop paying? (stages 6-8: the rule is worth ~2x the cache at 9 and ~1.5x at 17.) Budget 5
 # trades 2 of sink_window 1+4's recent chunks for 2 spread slots; per-scene tie-breaks, as stage 8 (the rule, not a schedule).
 #   budget  5: coverage 1+2+2 spread gap per_scene (irreversible; vs rq2_sweep sink_window 1+4 and 1+8)
+#
+# Stage 10, the window / k split at budget 5 (stage 9: 1+2+2 doesn't beat sink_window 1+4 late). Same rule, other splits:
+#   budget  5: coverage 1+1+3 spread gap per_scene (more spread, window 1)
+#              coverage 1+3+1 spread gap per_scene (more window; with k = 1 the slot freezes on an early chunk)
 name: rq3_retention
 models: [matrixgame]
 workloads: [rq2_loop_5, rq2_loop_53, rq2_loop_73, rq2_loop_78, rq2_loop_88,
@@ -78,5 +82,7 @@ policies:
   - {name: coverage, sink: 1, window: 4, k: 4, spread: gap, per_scene: true}
   - {name: coverage, sink: 1, window: 8, k: 8, spread: gap, per_scene: true}
   - {name: coverage, sink: 1, window: 2, k: 2, spread: gap, per_scene: true}
+  - {name: coverage, sink: 1, window: 1, k: 3, spread: gap, per_scene: true}
+  - {name: coverage, sink: 1, window: 3, k: 1, spread: gap, per_scene: true}
 seeds: [0]
 modes: [clean]

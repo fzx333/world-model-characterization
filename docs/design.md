@@ -325,11 +325,15 @@ Results so far (all three models, B200):
   ([rq3](results/rq3.md#phase-b-stage-9-where-does-the-spread-stop-paying-gap-per-scene-at-budget-5-matrix-game-b200-2026-11-16))
 
 In progress:
+- RQ3 phase B stage 10, Matrix-Game budget 5 (40 runs, `coverage gap` per scene split 1+1+3 and 1+3+1): was stage 9's failure
+  the budget or the split? Decision rule fixed before the runs: R1 1+1+3 beats `sink_window` 5, R2 1+1+3 vs 1+2+2, R3 1+3+1 (its
+  one slot freezes on an early chunk) vs `sink_window` 5, R4 doubling
+  ([rq3](results/rq3.md#phase-b-stage-10-the-window--k-split-at-budget-5-matrix-game-b200-2026-11-16))
 - H100 (CS cluster): upstream demo + parity test queued as of 2026-10-21, not yet run there.
 
 TODO (stubs raise `NotImplementedError`):
 - RQ3 phase B, next ([plan](results/rq3.md#phase-b-plan-view_overlap-vs-sink_window-at-equal-budget-2026-11-11-not-run)):
-  window / k split at small budgets (1+3+1, 1+1+3 at 5; stage 9: 1+2+2 doesn't pay late); non-loop paths / another lap length (does spreading help when
+  non-loop paths / another lap length (does spreading help when
   nothing is revisited?); per-scene draws at budget 9 readmit (the stage 8 R3 baseline at 9 is still shared schedules);
   LingBot only at budget 17
 - Third-person (orbit) camera paths for WBench cases

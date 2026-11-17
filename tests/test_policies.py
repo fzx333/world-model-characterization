@@ -299,6 +299,34 @@ def test_coverage_gap_irreversible_keeps_a_spread():
     assert kept5 == [0, 25, 49, 58, 59]
 
 
+
+def test_coverage_gap_other_splits_of_budget_5():
+    # RQ3 stage 10: 1+1+3 spreads 3 slots behind a 1-chunk window; 1+3+1 can't spread one slot irreversibly:
+    # the kept chunk a and the chunk leaving the window b = t - 4 leave gaps t - 4 - 0 (dropping a) vs t - 3 - a
+    # (dropping b), so once a > 1 the newcomer always goes and a freezes near the start
+    import dataclasses
+
+    def irreversible(window, k, name="a", **cfg):
+        p = build_policy({"name": "coverage", "sink": 1, "window": window, "k": k, "spread": "gap", **cfg})
+        p.reset(dataclasses.replace(_turn_loop(), name=name), seed=0)
+        kept, hist = [], []
+        for t in range(1, 61):
+            kept = p.select(_cache_of(kept + [t - 1]), t)
+            hist.append(kept)
+        return hist
+
+    assert irreversible(1, 3)[-1] == [0, 21, 32, 52, 59]
+    assert irreversible(3, 1)[-1] == [0, 2, 57, 58, 59]
+    for name in ("a", "b", "rq2_loop_5", "rq2_loop_72"):
+        h = irreversible(3, 1, name, per_scene=True)
+        assert all(s[0] == 0 and s[-3:] == list(range(t - 3, t)) for t, s in enumerate(h[3:], start=4))
+        slot = h[-1][1]
+        assert 2 <= slot <= 9 and all(s[1] == slot for s in h[slot + 4:])     # frozen from chunk slot + 5 on
+        h = irreversible(1, 3, name, per_scene=True)
+        assert all(len(s) == min(t, 5) and s[-1] == t - 1 for t, s in enumerate(h, start=1))
+    assert irreversible(1, 3, "a", per_scene=True) != irreversible(1, 3, "b", per_scene=True)
+
+
 def test_coverage_short_history_keeps_all():
     assert _cov(sink=1, window=2, k=2, spread="stratified").select(_cache(4), 4) == [0, 1, 2, 3]
 

@@ -1530,3 +1530,68 @@ investigated.
   - the window / k split at a small budget (1+3+1, 1+1+3 at 5; does 1+6+2 beat 1+4+4 at 9?);
   - non-loop paths, or loops with a different lap length;
   - per-scene draws at budget 9 readmit; LingBot at 17.
+
+## Phase B stage 10: the window / k split at budget 5, Matrix-Game (B200, 2026-11-16)
+
+**Question.** Stage 9: at budget 5, `coverage gap` 1+2+2 (per scene) doesn't beat `sink_window` 1+4 late (-0.021 [-0.053,
++0.010]). Its 2 spread slots cover history better than `sink_window` 17 does but don't make up for 2 lost recent chunks. Was
+that the budget or the split? Two other splits of the same 4 non-sink slots: **1+1+3** (one more spread slot, a 1-chunk window)
+and **1+3+1** (one more recent chunk, one spread slot).
+
+**Arms.** `coverage` 1+1+3 and 1+3+1, `spread: gap, per_scene: true` (the stage 8-9 rule version, so the scene CI covers the
+schedule). Baselines: `gap_scene` 1+2+2 (stage 9), `rq2_sweep` `sink_window` 1+2 (3), 1+4 (5), 1+8 (9).
+
+**Analysis change.** `analysis/rq3_retention.py` keyed arms by (kind, budget), so all three splits would have merged into
+`gap_scene` 5. A `coverage` run whose window and k differ is now its own kind with k appended: `gap_scene_k3` = 1+1+3,
+`gap_scene_k1` = 1+3+1 (`gap_scene` 5 stays 1+2+2; every earlier `coverage` arm has window = k). Both new kinds are paired with
+`sink_window` 5 and 9, with each other and with `gap_scene` 5 (new split minus 1+2+2). On the earlier data every CSV is
+byte-identical.
+
+**Prediction (simulated from the policy alone, irreversibly, for the 20 workload names, before the runs; the same simulation
+reproduces stage 9's `gap_scene` 5 figures exactly).** Over chunks 45-60:
+
+| | `dist_to_kept_mean` (scene range) | median age of k | keeps c-20 / any c-22..c-18 / c-40 | kept sets differ across scenes / distinct at chunk 60 |
+|---|---|---|---|---|
+| `sink_window` 1+2 (3) | 12.14 | | | |
+| `sink_window` 1+4 (5) | 11.20 | | | |
+| `sink_window` 1+8 (9) | 9.43 | | | |
+| `gap_scene` 1+3+1 | 10.36 (8.20-10.76) | 49.5 | 0% / 0% / 1% | 55 of 60 chunks / 5 |
+| `gap_scene` 1+2+2 (stage 9) | 4.49 (4.11-4.82) | 28 | 6% / 27% / 5% | 55 / 13 |
+| `gap_scene` 1+1+3 | 3.48 (3.30-3.61) | 27 | 7% / 33% / 7% | 55 / 16 |
+
+Fixed-schedule `gap` keeps 0, 21, 32, 52, 59 (1+1+3) and 0, 2, 57, 58, 59 (1+3+1) at chunk 60 (tests).
+
+- **1+3+1 doesn't spread.** With k = 1 the smallest-gap rule compares the kept chunk a with the chunk just leaving the window,
+  b = c-4. Dropping a leaves a gap of c-4 (back to the sink), dropping b leaves c-3-a. So once a > 1 the newcomer always goes and
+  a freezes. Per scene the slot freezes on chunk 2-9 by chunk 6-13 (chunk 2 in 10 scenes, 3 in 6). No myopic rule does better
+  with one slot: keeping the slot spread would mean dropping it for c-4 every so often, which leaves worse coverage at that step.
+  So 1+3+1 is `sink_window` 1+4 with c-4 swapped for one frozen chunk from the first lap. It keeps one of c-22..c-18 in no late
+  chunk. This arm tests "an old chunk vs a 4th recent chunk", not the spread.
+- **1+1+3 spreads more** than 1+2+2 (3.48 vs 4.49) and reaches one lap back slightly more often (33% vs 27%), at the cost of c-2.
+  Stage 9 showed that coverage doesn't trade against the window, so the simulation doesn't decide this arm. Stage 9's per-slot
+  values put it near 1+2+2: 2 spread slots on top of `sink_window` 1+2 were worth -0.063 (~0.03 each), and c-3 + c-4 on top of
+  `sink_window` 1+2 were worth -0.042 (~0.02 each). c-2 is probably worth at least as much as c-3 or c-4, and a 3rd spread slot
+  probably no more than ~0.03, so 1+1+3 ≈ 1+2+2 ± 0.01 (~0.59). Against `sink_window` 5 that is about -0.02 again: R1 on the
+  edge. A 1-chunk window might also cost more than per-slot arithmetic says (nothing in `rq2_sweep` has window 1).
+- 1+3+1 ≈ `sink_window` 5 (|Δ| ≲ 0.02), i.e. ~+0.02 vs 1+2+2.
+
+**Decision rule (fixed before the runs; chunks 45-60, paired over the 20 scenes, bootstrap 95% CI; all rows in
+`fidelity_pairs.csv`):**
+- **R1, "with 3 slots the spread pays at 5"**: `gap_scene_k3` 5 - `sink_window` 5 < 0, CI excludes 0.
+- **R2, "the split matters at 5"**: `gap_scene_k3` 5 - `gap_scene` 5 with a CI excluding 0. Negative: the 3rd spread slot is
+  worth more than c-2. Positive: c-2 is worth more. CI covering 0: the two splits are not distinguishable.
+- **R3, "an old chunk vs a 4th recent chunk"**: `gap_scene_k1` 5 - `sink_window` 5. CI inside ±0.03: equivalent. Upper bound < 0:
+  the frozen early chunk beats c-4. Lower bound > 0: c-4 is worth more.
+- **R4, "worth a doubling"** (read only if R1 holds): `gap_scene_k3` 5 - `sink_window` 9 has CI upper bound < +0.03, as stage 9's R2.
+- Outcomes: **R1** (with or without R4): stage 9's failure was the split, not the budget. At 5 the spread pays once it has 3
+  slots and a 1-chunk window, so at small budgets the window should be minimal (next: does 1+2+6 beat 1+4+4 at 9?). **Not R1,
+  R2 negative or covering 0**: no split of budget 5 we tried pays late, and the spread stops paying between 5 and 9 whatever the
+  split. **Not R1, R2 positive**: at small budgets the window is worth more than spread slots (next: does 1+6+2 beat 1+4+4 at 9?).
+  R3 is reported alongside. Two new arms and four comparisons, with no multiplicity correction, as in the earlier stages.
+- Reported, not part of the rule: the equivalent `sink_window` budget; chunks 18-60; `gap_scene_k1` 5 - `gap_scene` 5 and
+  `gap_scene_k1` 5 - `gap_scene_k3` 5; by lap; the slot table; cost.
+
+**Runs.** `rq3_retention.yaml` gains `coverage` 1+1+3 and 1+3+1 `spread: gap, per_scene: true` (40 runs: 20 loops, seed 0,
+clean; tags `coverage-k3-per_sceneTrue-sink1-spreadgap-window1`, `coverage-k1-per_sceneTrue-sink1-spreadgap-window3`; every
+earlier tag unchanged, 364 runs still DONE). 4 shards of 10 (`--filter policy=<2 tags> --shard I/4`), each after
+`tests/test_kv_swap_matrixgame.py`; scored by one dependent job (`evaluate.py --scorers fidelity --ref-root runs/rq2_sweep`).

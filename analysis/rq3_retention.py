@@ -37,7 +37,7 @@ regression runs) are left out of the analysis, the baseline's copy is used; scor
                           phase B policy vs `sink_window` at the same budget, every pair of phase B policies with
                           the same budget and re-admission setting, re-admission vs irreversible, and `gap`
                           / `gap_scene` (irreversible) vs every re-admission kind at its budget (stages 7-8) and
-                          vs `sink_window` one doubling up (stage 9)
+                          vs `sink_window` one doubling up (stage 9; also the stage 10 splits `gap_scene_k<k>`)
   fidelity_floor.csv      per model: LPIPS / PSNR of the capture replays vs their clean twins
   fidelity_ceiling.csv    per window x model: LPIPS of the seed-1 reference to the seed-0 one (mean, CI over scenes);
                           the seed spread of the full-history session, not a maximum (see above)
@@ -57,7 +57,9 @@ two rules. With both draws, every other kind is also paired with their per-scene
 schedule and the scene bootstrap covers draw-to-draw variance; the valid comparison for a random rule. `gap`
 (`coverage` spread gap, stage 6): irreversible, evicts the candidate whose removal leaves the smallest gap, so old
 chunks stay alive spread over history without poses or re-admission; `gap_scene` (`per_scene: true`, stage 8):
-the same rule with equal-gap ties broken by a per-scene RNG, so each scene has its own schedule. The fourth
+the same rule with equal-gap ties broken by a per-scene RNG, so each scene has its own schedule. A `coverage` run
+whose window and k differ (another split of the same budget, stage 10) is its own kind with k appended:
+`gap_scene_k3` at budget 5 is 1+1+3, `gap_scene_k1` 1+3+1 (`gap_scene` 5 stays 1+2+2). The fourth
 figure row is re-admission kinds minus `random readmit`, or minus `random_scene readmit` where that is the random arm.
 Re-admission runs (policy `readmit: true`, stage 2) are their own
 kinds, e.g. "random readmit", paired with `sink_window`, each other, and their irreversible counterpart at the
@@ -85,13 +87,16 @@ from wmh.config import PROJECT_ROOT
 from wmh.eval.fidelity import REF_POLICY
 
 MODELS = ["lingbot", "matrixgame"]
-_KINDS = ["view_overlap", "even", "stratified", "gap", "gap_scene", "random", "random2", "random_scene"]   # pair order: a - b for a listed before b
+_KINDS = ["view_overlap", "even", "stratified", "gap", "gap_scene_k1", "gap_scene_k3", "gap_scene", "random", "random2",
+          "random_scene"]   # pair order: a - b for a listed before b
 PHASE_B = _KINDS + [f"{k} readmit" for k in _KINDS]
+GAP = [k for k in _KINDS if k.startswith("gap")]    # the irreversible spread rule, every split
 # row 2 marker and x nudge (log axis), row 3-4 dash per kind (re-admission: hollow marker, ink line)
 KIND_STYLE = {"view_overlap": ("D", 1.06, "-"), "random": ("s", 1 / 1.06, (0, (3, 2))),
               "even": ("^", 1.19, (0, (1, 1.5))), "stratified": ("v", 1 / 1.19, (0, (5, 1.5, 1, 1.5))),
               "random2": ("X", 1 / 1.32, (0, (7, 2))), "random_scene": ("P", 1.32, (0, (2, 1, 2, 3))),
-              "gap": ("h", 1 / 1.19, (0, (6, 1.5, 1, 1.5, 1, 1.5))), "gap_scene": ("*", 1 / 1.5, (0, (4, 1, 1, 1)))}
+              "gap": ("h", 1 / 1.19, (0, (6, 1.5, 1, 1.5, 1, 1.5))), "gap_scene": ("*", 1 / 1.5, (0, (4, 1, 1, 1))),
+              "gap_scene_k1": ("<", 1.19, (0, (1, 3))), "gap_scene_k3": (">", 1.5, (0, (8, 2, 2, 2)))}
 NUDGE_READMIT = 1.07    # extra x nudge for re-admission markers
 LAP = 20   # chunks per lap on the rq2 loops (a still chunk + 3 laps = 61)
 N_CHUNKS = 61
@@ -122,7 +127,8 @@ def _readmit(row) -> bool:
 
 def label(row) -> str:
     """Policy kind: `sink_window`, `view_overlap`, `random` (`random2`: policy seed 1), `even`, `stratified`,
-    `gap` (coverage spreads), "_scene" for per-scene draws, " readmit" for re-admission runs."""
+    `gap` (coverage spreads), "_scene" for per-scene draws, "_k<k>" for a coverage split with window != k (stage 10),
+    " readmit" for re-admission runs."""
     kind = row.policy_name
     if kind == "view_overlap":
         kind = "random" if getattr(row, "policy_rank", None) == "random" else "view_overlap"
@@ -134,6 +140,8 @@ def label(row) -> str:
     ps = getattr(row, "policy_per_scene", None)
     if isinstance(ps, (bool, np.bool_)) and ps:
         kind = f"{kind}_scene"
+    if row.policy_name == "coverage" and row.policy_window != row.policy_k:
+        kind = f"{kind}_k{int(row.policy_k)}"
     return f"{kind} readmit" if _readmit(row) else kind
 
 
@@ -203,8 +211,8 @@ def pairs(sm: pd.DataFrame) -> pd.DataFrame:
     """Paired (per scene) differences: neighbouring sink_window budgets, phase B policies vs sink_window at
     the same budget, every pair of phase B kinds with the same budget and re-admission setting, and
     re-admission vs irreversible, and the irreversible spread rule `gap` vs every re-admission kind at the same
-    budget (and `gap_scene`, stage 8), and `gap` / `gap_scene` vs `sink_window` at the next larger budget (one
-    doubling up, stage 9). diff = a - b; negative = a closer to the reference."""
+    budget (and `gap_scene`, stage 8), and `gap` / `gap_scene` (and the stage 10 splits) vs `sink_window` at the
+    next larger budget (one doubling up, stage 9). diff = a - b; negative = a closer to the reference."""
     rows = []
     for model, d in sm.groupby("model"):
         piv = d.pivot_table(index="workload", columns=["kind", "budget"], values="lpips")
@@ -217,9 +225,9 @@ def pairs(sm: pd.DataFrame) -> pd.DataFrame:
                   if k.endswith(" readmit") == k2.endswith(" readmit") and (k2, b) in piv.columns]
         comps += [((k, b), (k.removesuffix(" readmit"), b)) for k, b in piv.columns    # re-admission vs irreversible
                   if k.endswith(" readmit") and (k.removesuffix(" readmit"), b) in piv.columns]
-        comps += [((g, b), (k, b)) for g in ("gap", "gap_scene") for k, b in piv.columns    # irreversible spread
+        comps += [((g, b), (k, b)) for g in GAP for k, b in piv.columns                      # irreversible spread
                   if k.endswith(" readmit") and (g, b) in piv.columns]                         # vs re-admission
-        comps += [((g, b), ("sink_window", nb)) for g in ("gap", "gap_scene")                # spread rule vs
+        comps += [((g, b), ("sink_window", nb)) for g in GAP                                 # spread rule vs
                   for b in sorted({b for k, b in piv.columns if k == g})                        # sink_window one
                   for nb in [min((x for x in sw if x > b), default=None)] if nb is not None]  # doubling up
         for r in ("", " readmit"):     # with two random draws: every other kind vs their per-scene mean
@@ -484,7 +492,8 @@ def plot(f: pd.DataFrame, summ: pd.DataFrame, floor: pd.DataFrame, ceil: pd.Data
     names = {"view_overlap": "view_overlap", "random": "random older chunks", "even": "coverage, evenly spaced",
              "stratified": "coverage, random per age stratum", "random2": "random older chunks, 2nd draw",
              "random_scene": "random older chunks, drawn per scene",
-             "gap": "coverage, smallest gap evicted", "gap_scene": "coverage, smallest gap evicted, ties per scene"}
+             "gap": "coverage, smallest gap evicted", "gap_scene": "coverage, smallest gap evicted, ties per scene",
+             "gap_scene_k1": "same, 1 spread slot (1+3+1)", "gap_scene_k3": "same, 3 spread slots (1+1+3)"}
     handles = [plt.Line2D([], [], color=TEXT, **LINE)]
     labels = ["sink_window (darker = more chunks kept)"]
     for k in kinds:
