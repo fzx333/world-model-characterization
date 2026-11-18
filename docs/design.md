@@ -330,12 +330,17 @@ Results so far (all three models, B200):
   ([rq3](results/rq3.md#phase-b-stage-10-the-window--k-split-at-budget-5-matrix-game-b200-2026-11-16))
 
 In progress:
+- RQ3 phase B stage 11, Matrix-Game, the 5 out-and-back scenes (241 chunks; 15 runs: `coverage gap` per scene 1+4+4 and 1+8+8,
+  `full` seed 1 as the ceiling): does the spread rule hold off the 20-chunk loops? `analysis/rq3_retention.py` now takes the
+  workload set, windows, laps and CI method as options (loop CSVs byte-identical). Decision rule fixed before the runs (chunks
+  141-240, t CIs over 5 scenes): R1 gap 9 beats `sink_window` 9, R2 gap 17 beats `sink_window` 17, with a room guard for R2
+  ([rq3](results/rq3.md#phase-b-stage-11-the-spread-rule-on-out-and-back-paths-matrix-game-budgets-9-and-17-b200-2026-11-17))
 - H100 (CS cluster): upstream demo + parity test queued as of 2026-10-21, not yet run there.
 
 TODO (stubs raise `NotImplementedError`):
 - RQ3 phase B, next ([candidates](results/rq3.md#phase-b-stage-10-the-window--k-split-at-budget-5-matrix-game-b200-2026-11-16)):
-  other path shapes first (every phase B result is on 20-chunk loops; start with the 5 out-and-back scenes, whose references
-  exist; `analysis/rq3_retention.py` assumes the loops and needs per-workload windows first); the split at 9 (1+2+6 / 1+6+2
+  other path shapes (stage 11 in progress: the 5 out-and-back scenes; then perhaps more scenes, or a path that never
+  revisits, which needs new `full` references); the split at 9 (1+2+6 / 1+6+2
   vs 1+4+4); per-scene draws at budget 9 readmit (the stage 8 R3 baseline at 9 is still shared schedules); LingBot only at
   budget 17. Pre-/post-run tools: `scripts/rq3/`
 - Third-person (orbit) camera paths for WBench cases

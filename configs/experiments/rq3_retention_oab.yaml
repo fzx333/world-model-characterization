@@ -1,0 +1,18 @@
+# RQ3 phase B stage 11: the spread rule on another path shape (see docs/results/rq3.md). Every result of stages 1-10 is
+# on the 20 rq2 loops (61 chunks, 20-chunk laps). These are the 5 rq2 out-and-back scenes (241 chunks: a still chunk, out
+# 20 and back, out 100 and back; configs/workloads/rq2_revisit.yaml), whose Matrix-Game `full` references and
+# `sink_window` budgets already exist in rq2_sweep (figures.yaml: rq3_retention_oab, baseline_runs). Scored like
+# rq3_retention: `evaluate.py runs/rq3_retention_oab --scorers fidelity --ref-root runs/rq2_sweep` (the seed-1 runs
+# again with `--ref-seed 0`).
+#   budget  9: coverage 1+4+4 spread gap per_scene (irreversible; vs rq2_sweep sink_window 1+8 and 1+16)
+#   budget 17: coverage 1+8+8 spread gap per_scene (irreversible; vs rq2_sweep sink_window 1+16 and 1+32)
+#   ceiling:   full, seed 1 (the seed spread of the full-history session on these paths, scored against seed 0)
+name: rq3_retention_oab
+models: [matrixgame]
+workloads: [rq2_oab_83, rq2_oab_103, rq2_oab_141, rq2_oab_151, rq2_oab_168]
+policies:
+  - {name: coverage, sink: 1, window: 4, k: 4, spread: gap, per_scene: true}
+  - {name: coverage, sink: 1, window: 8, k: 8, spread: gap, per_scene: true}
+  - {name: full, seeds: [1]}
+seeds: [0]
+modes: [clean]

@@ -1681,3 +1681,100 @@ not investigated.
   slot ages, lap alignment, schedule spread across scenes, for any pose-free policy), `scripts/rq3/check_runs.py` (post-run:
   pairs not in `fidelity_pairs.csv` with by-lap means; traced kept sets vs the simulation). Both default to the rq2 loops
   (61 chunks, 20-chunk laps) and need `--chunks` / `--lap` / `--late-from` elsewhere.
+
+## Phase B stage 11: the spread rule on out-and-back paths, Matrix-Game budgets 9 and 17 (B200, 2026-11-17)
+
+**Question.** Stages 6-10 all ran on the 20 rq2 loops: 61 chunks, 3 laps of 20, every chunk revisiting one 20 and 40 back.
+Is "spread the retained chunks over all of history" a property of the rule, or of that path? This is the cheap first test
+on another path shape: the 5 rq2 out-and-back scenes (`rq2_oab_*`, 241 chunks: a still chunk, out 20 / back 20 (chunks
+1-40), out 100 / back 100 (41-140 / 141-240); `configs/workloads/rq2_revisit.yaml`). Their Matrix-Game `full` references and
+`sink_window` 3-33 runs already exist in `rq2_sweep`, so only the spread arms are new. The path still revisits: on the long
+return, chunk c retraces chunk 280-c. But the session is 4x longer, so the same budget spreads 4x thinner, and there are no
+laps.
+
+**Arms** (`configs/experiments/rq3_retention_oab.yaml`, 15 runs): `coverage` 1+4+4 and 1+8+8 `spread: gap, per_scene: true`
+(`gap_scene` 9 / 17, the stage 8 rule version, same tags as on the loops), and `full` seed 1 on the 5 scenes (the seed
+spread of the full-history session on these paths, which the loops showed is the level a policy can reach: `gap_scene` 17
+there is 0.98 of it). Baselines from `rq2_sweep`: `sink_window` 1+2 ... 1+32.
+
+**Analysis change.** `analysis/rq3_retention.py` no longer assumes the loops; its defaults still do (every loop CSV
+byte-identical, the figure too). Options: `workloads` (the name prefix of the set analysed), windows from
+`common_from` / `late_from` to the set's last chunk (labels "141-240"), `lap: null` (no laps: the slot table's one-lap-back
+columns are replaced by the share of chunks keeping a same-pose chunk ≥ 16 chunks back from the workload's revisit pairs, one
+within ±2, and the distance from the nearest one to the kept set; short back-and-forth swings that the window holds anyway
+don't count), and `ci: t`. With 5 scenes a percentile bootstrap CI excludes 0 whenever all 5 scenes agree in sign, so this
+set uses Student t intervals (df 4, about 1.6x wider). New figure entry `rq3_retention_oab` (`figures/rq3_retention_oab/`).
+`scripts/rq3/simulate_kept.py --lap 0` and `check_runs.py --workloads rq2_oab --segments 1,41,141 --ci t` do the same for the
+pre- / post-run checks; both reproduce stages 9-10 on the loops.
+
+**The baselines on these paths** (`rq2_sweep`, Matrix-Game, LPIPS to `full`; mean over 5 scenes):
+
+| `sink_window` budget | 1-40 | 41-140 | **141-240** | loops 45-60 (for comparison) |
+|---|---|---|---|---|
+| 3 | 0.622 | 0.755 | 0.785 | 0.655 |
+| 5 | 0.554 | 0.694 | 0.704 | 0.614 |
+| 9 | 0.351 | 0.538 | 0.484 | 0.561 |
+| 17 | 0.146 | 0.542 | 0.411 | 0.513 |
+| 33 | 0.008 | 0.389 | 0.402 | 0.182 |
+
+The curve has a different shape from the loops'. The large step is 5 → 9, with the window at 4 vs 8 (141-240: +0.221 [+0.096,
++0.345], 5/5 scenes, t CI), and 17 → 33 is worth nothing on the return (+0.009 [-0.047, +0.065]), though it is worth 0.15 on
+the way out. On the loops it is the other way round: 5 → 9 is worth 0.053, and 17 → 33 (once the window holds more than a
+lap) 0.33. Scene-to-scene spread of a paired difference is ~0.05-0.1 LPIPS here. So with 5 scenes, a t CI is ±0.06-0.12:
+a loop-sized effect (-0.11 at 9) is about at the limit of what 5 scenes can show.
+
+**Decision window: chunks 141-240**, the return of the long leg. Every budget has diverged long before (`sink_window` 33 at
+chunk 36). It is the last 100 chunks, and every chunk in it retraces one 2-200 chunks back. Reported alongside: 18-240 (from
+when the largest new budget, 17, starts evicting) and the means per segment (1-40 / 41-140 / 141-240).
+
+**Prediction (simulated from the policy alone, irreversibly, for the 5 workload names, before the runs; chunks 141-240).**
+
+| | `dist_to_kept_mean` (scene range) | median age of k | keeps a same-pose chunk ≥ 16 back / one ±2 | nearest of them to the kept set |
+|---|---|---|---|---|
+| `sink_window` 9 | 43.7 | | 1% / 3% | 47.4 |
+| `sink_window` 17 | 40.0 | | 2% / 5% | 43.6 |
+| `sink_window` 33 | 33.0 | | 12% / 15% | 36.4 |
+| `gap_scene` 9 (1+4+4) | 10.2 (9.8-10.6) | 97 | 5% / 21% | 7.8 |
+| `gap_scene` 17 (1+8+8) | 5.2 (5.2-5.3) | 99 | 9% / 38% | 4.2 |
+
+Fixed-schedule `gap` keeps 0, 52, 102, 151, 202 (+ c-4..c-1) at 9 and 0, 16, 38, 72, 100, 119, 140, 167, 200 (+ c-8..c-1) at
+17 at chunk 240 (test). Kept sets differ across scenes at 231 / 223 of 240 chunks, all 5 distinct at chunk 240. Relative to
+`sink_window` the spread covers history as much better as on the loops (43.7 / 10.2 = 4.3x at 9; loops 3.8x). In absolute
+terms it is 4x coarser: `gap_scene` 9 and 17 leave 10 and 5 chunks to the nearest kept one. That is coarser than `gap_scene`
+5 on the loops (4.5), which did not pay late (stage 9).
+
+The loops give two readings that disagree here:
+- *The relative gain carries over* (gap minus `sink_window` at the same budget, loops: -0.110 at 9, -0.221 at 17): `gap_scene`
+  9 ≈ 0.37, `gap_scene` 17 ≈ 0.19. The latter is far below `sink_window` 33 (0.40), and probably below the seed spread.
+- *The slots cost what they cost on these paths*: `gap_scene` 9 is `sink_window` 5 plus 4 spread slots, and here c-5..c-8
+  are worth 0.22, not 0.05. On the loops, 4 spread slots on top of `sink_window` 5 were worth -0.163. That gives 0.70 - 0.16 ≈
+  0.54, worse than `sink_window` 9 (0.484). `gap_scene` 17 is `sink_window` 9 plus 8 slots, worth -0.269 on the loops, so
+  ≈ 0.22, again unless the seed spread is in the way.
+
+Best guess: **at 9 no gain** (`gap_scene` 9 - `sink_window` 9 between 0 and +0.06: the 4-chunk window is where these paths'
+curve is steepest, and 4 slots over ~200 chunks are thin). **At 17 a gain bounded by the seed spread**: if the seed spread
+on these paths is near `sink_window` 17's 0.41 (17 ≈ 33 suggests a floor there), Δ ≈ -0.02. If it is well below, the loop
+pattern (Δ ≈ -0.1 or more) is possible.
+
+**Decision rule (fixed before the runs; chunks 141-240, paired over the 5 scenes, t 95% CI, df 4; rows in
+`figures/rq3_retention_oab/fidelity_pairs.csv`):**
+- **R1, "the spread pays at 9 on these paths"**: `gap_scene` 9 - `sink_window` 9 < 0, t CI excludes 0.
+- **R2, "the spread pays at 17 on these paths"**: `gap_scene` 17 - `sink_window` 17 < 0, t CI excludes 0.
+- For each rule that fails: if the mean is ≤ -0.03 with ≥ 4/5 scenes closer, read "same direction as on the loops, not
+  shown with 5 scenes" (next: more out-and-back scenes). Otherwise read "no sign of the spread effect at that budget on these
+  paths".
+- **Room guard for R2** (fixed now): if `sink_window` 17's mean over 141-240 is within 0.03 of the ceiling (`full` seed 1
+  vs seed 0, same window) or below it, a failed R2 reads "no room above the seed spread", not "no effect".
+- Outcomes: **R1 + R2**: the spread rule is not specific to the 20-chunk loops; it pays on a 4x longer path that revisits at
+  every gap. **R2 only**: on long paths the spread needs more than 4 slots, i.e. it pays where slots per chunk of history
+  are enough (at 9 here, 4 slots over 200 chunks is fewer per chunk than budget 5 on the loops). **Neither, without the
+  room guard**: on these paths, recent chunks are worth more than spread ones at both budgets, and stages 6-10 are a
+  statement about the loops. Two comparisons, no multiplicity correction, as before.
+- Reported, not part of the rule: eq. `sink_window` budget (the curve runs 3-33 here; above 33 = "beyond the curve");
+  18-240; by segment; `gap_scene` 9 - `sink_window` 17 and `gap_scene` 17 - `sink_window` 33 (one doubling up); bootstrap CIs
+  for comparison; the slot table; cost.
+
+**Runs.** 15 runs (5 scenes, seed 0 for the gap arms, seed 1 for `full`, clean), 4 shards (`--shard I/4` over the whole
+experiment; nothing in it is done yet), each after `tests/test_kv_swap_matrixgame.py`; scoring `evaluate.py
+runs/rq3_retention_oab --scorers fidelity --ref-root runs/rq2_sweep`, then the same with `--ref-seed 0` for the seed-1 runs.
+*Pending.*

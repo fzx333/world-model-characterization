@@ -48,6 +48,18 @@ figures:
       floor_runs: runs/rq3_attention   # capture replays vs clean twins (decode floor)
       late_from: 45                    # decision window: chunks 45-60, after every budget has diverged
 
+  - name: rq3_retention_oab
+    script: rq3_retention        # phase B stage 11: the same, on the 5 out-and-back scenes (241 chunks)
+    runs: runs/rq3_retention_oab # per-scene gap 9, 17; full seed 1 (ceiling)
+    out: figures/rq3_retention_oab
+    options:
+      baseline_runs: runs/rq2_sweep
+      floor_runs: runs/rq3_attention
+      workloads: rq2_oab               # workload set (name prefix)
+      late_from: 141                   # decision window: the return of the 100-chunk leg, chunks 141-240
+      lap: null                        # no laps: slot table from the workloads' same-pose chunks
+      ci: t                            # 5 scenes: t intervals (the bootstrap is too narrow)
+
   - name: cam_bias
     script: camera_bias          # turn gain by direction, original vs mirrored image
     runs: runs/cam_bias

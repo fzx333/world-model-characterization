@@ -1,0 +1,42 @@
+"""analysis/rq3_retention.py helpers for workload sets other than the loops (RQ3 stage 11)."""
+
+import sys
+
+import numpy as np
+import pytest
+
+from wmh.config import PROJECT_ROOT
+
+pd = pytest.importorskip("pandas")
+pytest.importorskip("matplotlib")
+sys.path.insert(0, str(PROJECT_ROOT / "analysis"))
+import rq3_retention as r  # noqa: E402
+
+
+def test_t_ci_is_student_t():
+    lo, hi = r.t_ci(np.array([1.0, 2, 3, 4, 5]))       # mean 3, sd 1.581, t(0.975, 4) = 2.776
+    assert lo == pytest.approx(3 - 2.776 * np.sqrt(2.5 / 5)) and hi == pytest.approx(3 + 2.776 * np.sqrt(2.5 / 5))
+    assert np.isnan(r.t_ci(np.array([1.0, np.nan]))[0])
+    x = np.array([-0.1, -0.2, -0.05, -0.15, -0.12])
+    assert r.interval(x) == r.boot_ci(x) and r.interval(x, "t") == r.t_ci(x)
+    lo_b, hi_b = r.boot_ci(x)
+    assert r.t_ci(x)[0] < lo_b and r.t_ci(x)[1] > hi_b     # wider than the bootstrap at 5 scenes
+
+
+def test_revisit_stats():
+    assert r.revisit_stats([0, 50, 100], [48, 120]) == (False, True, 2.0)
+    assert r.revisit_stats([0, 50, 100], [100]) == (True, True, 0.0)
+    assert r.revisit_stats([0, 50, 100], [70]) == (False, False, 20.0)
+
+
+def test_slots_table_without_laps(monkeypatch):
+    # one gap-like run (window 2): same-pose columns replace the lap ones, over chunks that have a same-pose chunk
+    monkeypatch.setattr(r, "earlier_same_pose", lambda w: {10: [3], 11: [1, 4]})
+    t = pd.DataFrame({"model": "matrixgame", "kind": "gap_scene", "budget": 5.0, "workload": "w",
+                      "policy_window": 2, "chunk_idx": [10, 11, 12],
+                      "ctx_chunks": [[0, 3, 6, 8, 9], [0, 3, 6, 9, 10], [0, 3, 6, 10, 11]]})
+    s = r.slots_table(t, late_from=10, lap=None).iloc[0]
+    assert "keeps_c-20" not in s and s.chunks == 3 and s.revisit_chunks == 2
+    assert s.keeps_same_pose == 0.5 and s["keeps_same_pose±2"] == 1.0 and s.same_pose_dist_mean == 0.5
+    lap = r.slots_table(t, late_from=10)       # loops: the lap columns, as before
+    assert list(lap.columns[6:9]) == ["keeps_c-20", "keeps_c-22..c-18", "keeps_c-40"]

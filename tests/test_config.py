@@ -71,3 +71,14 @@ def test_repeated_filter_key_is_or():
                                   "policy=coverage-k4-readmitTrue-sink1-spreadstratified-window4"])
     assert len(stage3) == 3 * 20
     assert filter_specs(specs, ["model=lingbot", "policy=full"]) == []
+
+
+def test_rq3_retention_oab_experiment():
+    # RQ3 stage 11: the per-scene spread rule at 9 and 17 on the 5 out-and-back scenes, plus the seed-1 ceiling
+    specs = expand_experiment(CONFIG_ROOT / "experiments" / "rq3_retention_oab.yaml")
+    assert len(specs) == 3 * 5 and len({s.run_id for s in specs}) == len(specs)
+    assert {s.workload_name for s in specs} == {f"rq2_oab_{c}" for c in (83, 103, 141, 151, 168)}
+    full = filter_specs(specs, ["policy=full"])
+    assert len(full) == 5 and {s.seed for s in full} == {1}
+    for tag in ("coverage-k4-per_sceneTrue-sink1-spreadgap-window4", "coverage-k8-per_sceneTrue-sink1-spreadgap-window8"):
+        assert len(filter_specs(specs, [f"policy={tag}"])) == 5     # same tags as the loop runs of stage 8

@@ -13,8 +13,13 @@ many chunks' kept sets differ across scenes and the distinct sets at the last ch
     python scripts/rq3/check_runs.py --pair "gap_scene_k3:5-sink_window:3" \\
         --trace-policy coverage-k3-per_sceneTrue-sink1-spreadgap-window1
 
-Caveat: it inherits `analysis/rq3_retention.py`'s loop assumptions (workloads starting `rq2_loop`, laps of `--lap`
-chunks). Used for the starred rows and by-lap means of stages 8-10 in docs/results/rq3.md.
+Defaults are the rq2 loops' (workloads starting `rq2_loop`, laps of `--lap` chunks, bootstrap CI). Other sets: e.g.
+the out-and-back scenes (stage 11), by leg segment instead of lap and with a t CI (5 scenes):
+
+    python scripts/rq3/check_runs.py --runs runs/rq3_retention_oab --workloads rq2_oab --late-from 141 \\
+        --segments 1,41,141 --ci t --pair "gap_scene:9-sink_window:9"
+
+Used for the starred rows and by-lap / by-segment means of stages 8-11 in docs/results/rq3.md.
 """
 
 from __future__ import annotations
@@ -35,17 +40,23 @@ from load import load_fidelity, load_traces  # noqa: E402
 from simulate_kept import simulate  # noqa: E402
 
 
-def fidelity(runs: Path, baseline: Path, model: str) -> pd.DataFrame:
+def fidelity(runs: Path, baseline: Path, model: str, workloads: str = "rq2_loop") -> pd.DataFrame:
     base, new = load_fidelity(baseline), load_fidelity(runs)
     new, _ = r.split_repeats(new, base)
     f = pd.concat([base, new], ignore_index=True)
     f = f[(f.ref_seed == f.seed) & (f.ref_policy == f.model.map(r.REF_POLICY))]
-    f = r.prepare(f)
+    f = r.prepare(f, workloads)
     return f[f.model == model]
 
 
-def pairs(f: pd.DataFrame, specs: list[str], late_from: int, common_from: int, lap: int) -> None:
-    f = f[f.chunk >= 1].assign(lap=lambda d: (d.chunk - 1) // lap + 1)
+def pairs(f: pd.DataFrame, specs: list[str], late_from: int, common_from: int, lap: int,
+          segments: list[int] | None = None, ci: str = "boot") -> None:
+    """By lap of `lap` chunks from chunk 1, or by segments starting at `segments` (e.g. 1, 41, 141)."""
+    if segments:
+        seg = lambda d: np.searchsorted(segments, d.chunk, side="right")
+    else:
+        seg = lambda d: (d.chunk - 1) // lap + 1
+    f = f[f.chunk >= 1].assign(lap=seg)
     win = {w: f[f.chunk >= w].groupby(["kind", "budget", "workload"]).lpips.mean().unstack(["kind", "budget"])
            for w in (late_from, common_from)}
     laps = f.groupby(["kind", "budget", "workload", "lap"]).lpips.mean().unstack(["kind", "budget"])
@@ -57,10 +68,10 @@ def pairs(f: pd.DataFrame, specs: list[str], late_from: int, common_from: int, l
         parts = []
         for w, piv in win.items():
             x = (piv[a] - piv[b]).dropna()
-            lo, hi = r.boot_ci(x.values)
+            lo, hi = r.interval(x.values, ci)
             parts.append(f"chunks {w}+ {x.mean():+.3f} [{lo:+.3f}, {hi:+.3f}] {int((x < 0).sum())}/{len(x)}")
         by_lap = (laps[a] - laps[b]).groupby("lap").mean()
-        print(f"{a[0]} {a[1]:g} - {b[0]} {b[1]:g}: {'; '.join(parts)}; by lap "
+        print(f"{a[0]} {a[1]:g} - {b[0]} {b[1]:g}: {'; '.join(parts)}; by {'segment' if segments else 'lap'} "
               + " / ".join(f"{v:+.3f}" for v in by_lap.values))
 
 
@@ -103,10 +114,14 @@ def main() -> None:
     ap.add_argument("--late-from", type=int, default=45)
     ap.add_argument("--common-from", type=int, default=18)
     ap.add_argument("--lap", type=int, default=20)
+    ap.add_argument("--segments", default=None, help="comma-separated segment starts instead of laps, e.g. 1,41,141")
+    ap.add_argument("--workloads", default="rq2_loop", help="workload name prefix of the set")
+    ap.add_argument("--ci", choices=["boot", "t"], default="boot")
     args = ap.parse_args()
     if args.pair:
-        pairs(fidelity(args.runs, args.baseline_runs, args.model), args.pair, args.late_from, args.common_from,
-              args.lap)
+        segments = [int(x) for x in args.segments.split(",")] if args.segments else None
+        pairs(fidelity(args.runs, args.baseline_runs, args.model, args.workloads), args.pair, args.late_from,
+              args.common_from, args.lap, segments, args.ci)
     if args.trace_policy:
         traces(args.runs, args.trace_policy)
 

@@ -9,21 +9,30 @@ kept set for chunk t is what the run traces as `ctx_chunks` at chunk t, so the p
 Per policy, over chunks `--late-from`..last (the stats of `analysis/rq3_retention.py`'s retention_slots.csv):
 `dist_to_kept_mean` (mean over past chunks of the distance to the nearest kept chunk; scene range), median age of
 the k slots (kept chunks other than 0 and the window), share of chunks keeping c-lap / any of c-lap-2..c-lap+2 /
-c-2*lap, the number of chunks at which kept sets differ across scenes, distinct kept sets at the last chunk, the
-first scene's last kept set, and for `coverage spread: gap` the steps with an equal-gap tie (fixed schedule).
+c-2*lap (`--lap 0`, paths without laps: instead, over chunks with a same-pose chunk >= 16 chunks earlier (the
+workload's revisit pairs), the share keeping one of them / one within ±2 and the mean distance from the nearest of them to the
+kept set, as `retention_slots.csv` with `lap: null`), the number of chunks at which kept sets differ across scenes,
+distinct kept sets at the last chunk, the first scene's last kept set, and for `coverage spread: gap` the steps with
+an equal-gap tie (fixed schedule).
 
     python scripts/rq3/simulate_kept.py \\
         --policy '{"name": "sink_window", "sink": 1, "window": 4}' \\
         --policy '{"name": "coverage", "sink": 1, "window": 1, "k": 3, "spread": "gap", "per_scene": true}'
 
-The defaults (61 chunks, 20-chunk laps, late window 45-60) are the rq2 loops'. Other paths need their own.
-Used for the stage 8-10 predictions in docs/results/rq3.md (stage 10: reproduces stage 9's `gap_scene` 5 row).
+The defaults (61 chunks, 20-chunk laps, late window 45-60) are the rq2 loops'. Other paths need their own, e.g. the
+out-and-back scenes (stage 11):
+
+    python scripts/rq3/simulate_kept.py --exp configs/experiments/rq3_retention_oab.yaml \\
+        --chunks 241 --late-from 141 --lap 0 --policy '{"name": "sink_window", "sink": 1, "window": 8}'
+
+Used for the stage 8-11 predictions in docs/results/rq3.md (stage 10: reproduces stage 9's `gap_scene` 5 row).
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -34,6 +43,9 @@ from wmh.config import PROJECT_ROOT
 from wmh.core.adapter import ChunkMeta
 from wmh.policies import build_policy
 from wmh.policies.sink_window import sink_window_slots
+
+sys.path.insert(0, str(PROJECT_ROOT / "analysis"))
+from rq3_retention import earlier_same_pose, revisit_stats  # noqa: E402
 
 
 def _cache(idx) -> list[ChunkMeta]:
@@ -70,10 +82,12 @@ def gap_ties(cfg: dict, chunks: int = 61) -> int:
     return ties
 
 
-def stats(hists: dict[str, dict[int, list[int]]], window: int, late_from: int, lap: int) -> dict:
-    ages, dist, scene_dist, n = [], [], [], 0
+def stats(hists: dict[str, dict[int, list[int]]], window: int, late_from: int, lap: int | None) -> dict:
+    """`lap` None: same-pose stats from each workload's revisit pairs instead of the one-lap-back ones."""
+    ages, dist, scene_dist, n, rev = [], [], [], 0, []
     lap1 = near = lap2 = 0
-    for h in hists.values():
+    for wl, h in hists.items():
+        same_pose = earlier_same_pose(wl) if lap is None else {}
         d_s = []
         for c in range(late_from, len(h)):
             kept = h[c]
@@ -81,13 +95,20 @@ def stats(hists: dict[str, dict[int, list[int]]], window: int, late_from: int, l
             d = float(np.abs(np.arange(c)[:, None] - np.asarray(kept)[None]).min(1).mean())
             dist.append(d)
             d_s.append(d)
-            lap1 += (c - lap) in kept
-            near += any(c - lap + x in kept for x in range(-2, 3))
-            lap2 += (c - 2 * lap) in kept
+            if lap is not None:
+                lap1 += (c - lap) in kept
+                near += any(c - lap + x in kept for x in range(-2, 3))
+                lap2 += (c - 2 * lap) in kept
+            elif c in same_pose:
+                rev.append(revisit_stats(kept, same_pose[c]))
             n += 1
         scene_dist.append(np.mean(d_s))
     last = max(next(iter(hists.values())))
-    return {"dist_to_kept_mean": np.mean(dist), "dist_lo": min(scene_dist), "dist_hi": max(scene_dist),
+    r = np.array(rev, float).reshape(-1, 3)
+    return {"revisit_chunks": len(r), "keeps_same_pose": r[:, 0].mean() if len(r) else np.nan,
+            "keeps_same_pose±2": r[:, 1].mean() if len(r) else np.nan,
+            "same_pose_dist": r[:, 2].mean() if len(r) else np.nan,
+"dist_to_kept_mean": np.mean(dist), "dist_lo": min(scene_dist), "dist_hi": max(scene_dist),
             "k_age_median": float(np.median(ages)) if ages else np.nan,
             "keeps_c-lap": lap1 / n, "keeps_near_c-lap": near / n, "keeps_c-2lap": lap2 / n,
             "chunks_differ": sum(len({tuple(h[t]) for h in hists.values()}) > 1 for t in range(1, last + 1)),
@@ -103,17 +124,21 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--chunks", type=int, default=61)
     ap.add_argument("--late-from", type=int, default=45)
-    ap.add_argument("--lap", type=int, default=20)
+    ap.add_argument("--lap", type=int, default=20, help="chunks per lap; 0 = no laps (same-pose stats)")
     args = ap.parse_args()
     exp = args.exp if args.exp.is_absolute() else PROJECT_ROOT / args.exp
     workloads = yaml.safe_load(exp.read_text())["workloads"]
     for raw in args.policy:
         cfg = json.loads(raw)
         hists = {w: simulate(cfg, w, args.seed, args.chunks) for w in workloads}
-        s = stats(hists, cfg.get("window", 0), args.late_from, args.lap)
+        s = stats(hists, cfg.get("window", 0), args.late_from, args.lap or None)
+        slots = (f"keeps c-{args.lap} {s['keeps_c-lap']:.0%} / c-{args.lap}±2 {s['keeps_near_c-lap']:.0%}"
+                 f" / c-{2 * args.lap} {s['keeps_c-2lap']:.0%}" if args.lap else
+                 f"over {s['revisit_chunks']} chunks with a same-pose chunk >= 16 back: keeps one"
+                 f" {s['keeps_same_pose']:.0%} / one ±2 {s['keeps_same_pose±2']:.0%}, nearest of them"
+                 f" {s['same_pose_dist']:.1f} chunks from the kept set")
         print(f"{raw}\n  dist_to_kept_mean {s['dist_to_kept_mean']:.2f} ({s['dist_lo']:.2f}-{s['dist_hi']:.2f})"
-              f"  k age median {s['k_age_median']:.1f}  keeps c-{args.lap} {s['keeps_c-lap']:.0%}"
-              f" / c-{args.lap}±2 {s['keeps_near_c-lap']:.0%} / c-{2 * args.lap} {s['keeps_c-2lap']:.0%}"
+              f"  k age median {s['k_age_median']:.1f}  {slots}"
               f"\n  kept sets differ across scenes at {s['chunks_differ']} of {args.chunks - 1} chunks,"
               f" {s['distinct_last']} distinct at the last; first scene's last: {s['first_scene_last']}")
         if cfg.get("name") == "coverage" and cfg.get("spread") == "gap" and not cfg.get("readmit"):
