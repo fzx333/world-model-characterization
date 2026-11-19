@@ -60,7 +60,8 @@ schedule and the scene bootstrap covers draw-to-draw variance; the valid compari
 chunks stay alive spread over history without poses or re-admission; `gap_scene` (`per_scene: true`, stage 8):
 the same rule with equal-gap ties broken by a per-scene RNG, so each scene has its own schedule. A `coverage` run
 whose window and k differ (another split of the same budget, stage 10) is its own kind with k appended:
-`gap_scene_k3` at budget 5 is 1+1+3, `gap_scene_k1` 1+3+1 (`gap_scene` 5 stays 1+2+2). The fourth
+`gap_scene_k3` at budget 5 is 1+1+3, `gap_scene_k1` 1+3+1 (`gap_scene` 5 stays 1+2+2); at 17 (stage 12, out-and-back
+scenes) `gap_scene_k4` is 1+12+4, `gap_scene_k12` 1+4+12 (`gap_scene` 17 stays 1+8+8). The fourth
 figure row is re-admission kinds minus `random readmit`, or minus `random_scene readmit` where that is the random arm.
 Re-admission runs (policy `readmit: true`, stage 2) are their own
 kinds, e.g. "random readmit", paired with `sink_window`, each other, and their irreversible counterpart at the
@@ -99,8 +100,8 @@ from wmh.eval.fidelity import REF_POLICY
 from wmh.workloads.schema import Workload
 
 MODELS = ["lingbot", "matrixgame"]
-_KINDS = ["view_overlap", "even", "stratified", "gap", "gap_scene_k1", "gap_scene_k3", "gap_scene", "random", "random2",
-          "random_scene"]   # pair order: a - b for a listed before b
+_KINDS = ["view_overlap", "even", "stratified", "gap", "gap_scene_k1", "gap_scene_k3", "gap_scene_k4", "gap_scene_k12",
+          "gap_scene", "random", "random2", "random_scene"]   # pair order: a - b for a listed before b
 PHASE_B = _KINDS + [f"{k} readmit" for k in _KINDS]
 GAP = [k for k in _KINDS if k.startswith("gap")]    # the irreversible spread rule, every split
 # row 2 marker and x nudge (log axis), row 3-4 dash per kind (re-admission: hollow marker, ink line)
@@ -108,7 +109,9 @@ KIND_STYLE = {"view_overlap": ("D", 1.06, "-"), "random": ("s", 1 / 1.06, (0, (3
               "even": ("^", 1.19, (0, (1, 1.5))), "stratified": ("v", 1 / 1.19, (0, (5, 1.5, 1, 1.5))),
               "random2": ("X", 1 / 1.32, (0, (7, 2))), "random_scene": ("P", 1.32, (0, (2, 1, 2, 3))),
               "gap": ("h", 1 / 1.19, (0, (6, 1.5, 1, 1.5, 1, 1.5))), "gap_scene": ("*", 1 / 1.5, (0, (4, 1, 1, 1))),
-              "gap_scene_k1": ("<", 1.19, (0, (1, 3))), "gap_scene_k3": (">", 1.5, (0, (8, 2, 2, 2)))}
+              "gap_scene_k1": ("<", 1.19, (0, (1, 3))), "gap_scene_k3": (">", 1.5, (0, (8, 2, 2, 2))),
+              # stage 12 (budget 17): "<" / ">" = window-heavy / spread-heavy split, as at 5
+              "gap_scene_k4": ("<", 1.19, (0, (1, 3))), "gap_scene_k12": (">", 1.5, (0, (8, 2, 2, 2)))}
 NUDGE_READMIT = 1.07    # extra x nudge for re-admission markers
 LAP = 20   # chunks per lap on the rq2 loops (a still chunk + 3 laps = 61)
 N_CHUNKS = 61
@@ -570,7 +573,8 @@ def plot(f: pd.DataFrame, summ: pd.DataFrame, floor: pd.DataFrame, ceil: pd.Data
              "stratified": "coverage, random per age stratum", "random2": "random older chunks, 2nd draw",
              "random_scene": "random older chunks, drawn per scene",
              "gap": "coverage, smallest gap evicted", "gap_scene": "coverage, smallest gap evicted, ties per scene",
-             "gap_scene_k1": "same, 1 spread slot (1+3+1)", "gap_scene_k3": "same, 3 spread slots (1+1+3)"}
+             "gap_scene_k1": "same, 1 spread slot (1+3+1)", "gap_scene_k3": "same, 3 spread slots (1+1+3)",
+             "gap_scene_k4": "same, 4 spread slots (1+12+4)", "gap_scene_k12": "same, 12 spread slots (1+4+12)"}
     handles = [plt.Line2D([], [], color=TEXT, **LINE)]
     labels = ["sink_window (darker = more chunks kept)"]
     for k in kinds:

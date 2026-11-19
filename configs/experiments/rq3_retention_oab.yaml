@@ -7,12 +7,16 @@
 #   budget  9: coverage 1+4+4 spread gap per_scene (irreversible; vs rq2_sweep sink_window 1+8 and 1+16)
 #   budget 17: coverage 1+8+8 spread gap per_scene (irreversible; vs rq2_sweep sink_window 1+16 and 1+32)
 #   ceiling:   full, seed 1 (the seed spread of the full-history session on these paths, scored against seed 0)
+# Stage 12: the window / k split at 17 on the same scenes (the same rule and scoring; vs 1+8+8 and sink_window 1+16):
+#   budget 17: coverage 1+12+4 and 1+4+12 spread gap per_scene (irreversible)
 name: rq3_retention_oab
 models: [matrixgame]
 workloads: [rq2_oab_83, rq2_oab_103, rq2_oab_141, rq2_oab_151, rq2_oab_168]
 policies:
   - {name: coverage, sink: 1, window: 4, k: 4, spread: gap, per_scene: true}
   - {name: coverage, sink: 1, window: 8, k: 8, spread: gap, per_scene: true}
+  - {name: coverage, sink: 1, window: 12, k: 4, spread: gap, per_scene: true}     # stage 12
+  - {name: coverage, sink: 1, window: 4, k: 12, spread: gap, per_scene: true}     # stage 12
   - {name: full, seeds: [1]}
 seeds: [0]
 modes: [clean]

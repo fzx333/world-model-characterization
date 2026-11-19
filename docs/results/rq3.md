@@ -1877,3 +1877,78 @@ at chunk 240, peak 157.1 GiB, 2111 ms per chunk; it fits 241 chunks on a B200 bu
   - the window / k split at 17 on these paths (1+12+4 vs 1+8+8): does a longer window plus a few spread slots beat both?;
   - a path that never revisits (needs new workloads and `full` references); the split at 9 on the loops; per-scene
     draws at budget 9 readmit; LingBot at 17.
+
+## Phase B stage 12: the window / k split at 17 on the out-and-back paths, Matrix-Game (B200, 2026-11-18)
+
+**Question.** Stage 11 read the out-and-back scenes as "size the window first, give the spread what is left". On the
+return of the long leg, c-5..c-8 are worth 0.22 (`sink_window` 9 - 5), c-9..c-16 only 0.07 (17 - 9), and c-17..c-32 nothing
+(33 - 17, +0.009). So at budget 17, is 1+8+8 the right split, or would a longer window with fewer spread slots (**1+12+4**)
+or a shorter one with more (**1+4+12**) do better? This is the stage 10 question (the split at 5 on the loops, where it
+hardly mattered: ≤ 0.02) on paths where the window is worth much more.
+
+**Arms** (`configs/experiments/rq3_retention_oab.yaml` gains 2 policies, 10 runs: 5 scenes, seed 0, clean): `coverage`
+1+12+4 and 1+4+12 `spread: gap, per_scene: true` (tags `coverage-k4-per_sceneTrue-sink1-spreadgap-window12`,
+`coverage-k12-per_sceneTrue-sink1-spreadgap-window4`; the 15 stage 11 runs keep their tags and stay DONE). Baselines:
+`gap_scene` 17 = 1+8+8 and `gap_scene` 9 = 1+4+4 (stage 11), `rq2_sweep` `sink_window` 1+8 / 1+16 / 1+32, `full` seed 1.
+
+**Analysis change.** Two new kinds as in stage 10: `gap_scene_k4` (1+12+4) and `gap_scene_k12` (1+4+12); `gap_scene` 17
+stays 1+8+8. `pairs` then gives each vs `sink_window` 17 and 33, vs `gap_scene` 17 and vs each other. Every loop and
+out-and-back CSV is byte-identical on the existing data. Test: the kinds, budgets and rule rows.
+
+**Prediction (simulated from the policy alone, irreversibly, for the 5 workload names, before the runs; chunks 141-240;
+`simulate_kept.py --chunks 241 --late-from 141 --lap 0`).**
+
+| | `dist_to_kept_mean` (scene range) | median age of k | keeps a same-pose chunk ≥ 16 back / one ±2 | nearest of them to the kept set |
+|---|---|---|---|---|
+| `sink_window` 17 (1+16) | 40.0 | | 2% / 5% | 43.6 |
+| `gap_scene_k4` 17 (1+12+4) | 9.29 (9.14-9.69) | 102 | 5% / 21% | 7.5 |
+| `gap_scene` 9 (1+4+4, stage 11) | 10.2 (9.8-10.6) | 97 | 5% / 21% | 7.8 |
+| `gap_scene` 17 (1+8+8, stage 11) | 5.22 (5.19-5.28) | 99 | 9% / 38% | 4.2 |
+| `gap_scene_k12` 17 (1+4+12) | 3.74 (3.70-3.79) | 96 | 13% / 52% | 2.8 |
+
+Fixed-schedule `gap` at chunk 240 (tests): 1+12+4 keeps 0, 52, 102, 151, 202, the same spread chunks as 1+4+4; 1+4+12 keeps
+0, 16, 36, 52, 64, 78, 98, 122, 137, 152, 171, 190, 213. Per scene, the kept sets differ at 223 of 240 chunks for both, with
+5 distinct sets at chunk 240. So **1+12+4 is 1+4+4 plus c-5..c-12**: its spread slots cover history like gap 9's, and
+1+12+4 - `gap_scene` 9 (reported) prices 8 more recent chunks behind 4 spread slots. 1+4+12 covers history best (3.7) and
+keeps a same-pose chunk within ±2 for half of the return, but with a 4-chunk window.
+
+Per-slot arithmetic from stage 11 (chunks 141-240, `check_runs.py`): c-5..c-8 on `sink_window` 5 = -0.221; 4 spread slots on
+`sink_window` 5 = -0.210; c-9..c-16 on `sink_window` 9 = -0.073; 8 spread slots on `sink_window` 9 = -0.133; c-5..c-8 plus 4
+spread slots on 1+4+4 (gap 17 - gap 9) = -0.144. The parts are strongly sub-additive: c-5..c-8 and 4 spread slots are each
+worth ~0.2 alone, but together only ~0.14 more than either.
+- **1+12+4**: from 1+4+4 (0.494), c-5..c-12 alone would be worth ~0.26; at the sub-additivity just seen, about half of that
+  → ~0.36. From `sink_window` 17 (0.411): drop c-13..c-16 (~+0.02), add 4 spread slots behind a 12-window (less than the
+  first 4 of 8 behind a 1+8 window, ~-0.05 to -0.08) → 0.36-0.39. **Guess ~0.37: 1+12+4 - 1+8+8 ≈ +0.02 (0 to +0.04),
+  1+12+4 - `sink_window` 17 ≈ -0.04.**
+- **1+4+12**: 1+8+8 with c-5..c-8 swapped for 4 more spread slots. At 9 the same swap was a wash (1+4+4 ≈ 1+8, +0.010),
+  but there it was the first 4 spread slots. Here they are the 9th-12th, which bring the nearest kept chunk from 5.2 to
+  3.7 chunks, while c-5..c-8 is the steepest step of these paths' window curve. **Guess ~0.40: 1+4+12 - 1+8+8 ≈ +0.05
+  (+0.01 to +0.08), ≈ `sink_window` 17.**
+- So 1+8+8 should be at or near the best of the three, with 1+12+4 close behind and 1+4+12 behind both. With 5 scenes (t CIs
+  ±0.05-0.12 on these paired differences) **we expect R1 and R2 to fail** and the split curve to be flat within what 5 scenes
+  can show, except perhaps 1+4+12's loss. Room: in this window 1+8+8 is 0.095 above the seed spread (0.350 vs 0.255). Over
+  18-240 it is at the seed spread (0.337 vs 0.329), so a split can only lose there.
+
+**Decision rule (fixed before the runs; chunks 141-240 as in stage 11, paired over the 5 scenes, t 95% CI, df 4; rows in
+`figures/rq3_retention_oab/fidelity_pairs.csv`):**
+- **R1, "a longer window with 4 spread slots beats 1+8+8"**: `gap_scene_k4` 17 - `gap_scene` 17 < 0, CI excludes 0.
+- **R2, "12 spread slots behind a 4-chunk window beat 1+8+8"**: `gap_scene_k12` 17 - `gap_scene` 17 < 0, CI excludes 0.
+- **R3, "4 spread slots pay behind a 12-chunk window"**: `gap_scene_k4` 17 - `sink_window` 17 < 0, CI excludes 0.
+- For R1 and R2, a CI above 0 reads "1+8+8 is better than that split". A rule that fails without that: mean ≤ -0.03 with
+  ≥ 4/5 scenes closer → "same direction, not shown with 5 scenes"; mean ≥ +0.03 with ≥ 4/5 scenes farther → "1+8+8 ahead,
+  not shown"; otherwise "no difference shown". R3 failing with mean ≤ -0.03 and ≥ 4/5 → "same direction, not shown".
+- Outcomes: **R1** → the window-first reading goes further than stage 11 took it: at 17 on these paths, 12 recent chunks
+  plus 4 spread beats 8 + 8 (a deployable rule sizes the window to where the curve flattens, then spreads the rest).
+  **R2** → the reverse: once there are enough spread slots, they substitute for c-5..c-8 even here, and stage 11's "window
+  ≥ 8 first" is wrong at 17. **Neither, with 1+4+12 behind 1+8+8 (CI above 0 or "ahead, not shown")** → the window needs ≥ 8
+  but beyond that the split is flat: 1+8+8 is as good a rule as any we tried. **Neither, both "no difference"** → the split
+  at 17 does not matter within what 5 scenes can show, as at 5 on the loops. R3 is read alongside: with R3, even 4 spread
+  slots pay once the window is long (stage 11's R1 failure at 9 was the 4-chunk window).
+- Three comparisons, no multiplicity correction, as before.
+- Reported, not part of the rule: chunks 18-240 for every row (where only losses can show); by segment (1-40 / 41-140 /
+  141-240); eq. `sink_window` budget; `gap_scene_k4` 17 - `gap_scene_k12` 17; each vs `sink_window` 33; 1+12+4 - 1+4+4 and
+  1+4+12 - 1+4+4 (`check_runs.py`); the slot table; cost.
+
+**Runs.** 10 runs in 2 shards of 5 (`--filter policy=<2 tags> --shard I/2`, ~25 min each at ~5 min a run), each after
+`tests/test_kv_swap_matrixgame.py`; then `evaluate.py runs/rq3_retention_oab --scorers fidelity --ref-root runs/rq2_sweep`
+(no new seed-1 runs).

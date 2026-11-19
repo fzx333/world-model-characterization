@@ -337,12 +337,16 @@ Results so far (all three models, B200):
   `figures/rq3_retention_oab/`)
 
 In progress:
+- RQ3 phase B stage 12, Matrix-Game, the 5 out-and-back scenes (10 runs: `coverage gap` per scene 1+12+4 and 1+4+12 at 17):
+  is 1+8+8 the right split where the window is worth much more than on the loops? Decision rule fixed before the runs (chunks
+  141-240, t CIs): R1 1+12+4 beats 1+8+8, R2 1+4+12 beats 1+8+8, R3 1+12+4 beats `sink_window` 17
+  ([rq3](results/rq3.md#phase-b-stage-12-the-window--k-split-at-17-on-the-out-and-back-paths-matrix-game-b200-2026-11-18))
 - H100 (CS cluster): upstream demo + parity test queued as of 2026-10-21, not yet run there.
 
 TODO (stubs raise `NotImplementedError`):
 - RQ3 phase B, next ([candidates](results/rq3.md#phase-b-stage-10-the-window--k-split-at-budget-5-matrix-game-b200-2026-11-16)):
-  more out-and-back scenes if the budget-17 question matters (stage 11: 5 scenes leave R2 at -0.060, 3/5), or the split at 17
-  there (1+12+4 vs 1+8+8); a path that never revisits (needs new `full` references); the split at 9 (1+2+6 / 1+6+2
+  more out-and-back scenes if the budget-17 question matters (stage 11: 5 scenes leave R2 at -0.060, 3/5; the split at 17
+  there is stage 12, in progress); a path that never revisits (needs new `full` references); the split at 9 (1+2+6 / 1+6+2
   vs 1+4+4); per-scene draws at budget 9 readmit (the stage 8 R3 baseline at 9 is still shared schedules); LingBot only at
   budget 17. Pre-/post-run tools: `scripts/rq3/`
 - Third-person (orbit) camera paths for WBench cases

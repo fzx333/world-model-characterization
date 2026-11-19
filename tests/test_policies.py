@@ -297,7 +297,9 @@ def test_coverage_gap_irreversible_keeps_a_spread():
     for t in range(1, 61):
         kept5 = cov5.select(_cache_of(kept5 + [t - 1]), t)
     assert kept5 == [0, 25, 49, 58, 59]
-    for (w, k), want in {(4, 4): [0, 52, 102, 151, 202], (8, 8): [0, 16, 38, 72, 100, 119, 140, 167, 200]}.items():
+    for (w, k), want in {(4, 4): [0, 52, 102, 151, 202], (8, 8): [0, 16, 38, 72, 100, 119, 140, 167, 200],
+                         (12, 4): [0, 52, 102, 151, 202],     # stage 12: 1+4+4's spread chunks behind a 12-chunk window
+                         (4, 12): [0, 16, 36, 52, 64, 78, 98, 122, 137, 152, 171, 190, 213]}.items():
         cov, kept = _cov(sink=1, window=w, k=k, spread="gap"), []    # stage 11: the 241-chunk out-and-back scenes
         for t in range(1, 241):
             kept = cov.select(_cache_of(kept + [t - 1]), t)

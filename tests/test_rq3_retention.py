@@ -45,3 +45,19 @@ def test_slots_table_without_laps(monkeypatch):
 def test_common_chunks_keeps_chunks_every_scene_has():
     f = pd.DataFrame({"model": "m", "workload": ["a", "a", "a", "b", "b"], "chunk": [0, 1, 2, 0, 2], "lpips": 0.0})
     assert sorted(r.common_chunks(f).chunk.unique()) == [0, 2]
+
+
+def test_stage12_splits_get_their_own_kinds_and_rule_rows():
+    # RQ3 stage 12: 1+12+4 and 1+4+12 at budget 17 are kinds of their own, paired with 1+8+8 and sink_window 17 / 33
+    row = lambda w, k: pd.Series({"policy_name": "coverage", "policy_spread": "gap", "policy_per_scene": True,
+                                  "policy_window": w, "policy_k": k, "model": "matrixgame"})
+    assert [r.label(row(w, k)) for w, k in ((12, 4), (4, 12), (8, 8))] == ["gap_scene_k4", "gap_scene_k12", "gap_scene"]
+    assert {r.budget(row(w, k)) for w, k in ((12, 4), (4, 12), (8, 8))} == {17}
+    rng = np.random.default_rng(0)
+    arms = [("sink_window", 17), ("sink_window", 33), ("gap_scene", 17), ("gap_scene_k4", 17), ("gap_scene_k12", 17)]
+    sm = pd.DataFrame([{"model": "matrixgame", "kind": k, "budget": b, "workload": f"rq2_oab_{s}",
+                        "lpips": rng.uniform(0.3, 0.5)} for k, b in arms for s in (83, 103, 141, 151, 168)])
+    got = {(a, b) for a, b in r.pairs(sm, "t")[["a", "b"]].itertuples(index=False)}
+    assert {("gap_scene_k4 17", "gap_scene 17"), ("gap_scene_k12 17", "gap_scene 17"),       # R1, R2
+            ("gap_scene_k4 17", "sink_window 17"), ("gap_scene_k12 17", "sink_window 17"),   # R3
+            ("gap_scene_k4 17", "gap_scene_k12 17"), ("gap_scene_k4 17", "sink_window 33")} <= got
