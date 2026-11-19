@@ -1,3 +1,5 @@
 model,kind,budget,runs,chunks,k_age_median,revisit_chunks,keeps_same_pose,keeps_same_pose±2,same_pose_dist_mean,dist_to_kept_mean,readmitted_per_chunk
 matrixgame,gap_scene,9.0000,5,500,97.0000,471,0.0531,0.2123,7.8344,10.1730,
 matrixgame,gap_scene,17.0000,5,500,99.0000,471,0.0870,0.3800,4.1677,5.2241,
+matrixgame,gap_scene_k12,17.0000,5,500,96.0000,471,0.1316,0.5244,2.8089,3.7382,
+matrixgame,gap_scene_k4,17.0000,5,500,102.0000,471,0.0531,0.2123,7.5372,9.2931,

@@ -8,6 +8,13 @@ chunks,model,a,b,scenes,diff_mean,ci_lo,ci_hi,a_closer
 18-240,matrixgame,sink_window 17,sink_window 33,5,0.0972,0.0653,0.1291,0
 18-240,matrixgame,gap_scene 9,sink_window 9,5,-0.0325,-0.1628,0.0979,2
 18-240,matrixgame,gap_scene 17,sink_window 17,5,-0.1163,-0.1661,-0.0665,5
+18-240,matrixgame,gap_scene_k12 17,sink_window 17,5,-0.1850,-0.2821,-0.0879,5
+18-240,matrixgame,gap_scene_k4 17,sink_window 17,5,-0.0532,-0.0886,-0.0179,5
+18-240,matrixgame,gap_scene_k4 17,gap_scene_k12 17,5,0.1318,0.0272,0.2364,0
+18-240,matrixgame,gap_scene_k4 17,gap_scene 17,5,0.0630,0.0134,0.1127,0
+18-240,matrixgame,gap_scene_k12 17,gap_scene 17,5,-0.0687,-0.1335,-0.0040,4
+18-240,matrixgame,gap_scene_k4 17,sink_window 33,5,0.0440,0.0109,0.0770,0
+18-240,matrixgame,gap_scene_k12 17,sink_window 33,5,-0.0878,-0.2084,0.0328,4
 18-240,matrixgame,gap_scene 9,sink_window 17,5,0.0258,-0.1336,0.1851,2
 18-240,matrixgame,gap_scene 17,sink_window 33,5,-0.0191,-0.0804,0.0423,3
 141-240,lingbot,sink_window 3,sink_window 5,5,0.0251,0.0008,0.0494,0
@@ -19,5 +26,12 @@ chunks,model,a,b,scenes,diff_mean,ci_lo,ci_hi,a_closer
 141-240,matrixgame,sink_window 17,sink_window 33,5,0.0090,-0.0467,0.0647,2
 141-240,matrixgame,gap_scene 9,sink_window 9,5,0.0104,-0.1060,0.1268,2
 141-240,matrixgame,gap_scene 17,sink_window 17,5,-0.0601,-0.1472,0.0270,3
+141-240,matrixgame,gap_scene_k12 17,sink_window 17,5,-0.0916,-0.2171,0.0340,5
+141-240,matrixgame,gap_scene_k4 17,sink_window 17,5,-0.0451,-0.1062,0.0159,4
+141-240,matrixgame,gap_scene_k4 17,gap_scene_k12 17,5,0.0464,-0.0830,0.1759,2
+141-240,matrixgame,gap_scene_k4 17,gap_scene 17,5,0.0150,-0.0478,0.0777,1
+141-240,matrixgame,gap_scene_k12 17,gap_scene 17,5,-0.0315,-0.1261,0.0632,4
+141-240,matrixgame,gap_scene_k4 17,sink_window 33,5,-0.0362,-0.0634,-0.0090,5
+141-240,matrixgame,gap_scene_k12 17,sink_window 33,5,-0.0826,-0.2064,0.0413,4
 141-240,matrixgame,gap_scene 9,sink_window 17,5,0.0836,-0.0935,0.2606,2
 141-240,matrixgame,gap_scene 17,sink_window 33,5,-0.0511,-0.1293,0.0271,4

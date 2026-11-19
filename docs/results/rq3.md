@@ -1877,6 +1877,9 @@ at chunk 240, peak 157.1 GiB, 2111 ms per chunk; it fits 241 chunks on a B200 bu
   - the window / k split at 17 on these paths (1+12+4 vs 1+8+8): does a longer window plus a few spread slots beat both?;
   - a path that never revisits (needs new workloads and `full` references); the split at 9 on the loops; per-scene
     draws at budget 9 readmit; LingBot at 17.
+- *Done in [stage 12](#phase-b-stage-12-the-window--k-split-at-17-on-the-out-and-back-paths-matrix-game-b200-2026-11-18):
+  the split at 17 here. 1+4+12 is the best (0.319 vs 1+8+8 0.350, 4/5; -0.069 over 18-240), 1+12+4 the worst of the three
+  splits: at 17 the spread should get more slots, not the window.*
 
 ## Phase B stage 12: the window / k split at 17 on the out-and-back paths, Matrix-Game (B200, 2026-11-18)
 
@@ -1952,3 +1955,104 @@ worth ~0.2 alone, but together only ~0.14 more than either.
 **Runs.** 10 runs in 2 shards of 5 (`--filter policy=<2 tags> --shard I/2`, ~25 min each at ~5 min a run), each after
 `tests/test_kv_swap_matrixgame.py`; then `evaluate.py runs/rq3_retention_oab --scorers fidelity --ref-root runs/rq2_sweep`
 (no new seed-1 runs).
+Jobs 23130624-25 (19.5 / 19.1 min, each after `tests/test_kv_swap_matrixgame.py`, 2 passed); scored by job 23130626 (1.5 min).
+All 10 complete, 241 chunks each. In every scene the traced kept set at every chunk is exactly the simulated one, and it
+differs across scenes at 223 of 241 chunks for both splits, with 5 distinct sets at chunk 240. `figures/rq3_retention_oab/`
+rebuilt (rows only added).
+
+**Results** (LPIPS to the `full` session, mean over 5 scenes, t 95% CI; `fidelity_summary.csv`, `fidelity_pairs.csv`):
+
+| | `dist_to_kept_mean` | LPIPS 141-240 [t CI] | ÷ seed spread | LPIPS 18-240 | eq. budget 18-240 |
+|---|---|---|---|---|---|
+| `sink_window` 17 (1+16) | 40.0 | 0.411 [0.326, 0.495] | 1.61 | 0.453 | 17 |
+| `sink_window` 33 (1+32) | 33.0 | 0.402 [0.320, 0.483] | 1.57 | 0.356 | 33 |
+| **`gap_scene_k4` 17 (1+12+4)** | 9.29 | **0.365 [0.303, 0.428]** | 1.43 | 0.400 | 24.4 |
+| `gap_scene` 17 (1+8+8, stage 11) | 5.22 | 0.350 [0.314, 0.387] | 1.37 | 0.337 | > 33 |
+| **`gap_scene_k12` 17 (1+4+12)** | 3.74 | **0.319 [0.207, 0.431]** | 1.25 | **0.268** | > 33 |
+| ceiling: `full` seed 1 | | 0.255 [0.101, 0.409] | 1 | 0.329 | |
+
+| paired Δ, t 95% CI | chunks 141-240 | scenes first closer | chunks 18-240 | by segment 1-40 / 41-140 / 141-240 | rule |
+|---|---|---|---|---|---|
+| 1+12+4 - 1+8+8 | **+0.015 [-0.048, +0.078]** | 1/5 | +0.063 [+0.013, +0.113], 0/5 | +0.024 / +0.117 / +0.015 | R1 |
+| 1+4+12 - 1+8+8 | **-0.031 [-0.126, +0.063]** | 4/5 | -0.069 [-0.134, -0.004], 4/5 | -0.019 / -0.115 / -0.031 | R2 |
+| 1+12+4 - `sink_window` 17 | **-0.045 [-0.106, +0.016]** | 4/5 | -0.053 [-0.089, -0.018], 5/5 | -0.021 / -0.065 / -0.045 | R3 |
+| 1+4+12 - `sink_window` 17 | -0.092 [-0.217, +0.034] | 5/5 | -0.185 [-0.282, -0.088], 5/5 | -0.063 / -0.297 / -0.092 | |
+| 1+12+4 - 1+4+12 | +0.046 [-0.083, +0.176] | 2/5 | +0.132 [+0.027, +0.236], 0/5 | +0.042 / +0.231 / +0.046 | |
+| 1+12+4 - `sink_window` 33 | -0.036 [-0.063, -0.009] | 5/5 | +0.044 [+0.011, +0.077], 0/5 | +0.117 / +0.088 / -0.036 | |
+| 1+4+12 - `sink_window` 33 | -0.083 [-0.206, +0.041] | 4/5 | -0.088 [-0.208, +0.033], 4/5 | +0.074 / -0.144 / -0.083 | |
+| 1+12+4 - 1+4+4* (c-5..c-12 behind 4 spread slots) | -0.129 [-0.299, +0.041] | 4/5 | -0.079 [-0.224, +0.066], 4/5 | -0.144 / -0.009 / -0.129 | |
+| 1+4+12 - 1+4+4* (8 more spread slots behind a 4-window) | -0.175 [-0.269, -0.081] | 5/5 | -0.211 [-0.345, -0.077], 5/5 | -0.187 / -0.240 / -0.175 | |
+
+\* computed for this note with `check_runs.py` (it reproduces the rows that are in `fidelity_pairs.csv`).
+
+Per scene (chunks 141-240):
+
+| scene | `sink_window` 17 | 1+12+4 | 1+8+8 | 1+4+12 | `sink_window` 33 | `full` seed 1 |
+|---|---|---|---|---|---|---|
+| 83 | 0.438 | 0.344 | 0.304 | **0.253** | 0.379 | 0.246 |
+| 103 | 0.330 | 0.358 | 0.340 | **0.302** | 0.388 | 0.180 |
+| 141 | 0.483 | 0.398 | **0.378** | 0.464 | 0.471 | 0.277 |
+| 151 | 0.454 | 0.429 | 0.363 | **0.237** | 0.460 | 0.449 |
+| 168 | 0.347 | **0.298** | 0.366 | 0.339 | 0.310 | 0.122 |
+
+**Decision rule:**
+- **R1 fails: no difference shown.** 1+12+4 - 1+8+8 = +0.015 [-0.048, +0.078]. 1+8+8 is closer in 4/5 scenes, but the
+  mean is below +0.03. Over 18-240 (reported) 1+8+8 is closer in every scene (+0.063 [+0.013, +0.113]), mostly on the long leg
+  out (+0.117).
+- **R2 fails: same direction, not shown with 5 scenes.** 1+4+12 - 1+8+8 = -0.031 [-0.126, +0.063], 4/5 closer. The mean is
+  just past the -0.03 threshold. Over 18-240 (reported) the CI excludes 0 (-0.069 [-0.134, -0.004], 4/5). Scene 141 is the
+  exception (+0.086).
+- **R3 fails: same direction, not shown.** 1+12+4 - `sink_window` 17 = -0.045 [-0.106, +0.016], 4/5. Over 18-240: -0.053
+  [-0.089, -0.018], 5/5.
+- **Outcome: not one of the four pre-listed ones.** They assumed 1+4+12 would trail 1+8+8 or tie it. Instead it leads (not
+  shown at 5 scenes in the return window, shown over 18-240), and 1+12+4 trails. Read by the per-rule readings: at 17 on these
+  paths, **moving slots from the window to the spread helps, not the reverse**. The order is the same in both windows,
+  monotone in k: 1+4+12 < 1+8+8 < 1+12+4 < 1+16 (0.319 / 0.350 / 0.365 / 0.411 in 141-240; 0.268 / 0.337 / 0.400 / 0.453
+  over 18-240). Stage 11's "size the window first" does not hold at 17.
+- Predictions: **1+12+4 right** (guess ~0.37 and +0.02 vs 1+8+8; observed 0.365, +0.015). **1+4+12 wrong in sign** (guess
+  ~0.40 and +0.05; observed 0.319, -0.031; over 18-240 -0.069). The guess carried c-5..c-8's value on the window-only curve
+  (0.22) over to a cache that already holds 8 spread slots. There c-5..c-8 are worth less than 4 more spread slots. Stage
+  11's "window ≥ 8 first" came from budget 9 (1+4+4 ≈ 1+8) and the `sink_window` curve. Neither says what c-5..c-8 are worth
+  once the spread is dense.
+
+**What the k slots hold** (`retention_slots.csv`, chunks 141-240; as simulated):
+
+| | median age of k | keeps a same-pose chunk ≥ 16 back / one ±2 | nearest of them to the kept set | `dist_to_kept_mean` | LPIPS 141-240 |
+|---|---|---|---|---|---|
+| `gap_scene` 9 (1+4+4) | 97 | 5% / 21% | 7.8 | 10.2 | 0.494 |
+| `gap_scene_k4` 17 (1+12+4) | 102 | 5% / 21% | 7.5 | 9.29 | 0.365 |
+| `gap_scene` 17 (1+8+8) | 99 | 9% / 38% | 4.2 | 5.22 | 0.350 |
+| `gap_scene_k12` 17 (1+4+12) | 96 | 13% / 52% | 2.8 | 3.74 | 0.319 |
+
+At 17, fidelity orders with coverage across the splits, as at 5 on the loops (stage 10), but here the range is 0.05-0.13,
+not 0.02. Coverage is not the whole story, though. 1+12+4 and 1+4+4 hold the same spread chunks and cover history about as
+well (9.3 vs 10.2), yet 1+12+4 is 0.129 closer (4/5): with only 4 spread slots, c-5..c-12 still matter. A short window
+costs where the spread is thin (budget 9, stage 11) but not where it is dense (12 slots).
+
+**Below the seed spread.** Over 18-240, 1+4+12 (0.268) is closer to the seed-0 `full` session than `full` seed 1 is (0.329;
+normalised 0.81). In scene 151 it is 0.237 against 0.449. A seed-0 run with partial context shares the reference's noise,
+so it can stay closer to it than another seed of the full session does. The "ceiling" (stages 3-11) is a scale, not a bound.
+Earlier phrasing like "the level a policy can reach" overstated it.
+
+**Cost** (`retention_cost.csv`, chunks 2-240): KV at chunk 240 10.88 GiB for all three splits (as `sink_window` 17); median
+chunk 504 (1+12+4) / 495 (1+4+12) / 498 ms (1+8+8). Peak GPU 22.3 / 23.3 / 22.3 GiB; the extra 1 GiB for 1+4+12 was not
+investigated (same KV bytes; allocator layout of 13 non-contiguous chunks is the likely cause).
+
+**What it means / next.**
+- RQ3 answer for Matrix-Game, revised for the out-and-back paths: **at budget 17 the spread should get most of the
+  slots.** 1+4+12 is the best split tried (0.319 in the return window; 0.268 over 18-240, beyond `sink_window` 33 and below
+  the seed spread), and fidelity follows coverage across the splits. The window matters only while the spread is thin: at 9
+  (1+4+4 ≈ `sink_window` 9, stage 11) and at 17 with 4 slots (1+12+4 - 1+4+4 = -0.129). So stage 11's "size the window first"
+  is wrong at 17, and the out-and-back result now matches the loops more closely than stage 11 suggested: spread the cache once
+  there are enough slots to spread.
+- With 5 scenes, the decision window only shows these differences as directions. Over 18-240 the order is shown at both ends
+  (1+4+12 vs 1+8+8, 1+12+4 vs 1+8+8).
+- Caveats: 5 scenes (t CIs ±0.06-0.13 in the decision window), one seed, Matrix-Game only, fidelity to the full-history
+  session, both path shapes revisit. The decision rule's outcome list did not cover the result; the reading above uses the
+  per-rule readings fixed before the runs.
+- Next candidates:
+  - **the end of the split curve at 17 (1+2+14, 1+1+15)**: does the trend continue to a minimal window, or turn back as at 9?
+    10 runs, ~40 B200-min. And **1+4+12 on the 20 loops** (20 runs, ~25 min): is "spread most of the slots" path-independent?
+    There the split at 5 hardly mattered (stage 10);
+  - more out-and-back scenes (now R2 here and stage 11's R2 are both at the 5-scene limit); ~5 B200-h for 15 scenes;
+  - a path that never revisits (needs new workloads and `full` references); per-scene draws at budget 9 readmit; LingBot at 17.
