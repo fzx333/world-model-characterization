@@ -40,3 +40,8 @@ def test_slots_table_without_laps(monkeypatch):
     assert s.keeps_same_pose == 0.5 and s["keeps_same_pose±2"] == 1.0 and s.same_pose_dist_mean == 0.5
     lap = r.slots_table(t, late_from=10)       # loops: the lap columns, as before
     assert list(lap.columns[6:9]) == ["keeps_c-20", "keeps_c-22..c-18", "keeps_c-40"]
+
+
+def test_common_chunks_keeps_chunks_every_scene_has():
+    f = pd.DataFrame({"model": "m", "workload": ["a", "a", "a", "b", "b"], "chunk": [0, 1, 2, 0, 2], "lpips": 0.0})
+    assert sorted(r.common_chunks(f).chunk.unique()) == [0, 2]

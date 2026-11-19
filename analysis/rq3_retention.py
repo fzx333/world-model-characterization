@@ -206,6 +206,16 @@ def prepare(f: pd.DataFrame, workloads: str = "rq2_loop") -> pd.DataFrame:
     return f
 
 
+def common_chunks(f: pd.DataFrame) -> pd.DataFrame:
+    """Only the chunks every scene of the set has, per model, so every scene mean and per-chunk mean covers the same
+    chunks (the loops save every chunk; on 3 of the out-and-back scenes the turnaround chunk 140 has no keyframe)."""
+    if f.empty:
+        return f
+    n = f.groupby("model").workload.transform("nunique")
+    have = f.groupby(["model", "chunk"]).workload.transform("nunique")
+    return f[have == n]
+
+
 def scene_means(f: pd.DataFrame, first: int) -> pd.DataFrame:
     g = f[f.chunk >= first]
     return g.groupby(["model", "kind", "policy", "budget", "workload"], dropna=False).lpips.mean().reset_index()
@@ -591,7 +601,8 @@ def make(runs: Path, out: Path, baseline_runs: str | None = None, floor_runs: st
         return []
     ceil = ceiling_rows(f, workloads)
     f = f[(f.ref_seed == f.seed) & (f.ref_policy == f.model.map(REF_POLICY))]    # same-seed reference only
-    f = prepare(f, workloads)
+    f = common_chunks(prepare(f, workloads))
+    ceil = common_chunks(ceil)
     if f.empty:
         return []
     last = int(f.chunk.max())

@@ -328,19 +328,21 @@ Results so far (all three models, B200):
   (1+1+3 - 1+2+2 = -0.007); R3 1+3+1 (one slot frozen on an early chunk) ≈ `sink_window` 5 (-0.008). Stage 9's failure was the
   budget, not the split
   ([rq3](results/rq3.md#phase-b-stage-10-the-window--k-split-at-budget-5-matrix-game-b200-2026-11-16))
+- RQ3 phase B stage 11, Matrix-Game, the 5 out-and-back scenes (241 chunks; 15 runs, `coverage gap` per scene 1+4+4 / 1+8+8,
+  `full` seed 1): off the loops the spread rule is weaker. Pre-set rule (chunks 141-240, t CIs over 5 scenes): R1 fails, gap 9
+  - `sink_window` 9 = +0.010 [-0.106, +0.127] (the 4-chunk window costs what the slots gain: c-5..c-8 are worth 0.22 here vs
+  0.05 on loops); R2 fails, gap 17 - `sink_window` 17 = -0.060 [-0.147, +0.027], 3/5, though over 18-240 it is -0.116, 5/5, and
+  beyond `sink_window` 33. Seed spread 0.255, so there is room. `analysis/rq3_retention.py` takes the workload set as an option
+  ([rq3](results/rq3.md#phase-b-stage-11-the-spread-rule-on-out-and-back-paths-matrix-game-budgets-9-and-17-b200-2026-11-17),
+  `figures/rq3_retention_oab/`)
 
 In progress:
-- RQ3 phase B stage 11, Matrix-Game, the 5 out-and-back scenes (241 chunks; 15 runs: `coverage gap` per scene 1+4+4 and 1+8+8,
-  `full` seed 1 as the ceiling): does the spread rule hold off the 20-chunk loops? `analysis/rq3_retention.py` now takes the
-  workload set, windows, laps and CI method as options (loop CSVs byte-identical). Decision rule fixed before the runs (chunks
-  141-240, t CIs over 5 scenes): R1 gap 9 beats `sink_window` 9, R2 gap 17 beats `sink_window` 17, with a room guard for R2
-  ([rq3](results/rq3.md#phase-b-stage-11-the-spread-rule-on-out-and-back-paths-matrix-game-budgets-9-and-17-b200-2026-11-17))
 - H100 (CS cluster): upstream demo + parity test queued as of 2026-10-21, not yet run there.
 
 TODO (stubs raise `NotImplementedError`):
 - RQ3 phase B, next ([candidates](results/rq3.md#phase-b-stage-10-the-window--k-split-at-budget-5-matrix-game-b200-2026-11-16)):
-  other path shapes (stage 11 in progress: the 5 out-and-back scenes; then perhaps more scenes, or a path that never
-  revisits, which needs new `full` references); the split at 9 (1+2+6 / 1+6+2
+  more out-and-back scenes if the budget-17 question matters (stage 11: 5 scenes leave R2 at -0.060, 3/5), or the split at 17
+  there (1+12+4 vs 1+8+8); a path that never revisits (needs new `full` references); the split at 9 (1+2+6 / 1+6+2
   vs 1+4+4); per-scene draws at budget 9 readmit (the stage 8 R3 baseline at 9 is still shared schedules); LingBot only at
   budget 17. Pre-/post-run tools: `scripts/rq3/`
 - Third-person (orbit) camera paths for WBench cases

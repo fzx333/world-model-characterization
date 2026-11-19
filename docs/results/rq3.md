@@ -1677,6 +1677,9 @@ not investigated.
     chunk numbers). Make the decision window and lap structure per workload set, keeping the loop CSVs byte-identical;
   - the split at 9 (1+2+6 or 1+6+2 vs 1+4+4): at 5 the split moved fidelity by ≤ 0.02; is it larger where the spread pays?
   - per-scene draws at budget 9 readmit; LingBot at 17.
+- *Done in [stage 11](#phase-b-stage-11-the-spread-rule-on-out-and-back-paths-matrix-game-budgets-9-and-17-b200-2026-11-17):
+  the 5 out-and-back scenes. Neither rule holds in the return window (gap 9: +0.010; gap 17: -0.060, 3/5), but gap 17 is
+  closer over 18-240 in 5/5 scenes (-0.116).*
 - Tools for the workflow (stages 8-10): `scripts/rq3/simulate_kept.py` (pre-run prediction from the policy alone: coverage,
   slot ages, lap alignment, schedule spread across scenes, for any pose-free policy), `scripts/rq3/check_runs.py` (post-run:
   pairs not in `fidelity_pairs.csv` with by-lap means; traced kept sets vs the simulation). Both default to the rq2 loops
@@ -1774,7 +1777,103 @@ pattern (Δ ≈ -0.1 or more) is possible.
   18-240; by segment; `gap_scene` 9 - `sink_window` 17 and `gap_scene` 17 - `sink_window` 33 (one doubling up); bootstrap CIs
   for comparison; the slot table; cost.
 
-**Runs.** 15 runs (5 scenes, seed 0 for the gap arms, seed 1 for `full`, clean), 4 shards (`--shard I/4` over the whole
-experiment; nothing in it is done yet), each after `tests/test_kv_swap_matrixgame.py`; scoring `evaluate.py
-runs/rq3_retention_oab --scorers fidelity --ref-root runs/rq2_sweep`, then the same with `--ref-seed 0` for the seed-1 runs.
-*Pending.*
+**Runs.** 15 runs (5 scenes, seed 0 for the gap arms, seed 1 for `full`, clean) in 4 shards (`--shard I/4` over the whole
+experiment), jobs 23087819-22 (22.3 / 22.7 / 29.1 / 19.8 min, each after `tests/test_kv_swap_matrixgame.py`, 2 passed); scored
+by job 23087823 (`evaluate.py runs/rq3_retention_oab --scorers fidelity --ref-root runs/rq2_sweep`, then the same with
+`--ref-seed 0` for the seed-1 runs; 2.0 min). All 15 complete, 241 chunks each. In every scene the traced kept set at every
+chunk is exactly the simulated one, and it differs across scenes at 231 / 223 of 241 chunks (9 / 17), all 5 distinct at chunk
+240. In scenes 103, 141 and 151, chunk 140 (the turnaround of the long leg, which pairs with no other chunk) has no keyframe,
+in these runs as in `rq2_sweep`. The analysis keeps only chunks every scene has (`common_chunks`; nothing changes on the
+loops), so chunk 140 is left out everywhere. That moves the 18-240 values in the 4th decimal and leaves the decision window untouched. `figures/rq3_retention_oab/` built.
+
+**Results** (LPIPS to the `full` session, mean over 5 scenes, t 95% CI; `fidelity_summary.csv`, `fidelity_pairs.csv`):
+
+| | LPIPS 141-240 [t CI] | eq. `sink_window` budget | ÷ seed spread | LPIPS 18-240 | eq. budget 18-240 |
+|---|---|---|---|---|---|
+| `sink_window` 5 | 0.704 | 5 | 2.76 | 0.695 | 5 |
+| `sink_window` 9 | 0.484 [0.417, 0.550] | 9 | 1.90 | 0.511 | 9 |
+| **`gap_scene` 9 (1+4+4)** | **0.494 [0.328, 0.660]** | **8.8** | **1.94** | 0.479 | 12.8 |
+| `sink_window` 17 | 0.411 [0.326, 0.495] | 17 | 1.61 | 0.453 | 17 |
+| `sink_window` 33 | 0.402 [0.320, 0.483] | 33 | 1.57 | 0.356 | 33 |
+| **`gap_scene` 17 (1+8+8)** | **0.350 [0.314, 0.387]** | **> 33** | **1.37** | 0.337 | > 33 |
+| ceiling: `full` seed 1 | 0.255 [0.101, 0.409] | | 1 | 0.329 | |
+
+| paired Δ, t 95% CI | chunks 141-240 | scenes first closer | chunks 18-240 | by segment 1-40 / 41-140 / 141-240 | rule |
+|---|---|---|---|---|---|
+| `gap_scene` 9 - `sink_window` 9 | **+0.010 [-0.106, +0.127]** | 2/5 | -0.032 [-0.163, +0.098], 2/5 | -0.082 / -0.053 / +0.010 | R1 |
+| `gap_scene` 17 - `sink_window` 17 | **-0.060 [-0.147, +0.027]** | 3/5 | -0.116 [-0.166, -0.066], 5/5 | -0.044 / -0.182 / -0.060 | R2 |
+| `gap_scene` 9 - `sink_window` 17 (one doubling up) | +0.084 [-0.094, +0.261] | 2/5 | +0.026 | | |
+| `gap_scene` 17 - `sink_window` 33 (one doubling up) | -0.051 [-0.129, +0.027] | 4/5 | -0.019 [-0.081, +0.042], 3/5 | +0.093 / -0.029 / -0.051 | |
+| `gap_scene` 9 - `sink_window` 5* (same 1+4 sink and window, + 4 spread slots) | -0.210 [-0.451, +0.030] | 4/5 | -0.216, 5/5 | -0.285 / -0.208 / -0.210 | |
+| `gap_scene` 17 - `sink_window` 9* (same 1+8, + 8 spread slots) | -0.133 [-0.181, -0.085] | 5/5 | -0.174, 5/5 | -0.250 / -0.178 / -0.133 | |
+| `gap_scene` 17 - `gap_scene` 9* | -0.144 [-0.303, +0.015] | 4/5 | -0.142 | | |
+
+\* computed for this note with `check_runs.py` (not in `fidelity_pairs.csv`; it reproduces the rows that are). With the
+loop stages' bootstrap the two rule rows would read +0.010 [-0.062, +0.082] and -0.060 [-0.114, -0.006]: R2 would have passed
+on that interval, which is why the t interval was fixed for 5 scenes.
+
+Per scene (chunks 141-240):
+
+| scene | `sink_window` 9 | `gap_scene` 9 | `sink_window` 17 | `gap_scene` 17 | `sink_window` 33 | `full` seed 1 |
+|---|---|---|---|---|---|---|
+| 83 | 0.416 | 0.431 | 0.438 | **0.304** | 0.379 | 0.246 |
+| 103 | 0.510 | 0.574 | 0.330 | 0.340 | 0.388 | 0.180 |
+| 141 | 0.551 | 0.686 | 0.483 | **0.378** | 0.471 | 0.277 |
+| 151 | 0.446 | **0.357** | 0.454 | **0.363** | 0.460 | 0.449 |
+| 168 | 0.495 | **0.423** | 0.347 | 0.366 | 0.310 | 0.122 |
+
+**Decision rule:**
+- **R1 fails.** `gap_scene` 9 - `sink_window` 9 = +0.010 [-0.106, +0.127], 2/5 scenes closer. The mean is above -0.03: **no
+  sign of the spread effect at 9 on these paths.** Scenes go both ways (-0.089 to +0.135). The by-segment means show a gain on
+  the way out (-0.082 / -0.053) that is gone on the return.
+- **R2 fails.** `gap_scene` 17 - `sink_window` 17 = -0.060 [-0.147, +0.027]. The mean is ≤ -0.03, but only 3/5 scenes are
+  closer, so the pre-set reading is "no sign of the spread effect at 17", not "same direction, not shown".
+  Per chunk (`fidelity.png`, bottom row), its gain over `sink_window` 17 peaks at about -0.25 around chunks 50-90, early
+  on the long leg out, and settles near -0.06 from ~150 on. The decision window sits where the gain has mostly faded.
+- **Room guard not triggered.** The seed spread on these paths over 141-240 is 0.255, 0.155 below `sink_window` 17. There is
+  room; scene 151 is the exception (its seed spread, 0.449, is above every arm).
+- **Outcome: neither R1 nor R2, no room guard.** By the pre-set rule: on these paths, at both budgets, the spread doesn't
+  beat recent chunks in the return window. As fixed before the runs, that makes stages 6-10 a statement about the loops.
+- **But at 17 the rule's verdict is narrower than it sounds.** These are reported, not part of the rule. Over 18-240,
+  `gap_scene` 17 is closer in every scene (-0.116 [-0.166, -0.066]), and on the long leg out by -0.182. In the return window
+  it is closer than `sink_window` 33 in 4/5 scenes (-0.051), so its equivalent budget is beyond the end of the curve both
+  late and over 18-240. `gap_scene` 17 lands at 0.30-0.38 in every scene. The two scenes where it isn't closer than
+  `sink_window` 17 (103, 168) are the two where `sink_window` 17 is already that low (0.33-0.35, vs 0.44-0.48 in the others;
+  exploratory, post hoc). So at 17 the spread does help on these paths. It
+  just isn't shown in the 100-chunk return window with 5 scenes, where the scene spread is as large as the effect.
+- Predictions: **at 9, right** (no gain: predicted 0 to +0.06, observed +0.010; `gap_scene` 9 at 0.494 sits near the "slots
+  cost what they cost" reading, 0.54, not the "relative gain carries over" one, 0.37). **At 17, the size was about right but
+  the reason was wrong** (predicted ≈ -0.02 "bounded by the seed spread", observed -0.060). The seed spread is not near 0.41:
+  at 0.255 it is *lower* than on the loops (0.297), and `sink_window` 17 ≈ 33 on the return is not a floor. Neither loop
+  reading came close for 17 (both said ≈ 0.2; observed 0.350).
+
+**What the k slots hold** (`retention_slots.csv`, chunks 141-240; as simulated):
+
+| | median age of k | keeps a same-pose chunk ≥ 16 back / one ±2 | nearest of them to the kept set | `dist_to_kept_mean` | LPIPS 141-240 |
+|---|---|---|---|---|---|
+| `gap_scene` 9 | 97 | 5% / 21% | 7.8 | 10.2 | 0.494 |
+| `gap_scene` 17 | 99 | 9% / 38% | 4.2 | 5.2 | 0.350 |
+
+**Cost** (`retention_cost.csv`, chunks 2-240): `gap_scene` 9 / 17 hold 6.04 / 10.88 GiB of KV at chunk 240 (as `sink_window` 9 /
+17), peak GPU 17.5 / 22.3 GiB, median chunk 375 / 498 ms, as on the loops (376-377 / 500-505 ms). `full` seed 1: 145.7 GiB of KV
+at chunk 240, peak 157.1 GiB, 2111 ms per chunk; it fits 241 chunks on a B200 but not much more (it OOMs at 273, RQ1).
+
+**What it means / next.**
+- RQ3 answer for Matrix-Game, qualified by path: **spreading the retained context over history is not a free win
+  everywhere.** On the out-and-back paths, the 4-chunk window of 1+4+4 costs as much as its 4 spread slots gain (budget 9: no
+  gain, scenes both ways), because there c-5..c-8 are worth 4x what they are on the loops. With 8 + 8 slots (budget 17) the
+  spread helps over the session as a whole (-0.116, 5/5 over 18-240; beyond `sink_window` 33). On the 100-chunk return it is
+  not shown (-0.060, 3/5), so "beats `sink_window` at 17" holds on the loops and over these whole sessions, but not in the
+  window fixed for this stage.
+- The `sink_window` curve and the spread's value depend on the path. The loops (20-chunk laps, 61 chunks) reward reach. The
+  long out-and-back paths reward a window of ≥ 8 first, and reach on top of that. A deployable rule would size the window
+  first and give the spread what is left: 1+8+8 is better than 1+4+4 by 0.144 here (4/5).
+- Caveats: 5 scenes (t CIs ±0.04-0.18), one seed, Matrix-Game only, fidelity to the full-history session, not quality. Both
+  paths revisit.
+- Next candidates:
+  - **more out-and-back scenes** if the budget-17 question matters (R2's -0.060 with 3/5 is the case: at 5 scenes the scene
+    spread is as large as the effect). Each new scene needs a Matrix-Game `full` reference (~9 min at 241 chunks) and
+    `sink_window` 9 / 17 / 33 (~7 min), plus ~4 min of gap arms; 15 more scenes ≈ 5 B200-h;
+  - the window / k split at 17 on these paths (1+12+4 vs 1+8+8): does a longer window plus a few spread slots beat both?;
+  - a path that never revisits (needs new workloads and `full` references); the split at 9 on the loops; per-scene
+    draws at budget 9 readmit; LingBot at 17.

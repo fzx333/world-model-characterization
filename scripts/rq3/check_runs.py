@@ -45,7 +45,7 @@ def fidelity(runs: Path, baseline: Path, model: str, workloads: str = "rq2_loop"
     new, _ = r.split_repeats(new, base)
     f = pd.concat([base, new], ignore_index=True)
     f = f[(f.ref_seed == f.seed) & (f.ref_policy == f.model.map(r.REF_POLICY))]
-    f = r.prepare(f, workloads)
+    f = r.common_chunks(r.prepare(f, workloads))
     return f[f.model == model]
 
 
