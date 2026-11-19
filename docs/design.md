@@ -343,11 +343,15 @@ Results so far (all three models, B200):
   ([rq3](results/rq3.md#phase-b-stage-12-the-window--k-split-at-17-on-the-out-and-back-paths-matrix-game-b200-2026-11-18))
 
 In progress:
+- RQ3 phase B stage 13, Matrix-Game, the end of the split curve at 17 (50 runs: `coverage gap` per scene 1+2+14 / 1+1+15 on
+  the 5 out-and-back scenes, 1+4+12 / 1+1+15 on the 20 loops). Decision rule fixed before the runs: R1 / R2 1+2+14 / 1+1+15 beat
+  1+4+12 (out-and-back, 141-240, t CIs), R3 1+4+12 beats 1+8+8 on the loops (45-60), R4 1+1+15 vs 1+4+12 on the loops
+  ([rq3](results/rq3.md#phase-b-stage-13-the-end-of-the-split-curve-at-17-out-and-back-scenes-and-loops-matrix-game-b200-2026-11-18))
 - H100 (CS cluster): upstream demo + parity test queued as of 2026-10-21, not yet run there.
 
 TODO (stubs raise `NotImplementedError`):
 - RQ3 phase B, next ([candidates](results/rq3.md#phase-b-stage-12-the-window--k-split-at-17-on-the-out-and-back-paths-matrix-game-b200-2026-11-18)):
-  the end of the split curve at 17 on the out-and-back scenes (1+2+14, 1+1+15) and 1+4+12 on the loops; more out-and-back
+  the end of the split curve at 17 and 1+4+12 on the loops (stage 13, in progress); more out-and-back
   scenes (stages 11-12 both hit the 5-scene limit); a path that never revisits (needs new `full` references); the split at 9 (1+2+6 / 1+6+2
   vs 1+4+4); per-scene draws at budget 9 readmit (the stage 8 R3 baseline at 9 is still shared schedules); LingBot only at
   budget 17. Pre-/post-run tools: `scripts/rq3/`

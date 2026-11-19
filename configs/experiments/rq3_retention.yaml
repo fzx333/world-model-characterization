@@ -58,6 +58,11 @@
 # Stage 10, the window / k split at budget 5 (stage 9: 1+2+2 doesn't beat sink_window 1+4 late). Same rule, other splits:
 #   budget  5: coverage 1+1+3 spread gap per_scene (more spread, window 1)
 #              coverage 1+3+1 spread gap per_scene (more window; with k = 1 the slot freezes on an early chunk)
+#
+# Stage 13, the split at 17 on the loops (out-and-back stage 12: 1+4+12 < 1+8+8 < 1+12+4, monotone in k; is that
+# path-independent, and where does it end?). Same rule; vs gap_scene 1+8+8 (stage 8) and rq2_sweep sink_window 1+16:
+#   budget 17: coverage 1+4+12 spread gap per_scene (the out-and-back best split)
+#              coverage 1+1+15 spread gap per_scene (the minimal window, also run on the out-and-back scenes)
 name: rq3_retention
 models: [matrixgame]
 workloads: [rq2_loop_5, rq2_loop_53, rq2_loop_73, rq2_loop_78, rq2_loop_88,
@@ -84,5 +89,7 @@ policies:
   - {name: coverage, sink: 1, window: 2, k: 2, spread: gap, per_scene: true}
   - {name: coverage, sink: 1, window: 1, k: 3, spread: gap, per_scene: true}
   - {name: coverage, sink: 1, window: 3, k: 1, spread: gap, per_scene: true}
+  - {name: coverage, sink: 1, window: 4, k: 12, spread: gap, per_scene: true}     # stage 13
+  - {name: coverage, sink: 1, window: 1, k: 15, spread: gap, per_scene: true}     # stage 13
 seeds: [0]
 modes: [clean]

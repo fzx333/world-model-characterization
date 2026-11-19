@@ -8,7 +8,8 @@ kept set for chunk t is what the run traces as `ctx_chunks` at chunk t, so the p
 
 Per policy, over chunks `--late-from`..last (the stats of `analysis/rq3_retention.py`'s retention_slots.csv):
 `dist_to_kept_mean` (mean over past chunks of the distance to the nearest kept chunk; scene range), median age of
-the k slots (kept chunks other than 0 and the window), share of chunks keeping c-lap / any of c-lap-2..c-lap+2 /
+the k slots (kept chunks other than 0 and the window), median age of the youngest k slot (how far back the context
+continues behind the window; stage 13), share of chunks keeping c-lap / any of c-lap-2..c-lap+2 /
 c-2*lap (`--lap 0`, paths without laps: instead, over chunks with a same-pose chunk >= 16 chunks earlier (the
 workload's revisit pairs), the share keeping one of them / one within ±2 and the mean distance from the nearest of them to the
 kept set, as `retention_slots.csv` with `lap: null`), the number of chunks at which kept sets differ across scenes,
@@ -84,14 +85,16 @@ def gap_ties(cfg: dict, chunks: int = 61) -> int:
 
 def stats(hists: dict[str, dict[int, list[int]]], window: int, late_from: int, lap: int | None) -> dict:
     """`lap` None: same-pose stats from each workload's revisit pairs instead of the one-lap-back ones."""
-    ages, dist, scene_dist, n, rev = [], [], [], 0, []
+    ages, young, dist, scene_dist, n, rev = [], [], [], [], 0, []
     lap1 = near = lap2 = 0
     for wl, h in hists.items():
         same_pose = earlier_same_pose(wl) if lap is None else {}
         d_s = []
         for c in range(late_from, len(h)):
             kept = h[c]
-            ages += [c - j for j in kept if j != 0 and j < c - window]
+            k_ages = [c - j for j in kept if j != 0 and j < c - window]
+            ages += k_ages
+            young += [min(k_ages)] if k_ages else []
             d = float(np.abs(np.arange(c)[:, None] - np.asarray(kept)[None]).min(1).mean())
             dist.append(d)
             d_s.append(d)
@@ -110,6 +113,7 @@ def stats(hists: dict[str, dict[int, list[int]]], window: int, late_from: int, l
             "same_pose_dist": r[:, 2].mean() if len(r) else np.nan,
 "dist_to_kept_mean": np.mean(dist), "dist_lo": min(scene_dist), "dist_hi": max(scene_dist),
             "k_age_median": float(np.median(ages)) if ages else np.nan,
+            "k_youngest_median": float(np.median(young)) if young else np.nan,
             "keeps_c-lap": lap1 / n, "keeps_near_c-lap": near / n, "keeps_c-2lap": lap2 / n,
             "chunks_differ": sum(len({tuple(h[t]) for h in hists.values()}) > 1 for t in range(1, last + 1)),
             "distinct_last": len({tuple(h[last]) for h in hists.values()}),
@@ -138,7 +142,7 @@ def main() -> None:
                  f" {s['keeps_same_pose']:.0%} / one ±2 {s['keeps_same_pose±2']:.0%}, nearest of them"
                  f" {s['same_pose_dist']:.1f} chunks from the kept set")
         print(f"{raw}\n  dist_to_kept_mean {s['dist_to_kept_mean']:.2f} ({s['dist_lo']:.2f}-{s['dist_hi']:.2f})"
-              f"  k age median {s['k_age_median']:.1f}  {slots}"
+              f"  k age median {s['k_age_median']:.1f} (youngest {s['k_youngest_median']:.1f})  {slots}"
               f"\n  kept sets differ across scenes at {s['chunks_differ']} of {args.chunks - 1} chunks,"
               f" {s['distinct_last']} distinct at the last; first scene's last: {s['first_scene_last']}")
         if cfg.get("name") == "coverage" and cfg.get("spread") == "gap" and not cfg.get("readmit"):

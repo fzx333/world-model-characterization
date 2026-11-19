@@ -61,3 +61,26 @@ def test_stage12_splits_get_their_own_kinds_and_rule_rows():
     assert {("gap_scene_k4 17", "gap_scene 17"), ("gap_scene_k12 17", "gap_scene 17"),       # R1, R2
             ("gap_scene_k4 17", "sink_window 17"), ("gap_scene_k12 17", "sink_window 17"),   # R3
             ("gap_scene_k4 17", "gap_scene_k12 17"), ("gap_scene_k4 17", "sink_window 33")} <= got
+
+
+def test_stage13_minimal_window_splits_get_their_own_kinds_and_rule_rows():
+    # RQ3 stage 13: 1+2+14 and 1+1+15 at budget 17 are kinds of their own, paired with 1+4+12 (R1, R2) and 1+8+8;
+    # on the loops 1+4+12 and 1+1+15 pair with 1+8+8 (R3, R4)
+    row = lambda w, k: pd.Series({"policy_name": "coverage", "policy_spread": "gap", "policy_per_scene": True,
+                                  "policy_window": w, "policy_k": k, "model": "matrixgame"})
+    assert [r.label(row(w, k)) for w, k in ((2, 14), (1, 15))] == ["gap_scene_k14", "gap_scene_k15"]
+    assert {r.budget(row(w, k)) for w, k in ((2, 14), (1, 15))} == {17}
+    rng = np.random.default_rng(0)
+    arms = [("sink_window", 17), ("sink_window", 33), ("gap_scene", 17), ("gap_scene_k4", 17), ("gap_scene_k12", 17),
+            ("gap_scene_k14", 17), ("gap_scene_k15", 17)]
+    sm = pd.DataFrame([{"model": "matrixgame", "kind": k, "budget": b, "workload": f"rq2_oab_{s}",
+                        "lpips": rng.uniform(0.3, 0.5)} for k, b in arms for s in (83, 103, 141, 151, 168)])
+    got = {(a, b) for a, b in r.pairs(sm, "t")[["a", "b"]].itertuples(index=False)}
+    assert {("gap_scene_k14 17", "gap_scene_k12 17"), ("gap_scene_k15 17", "gap_scene_k12 17"),     # R1, R2
+            ("gap_scene_k15 17", "gap_scene_k14 17"), ("gap_scene_k14 17", "gap_scene 17"),
+            ("gap_scene_k15 17", "gap_scene 17"), ("gap_scene_k15 17", "sink_window 17"),
+            ("gap_scene_k15 17", "sink_window 33")} <= got
+    at17 = {"rq2_oab": ["gap_scene", "gap_scene_k4", "gap_scene_k12", "gap_scene_k14", "gap_scene_k15"],
+            "rq2_loop": ["view_overlap", "random", "random_scene", "gap", "gap_scene", "gap_scene_k12", "gap_scene_k15"]}
+    for kinds in at17.values():     # the kinds run at 17 on each set get distinct x nudges in the budget panel
+        assert len({r.KIND_STYLE[k][1] for k in kinds}) == len(kinds)

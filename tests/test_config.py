@@ -50,8 +50,12 @@ def test_policy_entry_restricted_to_workloads():
     # stage 1 + stage 2 (readmit), each with 2 regression repeats; stage 3: coverage x 2 + the seed-1 ceiling;
     # stage 4: a second random readmit draw; stage 5: budget 17 per-scene random (irreversible, readmit), overlap readmit;
     # stage 6: coverage gap 17 (irreversible); stage 7: coverage gap 9 (irreversible); stage 8: per-scene gap 9 and 17;
-    # stage 9: per-scene gap 5; stage 10: per-scene gap 5 split 1+1+3 and 1+3+1
-    assert len(specs) == 6 * 20 + 2 * 2 + 3 * 20 + 20 + 3 * 20 + 20 + 20 + 2 * 20 + 20 + 2 * 20
+    # stage 9: per-scene gap 5; stage 10: per-scene gap 5 split 1+1+3 and 1+3+1; stage 13: per-scene gap 17 split
+    # 1+4+12 and 1+1+15
+    assert len(specs) == 6 * 20 + 2 * 2 + 3 * 20 + 20 + 3 * 20 + 20 + 20 + 2 * 20 + 20 + 2 * 20 + 2 * 20
+    stage13 = filter_specs(specs, ["policy=coverage-k12-per_sceneTrue-sink1-spreadgap-window4",    # 1+4+12
+                                   "policy=coverage-k15-per_sceneTrue-sink1-spreadgap-window1"])   # 1+1+15
+    assert len(stage13) == 2 * 20 and {s.seed for s in stage13} == {0}
     assert len(filter_specs(specs, ["policy=sink_window-readmitTrue-sink1-window8"])) == 2
     assert len({s.run_id for s in specs}) == len(specs)
 
@@ -76,7 +80,7 @@ def test_repeated_filter_key_is_or():
 def test_rq3_retention_oab_experiment():
     # RQ3 stage 11: the per-scene spread rule at 9 and 17 on the 5 out-and-back scenes, plus the seed-1 ceiling
     specs = expand_experiment(CONFIG_ROOT / "experiments" / "rq3_retention_oab.yaml")
-    assert len(specs) == 5 * 5 and len({s.run_id for s in specs}) == len(specs)
+    assert len(specs) == 7 * 5 and len({s.run_id for s in specs}) == len(specs)
     assert {s.workload_name for s in specs} == {f"rq2_oab_{c}" for c in (83, 103, 141, 151, 168)}
     full = filter_specs(specs, ["policy=full"])
     assert len(full) == 5 and {s.seed for s in full} == {1}
@@ -85,3 +89,6 @@ def test_rq3_retention_oab_experiment():
     stage12 = filter_specs(specs, ["policy=coverage-k4-per_sceneTrue-sink1-spreadgap-window12",    # 1+12+4
                                    "policy=coverage-k12-per_sceneTrue-sink1-spreadgap-window4"])   # 1+4+12
     assert len(stage12) == 2 * 5 and {s.seed for s in stage12} == {0}
+    stage13 = filter_specs(specs, ["policy=coverage-k14-per_sceneTrue-sink1-spreadgap-window2",    # 1+2+14
+                                   "policy=coverage-k15-per_sceneTrue-sink1-spreadgap-window1"])   # 1+1+15
+    assert len(stage13) == 2 * 5 and {s.seed for s in stage13} == {0}
