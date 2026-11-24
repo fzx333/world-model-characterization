@@ -346,18 +346,19 @@ Results so far (all three models, B200):
   -0.056 [-0.082, -0.030], 17/20; eq. `sink_window` ~30). Out-and-back: 1+2+14 = 1+4+12 (R1 flat, 0.316 vs 0.319), 1+1+15
   turns back (R2 +0.047, 4/5; 5/5 behind 1+2+14). Loops: 1+1+15 ≈ 1+4+12 (R4 flat). Recommended at 17: sink + 2-4 recent
   chunks + spread the rest ([rq3](results/rq3.md#phase-b-stage-13-the-end-of-the-split-curve-at-17-out-and-back-scenes-and-loops-matrix-game-b200-2026-11-18), `figures/rq3_retention*/`)
+- RQ3 phase B stage 14, Matrix-Game, the 2-chunk-window rule at 9 and 33 (50 runs, `coverage gap` per scene 1+2+6 / 1+2+30 on
+  both sets): at 33 it beats `sink_window` 33 on both (R3 out-and-back 0.165 vs 0.402, -0.237 [-0.331, -0.143], 5/5; R5 loops
+  0.073 vs 0.182, 20/20; both below the seed spread). At 9 it beats 1+4+4 on the loops (R4 -0.034 [-0.080, -0.001], 13/20) but
+  not on the out-and-back scenes (R1 +0.064 vs `sink_window` 9, no difference; R2 +0.053 vs 1+4+4, 4/5 farther, not shown).
+  The rule holds at 17-33; at 9 it depends on the path ([rq3](results/rq3.md#phase-b-stage-14-the-2-chunk-window-rule-at-budgets-9-and-33-out-and-back-scenes-and-loops-matrix-game-b200-2026-11-24))
 
 In progress:
-- RQ3 phase B stage 14, Matrix-Game, the 2-chunk-window rule at 9 and 33 (50 runs: `coverage gap` per scene 1+2+6 / 1+2+30 on
-  the 5 out-and-back scenes and the 20 loops). Decision rule fixed before the runs: R1 / R2 1+2+6 beats `sink_window` 9 / 1+4+4,
-  R3 1+2+30 beats `sink_window` 33 (out-and-back, 141-240, t CIs); R4 1+2+6 beats 1+4+4, R5 1+2+30 beats `sink_window` 33 (loops,
-  45-60) ([rq3](results/rq3.md#phase-b-stage-14-the-2-chunk-window-rule-at-budgets-9-and-33-out-and-back-scenes-and-loops-matrix-game-b200-2026-11-24))
 - H100 (CS cluster): upstream demo + parity test queued as of 2026-10-21, not yet run there.
 
 TODO (stubs raise `NotImplementedError`):
-- RQ3 phase B, next ([candidates](results/rq3.md#phase-b-stage-13-the-end-of-the-split-curve-at-17-out-and-back-scenes-and-loops-matrix-game-b200-2026-11-18)):
-  the same split at other budgets (stage 14, in progress); more out-and-back
-  scenes (stages 11-13 all hit the 5-scene limit); a path that never revisits (needs new `full` references); per-scene draws at budget 9 readmit (the stage 8 R3 baseline at 9 is still shared schedules); LingBot only at
+- RQ3 phase B, next ([candidates](results/rq3.md#phase-b-stage-14-the-2-chunk-window-rule-at-budgets-9-and-33-out-and-back-scenes-and-loops-matrix-game-b200-2026-11-24)):
+  more out-and-back scenes (stages 11-14 all hit the 5-scene limit; now the deciding question at budget 9); the window at 9 on
+  the out-and-back scenes (1+6+2 / 1+3+5 vs 1+4+4) if more scenes confirm 1+4+4 > 1+2+6; a path that never revisits (needs new `full` references); per-scene draws at budget 9 readmit (the stage 8 R3 baseline at 9 is still shared schedules); LingBot only at
   budget 17. Pre-/post-run tools: `scripts/rq3/`
 - Third-person (orbit) camera paths for WBench cases
 - `eval/wbench_metrics.py` (WBench needs SAM2 / MegaSAM / Depth-Anything weights and a VLM API

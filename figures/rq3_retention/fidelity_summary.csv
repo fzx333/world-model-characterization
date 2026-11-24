@@ -15,6 +15,8 @@ chunks,model,kind,policy,budget,scenes,lpips_mean,ci_lo,ci_hi,q25,q75,onset_medi
 18-60,matrixgame,gap_scene_k12,coverage-k12-per_sceneTrue-sink1-spreadgap-window4,17.0000,20,0.2037,0.1556,0.2508,0.1372,0.2656,18.0000,20,25.0485,0.6491
 18-60,matrixgame,gap_scene_k15,coverage-k15-per_sceneTrue-sink1-spreadgap-window1,17.0000,20,0.1958,0.1534,0.2383,0.1293,0.2537,18.0000,20,25.5090,0.6238
 18-60,matrixgame,gap_scene_k3,coverage-k3-per_sceneTrue-sink1-spreadgap-window1,5.0000,20,0.5491,0.4885,0.6017,0.4933,0.6339,6.0000,20,7.0980,1.7495
+18-60,matrixgame,gap_scene_k30,coverage-k30-per_sceneTrue-sink1-spreadgap-window2,33.0000,20,0.0359,0.0248,0.0486,0.0195,0.0481,36.0000,17,,0.1145
+18-60,matrixgame,gap_scene_k6,coverage-k6-per_sceneTrue-sink1-spreadgap-window2,9.0000,20,0.3963,0.3222,0.4619,0.2913,0.5238,10.0000,20,15.2449,1.2628
 18-60,matrixgame,native,native,,20,0.7322,0.6818,0.7755,0.7029,0.7918,2.0000,20,,2.3331
 18-60,matrixgame,random,view_overlap-k4-rankrandom-sink1-window4,9.0000,20,0.4896,0.4207,0.5511,0.3531,0.5909,10.0000,20,9.9148,1.5600
 18-60,matrixgame,random,view_overlap-k8-rankrandom-sink1-window8,17.0000,20,0.2817,0.2453,0.3153,0.2259,0.3407,18.0000,20,20.9441,0.8977
@@ -46,6 +48,8 @@ chunks,model,kind,policy,budget,scenes,lpips_mean,ci_lo,ci_hi,q25,q75,onset_medi
 45-60,matrixgame,gap_scene_k12,coverage-k12-per_sceneTrue-sink1-spreadgap-window4,17.0000,20,0.2359,0.1856,0.2833,0.1714,0.3146,18.0000,20,29.6361,0.7933
 45-60,matrixgame,gap_scene_k15,coverage-k15-per_sceneTrue-sink1-spreadgap-window1,17.0000,20,0.2294,0.1861,0.2724,0.1627,0.2815,18.0000,20,30.0232,0.7715
 45-60,matrixgame,gap_scene_k3,coverage-k3-per_sceneTrue-sink1-spreadgap-window1,5.0000,20,0.5854,0.5410,0.6261,0.5448,0.6416,6.0000,20,6.8603,1.9686
+45-60,matrixgame,gap_scene_k30,coverage-k30-per_sceneTrue-sink1-spreadgap-window2,33.0000,20,0.0726,0.0502,0.0976,0.0382,0.0942,36.0000,17,,0.2439
+45-60,matrixgame,gap_scene_k6,coverage-k6-per_sceneTrue-sink1-spreadgap-window2,9.0000,20,0.4177,0.3493,0.4780,0.3418,0.5212,10.0000,20,20.5932,1.4047
 45-60,matrixgame,native,native,,20,0.7427,0.6774,0.7960,0.7146,0.7970,2.0000,20,,2.4973
 45-60,matrixgame,random,view_overlap-k4-rankrandom-sink1-window4,9.0000,20,0.5326,0.4652,0.5935,0.4235,0.6413,10.0000,20,13.1743,1.7908
 45-60,matrixgame,random,view_overlap-k8-rankrandom-sink1-window8,17.0000,20,0.3915,0.3442,0.4365,0.3148,0.4669,18.0000,20,21.7043,1.3164

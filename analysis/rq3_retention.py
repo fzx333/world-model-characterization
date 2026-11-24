@@ -120,7 +120,7 @@ KIND_STYLE = {"view_overlap": ("D", 1.06, "-"), "random": ("s", 1 / 1.06, (0, (3
               # stage 13 (budget 17): the minimal-window end, nudges free at 17 on both workload sets
               "gap_scene_k14": ("p", 1.32, (0, (3, 1, 1, 1, 1, 1))), "gap_scene_k15": ("d", 1 / 1.32, (0, (2, 2))),
               # stage 14: the 2-chunk-window rule at 9 and 33, nudges free at those budgets on both workload sets
-              "gap_scene_k6": ("H", 1.5, (0, (5, 1, 1, 1, 1, 1, 1, 1))), "gap_scene_k30": ("H", 1.32, (0, (5, 1)))}
+              "gap_scene_k6": ("x", 1.5, (0, (5, 1, 1, 1, 1, 1, 1, 1))), "gap_scene_k30": ("+", 1.32, (0, (5, 1)))}
 NUDGE_READMIT = 1.07    # extra x nudge for re-admission markers
 LAP = 20   # chunks per lap on the rq2 loops (a still chunk + 3 laps = 61)
 N_CHUNKS = 61
