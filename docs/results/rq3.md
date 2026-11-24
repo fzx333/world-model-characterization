@@ -2302,3 +2302,133 @@ Peak GPU 22.2-22.3 GiB everywhere, except 1+4+12 on the out-and-back scenes (23.
     the spread still pay there?;
   - more out-and-back scenes (stages 11-13 all hit the 5-scene limit; ~5 B200-h for 15 scenes);
   - a path that never revisits (needs new workloads and `full` references); LingBot at 17 with 1+2+14.
+- *Started in [stage 14](#phase-b-stage-14-the-2-chunk-window-rule-at-budgets-9-and-33-out-and-back-scenes-and-loops-matrix-game-b200-2026-11-24):
+  1+2+6 at 9 and 1+2+30 at 33 on both sets.*
+
+## Phase B stage 14: the 2-chunk-window rule at budgets 9 and 33, out-and-back scenes and loops, Matrix-Game (B200, 2026-11-24)
+
+**Question.** Stage 13's answer at 17, on both path shapes, is "sink + c-1, c-2 + spread the rest" (1+2+14 ≈ 1+4+12 on the
+out-and-back scenes; 1+4+12 beats 1+8+8 on the loops; 1+1+15 loses c-2 on the out-and-back scenes). That was tried at one
+budget only. Does the rule hold at the other budgets?
+- **At 9** the spread was weakest. On the out-and-back scenes 1+4+4 was no better than `sink_window` 9 (stage 11, +0.010).
+  Does 1+2+6 fix that, or are 6 slots over ~200 chunks still too thin? On the loops, does it beat 1+4+4 (stage 8)?
+- **At 33** there is no phase B run yet. On the loops `sink_window` 33 already holds a full lap (c-1..c-32; 0.182, 0.61 of
+  the seed spread). Does the spread still pay once the window reaches one lap back? On the out-and-back scenes `sink_window`
+  33 hardly beats 17 (0.402 vs 0.411), because the 100-chunk leg is out of its reach.
+
+**Arms** (2 new policy rows on each set, 50 runs: seed 0, clean): `coverage` **1+2+6** and **1+2+30** `spread: gap,
+per_scene: true` (tags `coverage-k6-per_sceneTrue-sink1-spreadgap-window2`, `coverage-k30-per_sceneTrue-sink1-spreadgap-window2`)
+in `rq3_retention_oab.yaml` (10 runs) and `rq3_retention.yaml` (40 runs on the 20 loops). Baselines: `gap_scene` 9 = 1+4+4
+(stage 11 / stage 8), `gap` 9 (loops, stage 7), `rq2_sweep` `sink_window` 1+8 / 1+16 / 1+32, the stage 13 splits at 17,
+`full` seed 1 (both sets). No 1+16+16 at 33: the first question at 33 is whether any spread pays. If 1+2+30 loses to
+`sink_window` 33 on the loops, a split with a longer window (one lap) is the follow-up.
+
+**Analysis change.** Two new kinds as in stages 10, 12 and 13: `gap_scene_k6` (1+2+6; `gap_scene` 9 stays 1+4+4) and
+`gap_scene_k30` (1+2+30, the only phase B kind at 33). `pairs` then gives 1+2+6 - 1+4+4, - `sink_window` 9 and 17, and `gap`
+9 - 1+2+6 on the loops, and 1+2+30 - `sink_window` 33. There is no `sink_window` above 33, so 1+2+30 has no
+"one doubling up" row and no equivalent budget if it beats 33. Both use marker "H", with distinct x nudges at 9 and 33 on both
+sets. Every loop and out-and-back CSV is byte-identical on the existing data. Note that the common window (18-60 / 18-240) of
+a budget-33 row includes chunks 18-33, where it still equals `full`. Its rows are reported, and for the 33 rows also from
+chunk 34 (`check_runs.py --common-from 34`). Tests cover both experiments, the fixed `gap` kept sets of the new splits (241
+and 61 chunks), the kinds, budgets and rule rows, and the nudges per budget and set.
+
+**Prediction (simulated from the policy alone, irreversibly, for the workload names, before the runs; `simulate_kept.py`
+reproduces the stage 11-13 rows).**
+
+Out-and-back, chunks 141-240 (`--chunks 241 --late-from 141 --lap 0`):
+
+| | `dist_to_kept_mean` (scene range) | median age of k (youngest) | keeps a same-pose chunk ≥ 16 back / one ±2 | nearest of them to the kept set | LPIPS 141-240 / 18-240 |
+|---|---|---|---|---|---|
+| `sink_window` 9 (1+8) | 43.7 | | 1% / 3% | 47.4 | 0.484 / 0.511 |
+| `gap_scene` 9 (1+4+4, stage 11) | 10.2 (9.8-10.6) | 97 (34) | 5% / 21% | 7.8 | 0.494 / 0.479 |
+| **`gap_scene_k6` 9 (1+2+6)** | 7.32 (7.27-7.36) | 98 (22) | 7% / 33% | 5.5 | |
+| `gap_scene_k14` 17 (1+2+14, stage 13) | 3.30 (3.28-3.33) | 96 (11) | 14% / 57% | 2.4 | 0.316 / 0.266 |
+| `sink_window` 33 (1+32) | 33.0 | | 12% / 15% | 36.4 | 0.402 / 0.356 |
+| **`gap_scene_k30` 33 (1+2+30)** | 1.57 (1.55-1.58) | 95 (6) | 27% / 88% | 1.3 | |
+
+Loops, chunks 45-60 (defaults):
+
+| | `dist_to_kept_mean` (scene range) | median age of k (youngest) | keeps c-20 / any c-22..c-18 / c-40 | LPIPS 45-60 / 18-60 |
+|---|---|---|---|---|
+| `sink_window` 9 (1+8) | 9.43 | | 0% / 0% / 0% | 0.561 / 0.511 |
+| `gap_scene` 9 (1+4+4, stage 8) | 2.47 (2.32-2.59) | 29 (13) | 9% / 46% / 10% | 0.451 / 0.435 |
+| **`gap_scene_k6` 9 (1+2+6)** | 1.87 (1.80-1.92) | 27 (8) | 15% / 71% / 14% | |
+| `gap_scene_k12` 17 (1+4+12, stage 13) | 0.89 | 28 (7) | 28% / 99% / 27% | 0.236 / 0.204 |
+| `sink_window` 33 (1+32) | 2.04 | | 100% / 100% / 0% | 0.182 / 0.084 |
+| **`gap_scene_k30` 33 (1+2+30)** | 0.37 (0.37-0.37) | 27 (3) | 60% / 100% / 62% | |
+
+Fixed-schedule `gap` (tests): at chunk 240, 1+2+6 keeps 0, 40, 62, 100, 121, 158, 197 (+ c-2, c-1) and 1+2+30 keeps 0, 8,
+16, ..., 223, 232 (every 6-10 chunks). At chunk 60 on the loops, 1+2+6 keeps 0, 8, 18, 26, 33, 40, 49 and 1+2+30 keeps every
+other chunk 0-52 plus 54-57. Per scene, the kept sets differ at 231 (1+2+6) / 207 (1+2+30) of 240 out-and-back chunks and
+51 / 27 of 60 loop chunks, all distinct at the last chunk.
+
+What the simulation says: at 9, 1+2+6 covers history better than 1+4+4 (7.3 vs 10.2 chunks out-and-back, 1.9 vs 2.5 on the
+loops), and on the loops it keeps a chunk near one lap back 71% of the time instead of 46%. It still holds a same-pose chunk
+within ±2 for only a third of the out-and-back return, and behind c-2 the next kept chunk is ~22 back. At 33, the spread
+covers almost all history on both sets (one kept chunk every ~2 on the loops, ~3 out-and-back). On the loops, though, it
+gives up `sink_window` 33's exact one-lap-back chunk (60% vs 100%) and its contiguous c-3..c-32, and in exchange it keeps
+c-40 (62% vs 0%).
+
+Estimates, out-and-back (141-240):
+- **1+2+6 at 9.** Two more spread slots: in the thin-spread regime, stage 12's 1+4+12 - 1+4+4 = -0.175 for 8 slots, so
+  ~-0.022 per slot and ~-0.044 for two. Losing c-3..c-4 costs 0.081 on the window-only curve (`sink_window` 3 → 5) but ~0
+  behind 14 spread slots (stage 13: 1+2+14 ≈ 1+4+12). Behind 6 slots, with the next kept chunk ~22 back, the cost should
+  sit between those, ~0.03-0.06. The coverage slope of stage 12 (0.021 per chunk of `dist_to_kept_mean`) gives -0.06. **Guess
+  1+2+6 ≈ 0.48 (0.43-0.52): - 1+4+4 ≈ -0.015, - `sink_window` 9 ≈ 0.** R1 and R2 are expected to fail as "no difference shown".
+  At 9 on these paths the spread is too thin for the window/spread trade to matter.
+- **1+2+30 at 33.** Doubling the spread slots under the same rule: 1+2+14 → 1+2+30 brings the nearest kept chunk from 3.3 to
+  1.6 chunks. At the stage 12 coverage slope that is -0.036, and the gains per slot are falling. **Guess 1+2+30 ≈ 0.27
+  (0.23-0.31), - `sink_window` 33 ≈ -0.13 (-0.09 to -0.17).** 1+2+14 - `sink_window` 33 was -0.086 [-0.193, +0.021] (5/5),
+  so R3 should pass or read "same direction, not shown". The result should be near the seed spread (0.255), which is a
+  scale, not a bound (stage 12).
+
+Estimates, loops (45-60):
+- **1+2+6 at 9.** On the loops what matters is a kept chunk near one lap back (stage 13: 1+4+12 gained -0.056 for +10
+  points of c-22..c-18 and 0.22 chunks of coverage, 5x what coverage arithmetic predicted). Per point of that share: -0.0013
+  at 5 (stage 10), -0.0037 across budgets 9 → 17 (stage 8), -0.0056 at 17 (stage 13). +25 points gives -0.03 to -0.14. c-3..c-4
+  are worth 0.041 on the loops' window-only curve (3 → 5) and much less behind a spread chunk ~8 back. **Guess 1+2+6 - 1+4+4
+  ≈ -0.05 (-0.10 to -0.01): R4 passes.** 1+2+6 ≈ 0.40, still well above 1+4+12 at 17 (0.236).
+- **1+2+30 at 33.** The spread's advantage is coverage (0.37 vs 2.04) and c-40. Its cost is c-20 exactly (60% vs 100%) and
+  the dense recent context. At 17, an exact c-20 did not matter once c-22..c-18 was held: `view_overlap readmit` 17 (95% exact)
+  0.341 vs `gap_scene` 17 (19% exact, 89% near) 0.292; 1+1+15 ≈ 1+4+12. At 17 the spread was worth ~1.75x the cache (eq.
+  `sink_window` ~30), but `sink_window`'s curve on the loops has its cliff at 21 (the window reaches c-20), and at 33 that
+  cliff is already behind it. Distances are smaller at 33 (0.182), so differences shrink too. **Guess 1+2+30 ≈ 0.15, -
+  `sink_window` 33 ≈ -0.03 (-0.08 to +0.02): R5 "passes" or "equivalent", leaning pass.** This is the least certain guess.
+
+**Decision rule (fixed before the runs):**
+
+Out-and-back scenes, chunks 141-240 as in stages 11-13, paired over the 5 scenes, t 95% CI (df 4),
+`figures/rq3_retention_oab/fidelity_pairs.csv`:
+- **R1, "the rule makes the spread pay at 9"**: `gap_scene_k6` 9 - `sink_window` 9 < 0, CI excludes 0.
+- **R2, "2 + 6 beats 4 + 4 at 9"**: `gap_scene_k6` 9 - `gap_scene` 9 < 0, CI excludes 0.
+- **R3, "the spread pays at 33"**: `gap_scene_k30` 33 - `sink_window` 33 < 0, CI excludes 0.
+- If one fails: CI above 0 → "reversed"; mean ≤ -0.03 with ≥ 4/5 scenes closer → "same direction, not shown with 5 scenes";
+  mean ≥ +0.03 with ≥ 4/5 farther → "reversed, not shown"; otherwise "no difference shown".
+
+Loops, chunks 45-60 as in stages 1-13, paired over the 20 scenes, bootstrap 95% CI, `figures/rq3_retention/fidelity_pairs.csv`:
+- **R4, "2 + 6 beats 4 + 4 on the loops"**: `gap_scene_k6` 9 - `gap_scene` 9 < 0, CI excludes 0.
+- **R5, "the spread pays at 33 on the loops"**: `gap_scene_k30` 33 - `sink_window` 33 < 0, CI excludes 0.
+- If one fails: CI inside [-0.03, +0.03] → "equivalent"; CI above 0 → "reversed"; otherwise "inconclusive".
+
+Outcomes:
+- **The rule holds from 9 to 33** if R4 and R5 pass or read "equivalent", R3 passes or reads "same direction", and nothing reads
+  "reversed" (either form) on either set. The RQ3 recommendation for Matrix-Game then becomes budget-free: sink + c-1, c-2 +
+  smallest-gap spread over the rest, at 9-33 on both path shapes. If R1 / R2 also fail as "no difference", 9 stays a budget
+  where the out-and-back paths gain nothing from the rule but lose nothing either.
+- **R5 reversed** (`sink_window` 33 better on the loops): once the window reaches one lap back, a dense recent window beats
+  coverage. The rule then needs a budget-dependent window (e.g. 1+20+12), which a deployed policy can't size without knowing
+  the path. Follow-up: 1+16+16 and 1+20+12 at 33 on the loops.
+- **R3 fails without "same direction"**: at 33 on the out-and-back scenes the spread is no longer the bottleneck. Read with
+  the 18-240 rows and the seed spread.
+- **R2 or R4 reversed**: when the spread is thin, c-3..c-4 are worth more than two spread slots, so the window should grow as
+  the budget shrinks (4 at 9, 2 at 17), not a fixed 2.
+- Five comparisons, no multiplicity correction, as before.
+- Reported, not part of the rule: 18-240 / 18-60 for every row (and from chunk 34 for the 33 rows); by segment (1-40 / 41-140
+  / 141-240) and by lap; eq. `sink_window` budget; 1+2+6 - `sink_window` 17 (one doubling up), `gap` 9 - 1+2+6 (loops);
+  1+2+30 33 - 1+2+14 / 1+4+12 17 (what doubling the budget buys under the rule, `check_runs.py`); the slot table with the
+  youngest k; cost (KV at 33: ~20.5 GiB, chunk ~0.71-0.76 s for `sink_window` 33).
+
+**Runs.** Out-and-back: 10 runs in 2 shards of 5 (`--filter policy=<2 tags> --shard I/2`; the interleaved split puts the
+1+2+6 runs in shard 0, ~20 min, and the 1+2+30 runs in shard 1, ~25-30 min at ~0.76 s a chunk). Loops: 40 runs in 4 shards of
+10 (shards 0 / 2 at 9, ~12 min; 1 / 3 at 33, ~15 min). Each shard runs `tests/test_kv_swap_matrixgame.py` first. Then one
+scoring job (`evaluate.py --scorers fidelity --ref-root runs/rq2_sweep` on both experiments; no new seed-1 runs).

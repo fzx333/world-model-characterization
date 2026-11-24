@@ -11,6 +11,9 @@
 #   budget 17: coverage 1+12+4 and 1+4+12 spread gap per_scene (irreversible)
 # Stage 13: the end of the split curve at 17 (stage 12: monotone in k up to 1+4+12; vs 1+4+12 and 1+8+8):
 #   budget 17: coverage 1+2+14 and 1+1+15 spread gap per_scene (irreversible)
+# Stage 14: the stage 13 rule (sink + 2-chunk window + spread the rest) at the other budgets:
+#   budget  9: coverage 1+2+6 spread gap per_scene (vs 1+4+4 and sink_window 1+8)
+#   budget 33: coverage 1+2+30 spread gap per_scene (vs sink_window 1+32)
 name: rq3_retention_oab
 models: [matrixgame]
 workloads: [rq2_oab_83, rq2_oab_103, rq2_oab_141, rq2_oab_151, rq2_oab_168]
@@ -21,6 +24,8 @@ policies:
   - {name: coverage, sink: 1, window: 4, k: 12, spread: gap, per_scene: true}     # stage 12
   - {name: coverage, sink: 1, window: 2, k: 14, spread: gap, per_scene: true}     # stage 13
   - {name: coverage, sink: 1, window: 1, k: 15, spread: gap, per_scene: true}     # stage 13
+  - {name: coverage, sink: 1, window: 2, k: 6, spread: gap, per_scene: true}      # stage 14
+  - {name: coverage, sink: 1, window: 2, k: 30, spread: gap, per_scene: true}     # stage 14
   - {name: full, seeds: [1]}
 seeds: [0]
 modes: [clean]

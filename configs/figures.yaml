@@ -41,7 +41,7 @@ figures:
 
   - name: rq3_retention
     script: rq3_retention        # phase B: fidelity to the full-history session vs budget, per policy
-    runs: runs/rq3_retention     # stage 1: view_overlap / random (+ 2 sink_window regression repeats); stage 2: readmit; 3: coverage; 4: random draw 2; 5: budget 17 per-scene draws; 6: coverage gap 17; 7: coverage gap 9; 8: per-scene gap 9, 17; 9: per-scene gap 5; 10: per-scene gap 5 splits 1+1+3, 1+3+1; 13: per-scene gap 17 splits 1+4+12, 1+1+15
+    runs: runs/rq3_retention     # stage 1: view_overlap / random (+ 2 sink_window regression repeats); stage 2: readmit; 3: coverage; 4: random draw 2; 5: budget 17 per-scene draws; 6: coverage gap 17; 7: coverage gap 9; 8: per-scene gap 9, 17; 9: per-scene gap 5; 10: per-scene gap 5 splits 1+1+3, 1+3+1; 13: per-scene gap 17 splits 1+4+12, 1+1+15; 14: per-scene gap 1+2+6 (9), 1+2+30 (33)
     out: figures/rq3_retention
     options:                     # not fingerprinted: --force after rescoring these
       baseline_runs: runs/rq2_sweep    # the sink_window budgets and the reference sessions
@@ -50,7 +50,7 @@ figures:
 
   - name: rq3_retention_oab
     script: rq3_retention        # phase B stage 11: the same, on the 5 out-and-back scenes (241 chunks)
-    runs: runs/rq3_retention_oab # per-scene gap 9, 17; full seed 1 (ceiling); 12-13: gap 17 splits 1+12+4 ... 1+1+15
+    runs: runs/rq3_retention_oab # per-scene gap 9, 17; full seed 1 (ceiling); 12-13: gap 17 splits 1+12+4 ... 1+1+15; 14: gap 1+2+6, 1+2+30
     out: figures/rq3_retention_oab
     options:
       baseline_runs: runs/rq2_sweep

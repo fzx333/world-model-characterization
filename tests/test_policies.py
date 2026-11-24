@@ -302,13 +302,19 @@ def test_coverage_gap_irreversible_keeps_a_spread():
                          (4, 12): [0, 16, 36, 52, 64, 78, 98, 122, 137, 152, 171, 190, 213],
                          # stage 13: the minimal-window end of the split curve
                          (2, 14): [0, 16, 34, 46, 64, 78, 92, 110, 134, 147, 162, 179, 196, 213, 236],
-                         (1, 15): [0, 16, 33, 45, 60, 84, 99, 116, 127, 140, 154, 168, 183, 199, 215, 238]}.items():
+                         (1, 15): [0, 16, 33, 45, 60, 84, 99, 116, 127, 140, 154, 168, 183, 199, 215, 238],
+                         # stage 14: the 2-chunk-window rule at 9 and 33
+                         (2, 6): [0, 40, 62, 100, 121, 158, 197],
+                         (2, 30): [0, 8, 16, 24, 32, 40, 48, 56, 66, 72, 78, 84, 90, 96, 102, 110, 120, 130, 140, 147, 154,
+                                   161, 168, 175, 182, 189, 196, 205, 214, 223, 232]}.items():
         cov, kept = _cov(sink=1, window=w, k=k, spread="gap"), []    # stage 11: the 241-chunk out-and-back scenes
         for t in range(1, 241):
             kept = cov.select(_cache_of(kept + [t - 1]), t)
         assert kept == want + list(range(240 - w, 240))
     for (w, k), want in {(4, 12): [0, 4, 8, 12, 16, 20, 24, 30, 36, 39, 42, 47, 52],     # stage 13: budget 17 splits
-                         (1, 15): [0, 4, 8, 12, 16, 20, 24, 28, 33, 36, 39, 42, 45, 48, 51, 55]}.items():   # on the loops
+                         (1, 15): [0, 4, 8, 12, 16, 20, 24, 28, 33, 36, 39, 42, 45, 48, 51, 55],    # on the loops
+                         (2, 6): [0, 8, 18, 26, 33, 40, 49],                                        # stage 14
+                         (2, 30): list(range(0, 54, 2)) + [54, 55, 56, 57]}.items():
         cov, kept = _cov(sink=1, window=w, k=k, spread="gap"), []
         for t in range(1, 61):
             kept = cov.select(_cache_of(kept + [t - 1]), t)

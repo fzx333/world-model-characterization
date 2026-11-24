@@ -84,3 +84,29 @@ def test_stage13_minimal_window_splits_get_their_own_kinds_and_rule_rows():
             "rq2_loop": ["view_overlap", "random", "random_scene", "gap", "gap_scene", "gap_scene_k12", "gap_scene_k15"]}
     for kinds in at17.values():     # the kinds run at 17 on each set get distinct x nudges in the budget panel
         assert len({r.KIND_STYLE[k][1] for k in kinds}) == len(kinds)
+
+
+def test_stage14_two_chunk_window_rule_at_9_and_33_gets_its_own_kinds_and_rule_rows():
+    # RQ3 stage 14: 1+2+6 (budget 9) and 1+2+30 (budget 33) are kinds of their own; 1+2+6 pairs with 1+4+4 and
+    # sink_window 9 / 17, 1+2+30 with sink_window 33 (no phase B kind at 33 before)
+    row = lambda w, k: pd.Series({"policy_name": "coverage", "policy_spread": "gap", "policy_per_scene": True,
+                                  "policy_window": w, "policy_k": k, "model": "matrixgame"})
+    assert [r.label(row(w, k)) for w, k in ((2, 6), (2, 30))] == ["gap_scene_k6", "gap_scene_k30"]
+    assert [r.budget(row(w, k)) for w, k in ((2, 6), (2, 30))] == [9, 33]
+    rng = np.random.default_rng(0)
+    arms = [("sink_window", 9), ("sink_window", 17), ("sink_window", 33), ("gap_scene", 9), ("gap", 9),
+            ("gap_scene_k6", 9), ("gap_scene_k30", 33)]
+    sm = pd.DataFrame([{"model": "matrixgame", "kind": k, "budget": b, "workload": f"rq2_loop_{s}",
+                        "lpips": rng.uniform(0.3, 0.5)} for k, b in arms for s in range(20)])
+    got = {(a, b) for a, b in r.pairs(sm)[["a", "b"]].itertuples(index=False)}
+    assert {("gap_scene_k6 9", "gap_scene 9"), ("gap_scene_k6 9", "sink_window 9"),        # the rule rows
+            ("gap_scene_k30 33", "sink_window 33"), ("gap_scene_k6 9", "sink_window 17"),
+            ("gap 9", "gap_scene_k6 9")} <= got
+    assert not any("gap_scene_k30" in a and b != "sink_window 33" for a, b in got)      # nothing else at 33
+    at = {("rq2_oab", 9): ["gap_scene", "gap_scene_k6"], ("rq2_oab", 33): ["gap_scene_k30"],
+          ("rq2_loop", 9): ["view_overlap", "random", "gap", "gap_scene", "gap_scene_k6"],
+          ("rq2_loop", 33): ["gap_scene_k30"]}
+    for kinds in at.values():     # irreversible kinds run at a budget on each set get distinct x nudges
+        assert len({r.KIND_STYLE[k][1] for k in kinds}) == len(kinds)
+    readmit9 = ["view_overlap readmit", "random readmit", "random2 readmit", "even readmit", "stratified readmit"]
+    assert r._kind_style("gap_scene_k6")[1] not in {r._kind_style(k)[1] for k in readmit9}
