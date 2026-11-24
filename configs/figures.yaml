@@ -50,7 +50,7 @@ figures:
 
   - name: rq3_retention_oab
     script: rq3_retention        # phase B stage 11: the same, on the 5 out-and-back scenes (241 chunks)
-    runs: runs/rq3_retention_oab # per-scene gap 9, 17; full seed 1 (ceiling); 12-13: gap 17 splits 1+12+4 ... 1+1+15; 14: gap 1+2+6, 1+2+30
+    runs: runs/rq3_retention_oab # per-scene gap 9, 17; full seed 1 (ceiling); 12-13: gap 17 splits 1+12+4 ... 1+1+15; 14: gap 1+2+6, 1+2+30; 15: gap 1+6+2, 1+3+5
     out: figures/rq3_retention_oab
     options:
       baseline_runs: runs/rq2_sweep
@@ -59,6 +59,32 @@ figures:
       late_from: 141                   # decision window: the return of the 100-chunk leg, chunks 141-240
       lap: null                        # no laps: slot table from the workloads' same-pose chunks
       ci: t                            # 5 scenes: t intervals (the bootstrap is too narrow)
+
+  - name: rq3_retention_oab15
+    script: rq3_retention        # phase B stage 15: the same arms on the 15 new out-and-back scenes (held out from stages 11-14)
+    runs: runs/rq3_retention_oab # their full / native / sink_window sessions are in these runs too, not in rq2_sweep
+    out: figures/rq3_retention_oab15
+    options:
+      baseline_runs: runs/rq2_sweep
+      floor_runs: runs/rq3_attention
+      workloads: rq3_oab
+      models: [matrixgame]
+      late_from: 141
+      lap: null
+      ci: t
+
+  - name: rq3_retention_oab20
+    script: rq3_retention        # phase B stage 15: all 20 out-and-back scenes (the 5 rq2 ones + the 15 new ones)
+    runs: runs/rq3_retention_oab
+    out: figures/rq3_retention_oab20
+    options:
+      baseline_runs: runs/rq2_sweep
+      floor_runs: runs/rq3_attention
+      workloads: [rq2_oab, rq3_oab]
+      models: [matrixgame]
+      late_from: 141
+      lap: null
+      ci: t
 
   - name: cam_bias
     script: camera_bias          # turn gain by direction, original vs mirrored image

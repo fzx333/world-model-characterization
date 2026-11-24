@@ -26,7 +26,10 @@ out-and-back scenes (stage 11):
     python scripts/rq3/simulate_kept.py --exp configs/experiments/rq3_retention_oab.yaml \\
         --chunks 241 --late-from 141 --lap 0 --policy '{"name": "sink_window", "sink": 1, "window": 8}'
 
-Used for the stage 8-11 predictions in docs/results/rq3.md (stage 10: reproduces stage 9's `gap_scene` 5 row).
+`--workloads` keeps only the experiment's workloads with these name prefixes (comma-separated; stage 15: `rq2_oab`
+= the 5 scenes of stages 11-14, `rq3_oab` = the 15 new ones).
+
+Used for the stage 8-15 predictions in docs/results/rq3.md (stage 10: reproduces stage 9's `gap_scene` 5 row).
 """
 
 from __future__ import annotations
@@ -129,9 +132,11 @@ def main() -> None:
     ap.add_argument("--chunks", type=int, default=61)
     ap.add_argument("--late-from", type=int, default=45)
     ap.add_argument("--lap", type=int, default=20, help="chunks per lap; 0 = no laps (same-pose stats)")
+    ap.add_argument("--workloads", default="", help="only workloads with these name prefixes, comma-separated")
     args = ap.parse_args()
     exp = args.exp if args.exp.is_absolute() else PROJECT_ROOT / args.exp
-    workloads = yaml.safe_load(exp.read_text())["workloads"]
+    workloads = [w for w in yaml.safe_load(exp.read_text())["workloads"]
+                 if w.startswith(tuple(args.workloads.split(",")) if args.workloads else "")]
     for raw in args.policy:
         cfg = json.loads(raw)
         hists = {w: simulate(cfg, w, args.seed, args.chunks) for w in workloads}

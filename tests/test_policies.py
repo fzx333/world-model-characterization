@@ -306,7 +306,9 @@ def test_coverage_gap_irreversible_keeps_a_spread():
                          # stage 14: the 2-chunk-window rule at 9 and 33
                          (2, 6): [0, 40, 62, 100, 121, 158, 197],
                          (2, 30): [0, 8, 16, 24, 32, 40, 48, 56, 66, 72, 78, 84, 90, 96, 102, 110, 120, 130, 140, 147, 154,
-                                   161, 168, 175, 182, 189, 196, 205, 214, 223, 232]}.items():
+                                   161, 168, 175, 182, 189, 196, 205, 214, 223, 232],
+                         # stage 15: the window side of the split at 9
+                         (6, 2): [0, 97, 193], (3, 5): [0, 56, 97, 129, 169, 224]}.items():
         cov, kept = _cov(sink=1, window=w, k=k, spread="gap"), []    # stage 11: the 241-chunk out-and-back scenes
         for t in range(1, 241):
             kept = cov.select(_cache_of(kept + [t - 1]), t)

@@ -81,20 +81,31 @@ def test_repeated_filter_key_is_or():
 
 
 def test_rq3_retention_oab_experiment():
-    # RQ3 stage 11: the per-scene spread rule at 9 and 17 on the 5 out-and-back scenes, plus the seed-1 ceiling
+    # RQ3 stage 11: the per-scene spread rule at 9 and 17 on the 5 out-and-back scenes, plus the seed-1 ceiling;
+    # stage 15: every arm on 15 more scenes, whose rq2_sweep-style sessions (full seed 0, native, sink_window) run here
     specs = expand_experiment(CONFIG_ROOT / "experiments" / "rq3_retention_oab.yaml")
-    assert len(specs) == 9 * 5 and len({s.run_id for s in specs}) == len(specs)
-    assert {s.workload_name for s in specs} == {f"rq2_oab_{c}" for c in (83, 103, 141, 151, 168)}
+    old = {f"rq2_oab_{c}" for c in (83, 103, 141, 151, 168)}
+    new = {f"rq3_oab_{c}" for c in (70, 71, 97, 99, 101, 146, 149, 158, 160, 165, 169, 171, 175, 176, 178)}
+    assert len(specs) == 11 * 20 + 7 * 15 and len({s.run_id for s in specs}) == len(specs)
+    assert {s.workload_name for s in specs} == old | new
     full = filter_specs(specs, ["policy=full"])
-    assert len(full) == 5 and {s.seed for s in full} == {1}
+    assert sorted((s.seed, s.workload_name in new) for s in full) == [(0, True)] * 15 + [(1, False)] * 5 + [(1, True)] * 15
     for tag in ("coverage-k4-per_sceneTrue-sink1-spreadgap-window4", "coverage-k8-per_sceneTrue-sink1-spreadgap-window8"):
-        assert len(filter_specs(specs, [f"policy={tag}"])) == 5     # same tags as the loop runs of stage 8
+        assert len(filter_specs(specs, [f"policy={tag}"])) == 20    # same tags as the loop runs of stage 8
     stage12 = filter_specs(specs, ["policy=coverage-k4-per_sceneTrue-sink1-spreadgap-window12",    # 1+12+4
                                    "policy=coverage-k12-per_sceneTrue-sink1-spreadgap-window4"])   # 1+4+12
-    assert len(stage12) == 2 * 5 and {s.seed for s in stage12} == {0}
+    assert len(stage12) == 2 * 20 and {s.seed for s in stage12} == {0}
     stage13 = filter_specs(specs, ["policy=coverage-k14-per_sceneTrue-sink1-spreadgap-window2",    # 1+2+14
                                    "policy=coverage-k15-per_sceneTrue-sink1-spreadgap-window1"])   # 1+1+15
-    assert len(stage13) == 2 * 5 and {s.seed for s in stage13} == {0}
+    assert len(stage13) == 2 * 20 and {s.seed for s in stage13} == {0}
     stage14 = filter_specs(specs, ["policy=coverage-k6-per_sceneTrue-sink1-spreadgap-window2",     # 1+2+6
                                    "policy=coverage-k30-per_sceneTrue-sink1-spreadgap-window2"])   # 1+2+30
-    assert len(stage14) == 2 * 5 and {s.seed for s in stage14} == {0}
+    assert len(stage14) == 2 * 20 and {s.seed for s in stage14} == {0}
+    stage15 = filter_specs(specs, ["policy=coverage-k2-per_sceneTrue-sink1-spreadgap-window6",     # 1+6+2
+                                   "policy=coverage-k5-per_sceneTrue-sink1-spreadgap-window3"])    # 1+3+5
+    assert len(stage15) == 2 * 20 and {s.seed for s in stage15} == {0}
+    # the new scenes' baselines carry rq2_sweep's tags, on the new scenes only
+    sweep = filter_specs(expand_experiment(CONFIG_ROOT / "experiments" / "rq2_sweep.yaml"), ["model=matrixgame"])
+    base = [s for s in specs if s.policy["name"] in ("native", "sink_window") or (s.policy["name"] == "full" and s.seed == 0)]
+    assert {s.workload_name for s in base} == new and len(base) == 7 * 15
+    assert {s.policy_tag for s in base} == {s.policy_tag for s in sweep}

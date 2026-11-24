@@ -1,0 +1,10 @@
+# RQ3 phase B stage 15: more out-and-back scenes (docs/results/rq3.md). Same builder and legs as the 5 rq2 ones
+# (rq2_revisit.yaml: out 20 / back 20, out 100 / back 100, 241 chunks with the still first chunk). The cases are every
+# first-person WBench case that rq2 doesn't use whose navigation prefix has both a translation turn (W/A/S/D) and a yaw
+# turn (left/right), i.e. "turns while moving" as rq2's 5 were picked, fixed by that rule before any run. Cases 58 and
+# 59 also qualify but are left out: their turns combine a move with a rotation (W+up, W+right, ...), whose inverse
+# doesn't retrace the pose exactly, so 49 / 178 of their 240 chunks have no same-pose partner and no keyframe.
+name: rq3_oab_{case}
+builder: out_and_back
+base_cases: [70, 71, 97, 99, 101, 146, 149, 158, 160, 165, 169, 171, 175, 176, 178]
+revisit_at: [20, 100]

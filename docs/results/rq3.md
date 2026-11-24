@@ -2564,3 +2564,132 @@ this: 2 + 6 is ahead while the history is short and the 6 slots are dense, and b
     window need to grow as the budget shrinks?;
   - a path that never revisits (needs new workloads and `full` references); LingBot at 17 with 1+2+14; quality metrics
     (not fidelity) for the recommended rule.
+
+## Phase B stage 15: 15 more out-and-back scenes, and the window side of the split at 9, Matrix-Game (B200, 2026-11-24)
+
+**Question.** Stages 11-14 all ran on the same 5 out-and-back scenes, and most of their out-and-back rows ended as
+"same direction, not shown with 5 scenes". The open one is budget 9: on these paths no split tried beats `sink_window` 9,
+and 1+4+4 is ahead of 1+2+6 (+0.053, 4/5, two scenes carrying it), the reverse of the loops. If that holds, the
+2-chunk-window rule is not budget-free and the window has to grow as the budget shrinks. This stage asks, on 15 new
+scenes that played no part in stages 11-14:
+- **At 9:** is 1+4+4 really better than 1+2+6? Does any split beat `sink_window` 9? And where does the window curve at 9
+  peak? Two new splits fill it in, 1+6+2 and 1+3+5, so the curve is 1+8 / 1+6+2 / 1+4+4 / 1+3+5 / 1+2+6.
+- **Replication:** do the stage 11-14 directions at 17 and 33 hold on new scenes (1+8+8 vs `sink_window` 17, 1+4+12 vs
+  1+8+8, 1+12+4 vs `sink_window` 17, 1+2+14 vs 1+4+12, 1+1+15 vs 1+2+14, 1+2+30 vs `sink_window` 33)?
+
+**Scenes** (`configs/workloads/rq3_oab.yaml`, `rq3_oab_<case>`, same builder and legs as `rq2_oab_*`: 241 chunks, out 20 /
+back 20, out 100 / back 100). Picked by a rule, before any run: every first-person WBench case that rq2 doesn't use whose
+navigation prefix has both a translation turn (W/A/S/D) and a yaw turn ("turns while moving", how rq2's 5 were
+described). That gives 17 cases. 58 and 59 are left out: their turns combine a move with a rotation (W+up, W+right),
+whose inverse doesn't retrace the pose exactly, so 49 / 178 of their 240 chunks have no same-pose partner and no
+keyframe (`common_chunks` would drop those chunks for every scene). The 15 left: 70, 71, 97, 99, 101, 146, 149, 158,
+160, 165, 169, 171, 175, 176, 178 (an alley, a balcony, a subway platform, a tundra, a festival, a bedroom, a mountain
+road, a cobblestone street, a supermarket, a warehouse, a pencil drawing, a library, a library, a snow trail, a space
+station). Every chunk has a keyframe except the turnaround chunk 140 in 6 of them (as in 3 of the old 5). Two of them
+(101: A, D, left, right; 160: W, right, left, S) have net-zero 20-chunk base cycles, so their 100-chunk leg is itself a
+loop of 20-chunk laps (2640 / 2628 revisit pairs, vs 200-430 for the others): they sit between the two path shapes.
+
+**Arms** (`configs/experiments/rq3_retention_oab.yaml`, 280 new runs, seed 0 unless noted, clean):
+- on the 15 new scenes, what `rq2_sweep` has for the old 5 (restricted to the new scenes with the policy entry's
+  `workloads:`, same tags): `full` (the reference), `native`, `sink_window` 1+2 ... 1+32 (105 runs);
+- on the 15 new scenes, every stage 11-14 arm: `coverage gap per_scene` 1+4+4, 1+2+6 (9); 1+8+8, 1+12+4, 1+4+12, 1+2+14,
+  1+1+15 (17); 1+2+30 (33); `full` seed 1 (135 runs);
+- on all 20 scenes, the window side at 9: 1+6+2 and 1+3+5 (tags `coverage-k2-per_sceneTrue-sink1-spreadgap-window6`,
+  `coverage-k5-per_sceneTrue-sink1-spreadgap-window3`; 40 runs).
+Cost estimate from stages 11-14 per new scene: 2 x `full` ~19 min, 6 cheap baselines ~16 min, 10 coverage arms ~31 min,
+so ~18 B200-h in all with shard overheads (stage 11's "~5 B200-h for 15 scenes" counted only the reference, 3
+`sink_window` budgets and 2 arms).
+
+**Analysis change.** `analysis/rq3_retention.py`: `workloads` takes a list of prefixes (`[rq2_oab, rq3_oab]` = all 20
+scenes), a `models` option (Matrix-Game only here; LingBot has only the old 5), kinds `gap_scene_k2` (1+6+2) and
+`gap_scene_k5` (1+3+5) with their own markers and x nudges at 9, and `complete_policies`: a model's rows only include
+policies run on every scene it has in the set, so no row mixes scene sets (on the existing data it drops nothing: every
+loop and out-and-back CSV is byte-identical). Two new figure entries: `rq3_retention_oab15` (the 15 new scenes, the
+decision set) and `rq3_retention_oab20` (all 20, reported); `rq3_retention_oab` stays the 5-scene record of stages
+11-14 (it gains the 1+6+2 / 1+3+5 rows). `check_runs.py --workloads rq2_oab,rq3_oab` and `simulate_kept.py --workloads`
+take the same sets. Tests: the experiment (the baselines carry `rq2_sweep`'s tags, on the new scenes only), the fixed
+`gap` kept sets of 1+6+2 and 1+3+5 at 241 chunks, the kinds, rule rows and nudges, the prefix sets and
+`complete_policies`.
+
+**Prediction (simulated from the policy alone, irreversibly, before the runs, chunks 141-240; `simulate_kept.py
+--workloads rq3_oab --chunks 241 --late-from 141 --lap 0`).**
+
+| | `dist_to_kept_mean` new 15 (old 5) | median age of k (youngest) | same-pose ≥ 16 back: one / ±2, new 15 (old 5) | nearest of them to the kept set |
+|---|---|---|---|---|
+| `sink_window` 9 (1+8) | 43.7 (43.7) | | 2% / 7% (1% / 3%) | 40.9 |
+| **1+6+2** | 16.4 (16.5) | 94 (58) | 5% / 22% (2% / 10%) | 11.8 |
+| 1+4+4 | 10.1 (10.2) | 98 (34) | 10% / 32% (5% / 21%) | 7.8 |
+| **1+3+5** | 8.32 (8.35) | 95 (27) | 12% / 35% (6% / 24%) | 5.9 |
+| 1+2+6 | 7.28 (7.32) | 97 (23) | 12% / 39% (7% / 33%) | 5.2 |
+| `sink_window` 17 (1+16) | 40.0 | | 5% / 11% | 37.2 |
+| 1+12+4 | 9.25 | 101 (40) | 10% / 32% | 7.5 |
+| 1+8+8 | 5.21 | 99 (23) | 16% / 48% | 3.5 |
+| 1+4+12 | 3.74 | 97 (15) | 19% / 58% | 2.5 |
+| 1+2+14 | 3.29 | 96 (11) | 23% / 64% | 2.1 |
+| 1+1+15 | 3.11 | 95 (10) | 25% / 66% | 2.0 |
+| `sink_window` 33 (1+32) | 33.0 | | 26% / 29% | 30.7 |
+| 1+2+30 | 1.57 | 96 (6) | 37% / 91% | 1.0 |
+
+The gap rule doesn't look at poses, so coverage is the same on old and new scenes; only the same-pose columns differ
+(the new scenes revisit more densely, mostly 101 and 160). Fixed-schedule `gap` (tests) at chunk 240: 1+6+2 keeps 0, 97,
+193 (+ c-6..c-1), 1+3+5 keeps 0, 56, 97, 129, 169, 224 (+ c-3..c-1). Per scene the kept sets differ at 231 of 240 chunks.
+
+Estimates for the 15 new scenes (chunks 141-240). The scale: on the old 5 the paired differences at 9 had a scene SD of
+0.07-0.09, so with 15 scenes a t CI is about ±0.04-0.05, and ±0.02-0.04 for the rows at 17 and 33.
+- **1+2+6 - 1+4+4 ≈ +0.02 (-0.02 to +0.06).** Stage 14 read the cost of losing c-3, c-4 behind 6 thin slots as +0.053 on
+  5 scenes, two of which carried it. Shrink that toward 0, and toward the loops' -0.034 for 101 and 160. Most likely
+  reading: "same direction, not shown" or "no difference".
+- **1+4+4 - `sink_window` 9 ≈ 0 (-0.04 to +0.04)** (stage 11: +0.010, scenes both ways), **1+6+2 - `sink_window` 9 ≈ -0.01
+  (-0.04 to +0.02)**. Two spread slots for c-7, c-8: on these paths c-5..c-8 are worth 0.22 together (`sink_window` 5 → 9),
+  but most of that is c-5, c-6, and two far slots ~100 chunks apart cover history 2.7x better than none. **1+3+5 - 1+4+4 ≈
+  +0.01.** Guess at 9: a flat curve from 1+8 to 1+4+4, rising toward 1+2+6.
+- Replication: **1+8+8 - `sink_window` 17 ≈ -0.07** (old -0.060, 3/5; -0.116 over 18-240), **1+4+12 - 1+8+8 ≈ -0.03**
+  (old -0.031, 4/5), **1+12+4 - `sink_window` 17 ≈ -0.04** (old -0.045, 4/5), **1+2+14 - 1+4+12 ≈ 0** (old -0.003),
+  **1+1+15 - 1+2+14 ≈ +0.04** (old +0.050, 5/5 behind), **1+2+30 - `sink_window` 33 ≈ -0.20** (old -0.237, 5/5). Expected:
+  B1, B3, B5, B6 pass; B2 borderline; B4 "no difference" (showing equivalence within ±0.03 would need a scene SD of
+  about 0.03 and a mean near 0).
+
+**Decision rule (fixed before the runs).** Decision set: **the 15 new scenes**, chunks 141-240, paired over scenes, t 95%
+CI (df 14), `figures/rq3_retention_oab15/fidelity_pairs.csv`. The old 5 generated the hypotheses, so they are left out of
+the decision. All 20 are reported (`figures/rq3_retention_oab20/`). Each row reads:
+- CI excludes 0: **shown**, in the direction of the mean;
+- otherwise, CI inside [-0.03, +0.03]: **equivalent**;
+- otherwise, |mean| ≥ 0.02 with ≥ 12/15 scenes on the side of the mean: **same direction, not shown**;
+- otherwise: **no difference shown**.
+
+Budget 9:
+- **A1, "at 9 the window needs more than 2 chunks"** (stage 14 R2): 1+2+6 - 1+4+4 > 0.
+- **A2, "the spread pays at 9 on these paths"** (stage 11 R1): 1+4+4 - `sink_window` 9 < 0.
+- **A3, "two spread slots pay behind a 6-chunk window"**: 1+6+2 - `sink_window` 9 < 0.
+- **A4, "4 recent chunks vs 3 at 9"**: 1+3+5 - 1+4+4, either sign.
+
+Replication of stages 11-14 (the 5-scene reading in brackets):
+- **B1** (stage 11 R2) 1+8+8 - `sink_window` 17 < 0 [no sign, -0.060, 3/5];
+- **B2** (stage 12 R2) 1+4+12 - 1+8+8 < 0 [same direction, -0.031, 4/5];
+- **B3** (stage 12 R3) 1+12+4 - `sink_window` 17 < 0 [same direction, -0.045, 4/5];
+- **B4** (stage 13 R1) 1+2+14 - 1+4+12, either sign or equivalent [flat, -0.003];
+- **B5** (stage 13 R2) 1+1+15 - 1+2+14 > 0 [reversed not shown, +0.050, 5/5];
+- **B6** (stage 14 R3) 1+2+30 - `sink_window` 33 < 0 [shown, -0.237, 5/5].
+
+Outcomes:
+- **A1 shown > 0**: at 9 the window has to be longer than 2 on these paths, the opposite of the loops (stage 14 R4).
+  So the recommendation for Matrix-Game depends on the budget: sink + 2 + spread at 17-33, and a longer window at 9. Then
+  A2-A4 size the window at 9. If none of A2 / A3 is shown below 0, the recommendation at 9 on these paths is
+  `sink_window` 9 itself.
+- **A1 shown < 0**: stage 14's out-and-back R2 was the 5 scenes. If B6 also holds, the 2-chunk-window rule holds from 9
+  to 33 on both path shapes, i.e. it is budget-free.
+- **A1 equivalent or no difference**: at 9 the split doesn't matter on these paths (within what 15 scenes show), so the
+  2-chunk rule costs nothing there and stays the one recommendation, with "no gain over `sink_window` 9 on
+  out-and-back paths" attached unless A2 or A3 is shown.
+- Each B row that is **shown** in the 5-scene direction upgrades that stage's row from "direction" to "shown on held-out
+  scenes"; one **shown** the other way withdraws it. B4 "equivalent" makes 1+2+14 ≈ 1+4+12 at 17 a result rather than a
+  failed test.
+- 10 comparisons, no multiplicity correction (as in every stage; at 5% about one in 20 null rows would read "shown").
+- Reported, not part of the rule: all 20 scenes; 101 and 160 vs the other 13 (post hoc, they are the loop-like
+  ones); 18-240 and by segment (1-40 / 41-140 / 141-240); eq. `sink_window` budget; ÷ seed spread; the 5 old scenes'
+  1+6+2 and 1+3+5 rows; the slot table; cost.
+
+**Runs.** 280 runs in 16 shards over the whole experiment (`--shard I/16`; the 45 runs already done are skipped and spread
+evenly over the shards), each after `tests/test_kv_swap_matrixgame.py`, then one scoring job (`evaluate.py --scorers
+fidelity` with `--ref-root runs/rq2_sweep` and `--ref-root runs/rq3_retention_oab`, each also with `--ref-seed 0`; a run
+whose reference isn't under a root is skipped there).

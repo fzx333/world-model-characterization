@@ -354,11 +354,13 @@ Results so far (all three models, B200):
 
 In progress:
 - H100 (CS cluster): upstream demo + parity test queued as of 2026-10-21, not yet run there.
+- RQ3 phase B stage 15, Matrix-Game: 15 more out-and-back scenes (`rq3_oab_*`, held out; their `full` / `sink_window`
+  sessions in `rq3_retention_oab`) with every stage 11-14 arm, plus 1+6+2 / 1+3+5 at 9 on all 20 (280 runs, ~18 B200-h);
+  decision rule fixed ([rq3](results/rq3.md#phase-b-stage-15-15-more-out-and-back-scenes-and-the-window-side-of-the-split-at-9-matrix-game-b200-2026-11-24))
 
 TODO (stubs raise `NotImplementedError`):
 - RQ3 phase B, next ([candidates](results/rq3.md#phase-b-stage-14-the-2-chunk-window-rule-at-budgets-9-and-33-out-and-back-scenes-and-loops-matrix-game-b200-2026-11-24)):
-  more out-and-back scenes (stages 11-14 all hit the 5-scene limit; now the deciding question at budget 9); the window at 9 on
-  the out-and-back scenes (1+6+2 / 1+3+5 vs 1+4+4) if more scenes confirm 1+4+4 > 1+2+6; a path that never revisits (needs new `full` references); per-scene draws at budget 9 readmit (the stage 8 R3 baseline at 9 is still shared schedules); LingBot only at
+  ~~more out-and-back scenes~~ and the window at 9 there (stage 15, running); a path that never revisits (needs new `full` references); per-scene draws at budget 9 readmit (the stage 8 R3 baseline at 9 is still shared schedules); LingBot only at
   budget 17. Pre-/post-run tools: `scripts/rq3/`
 - Third-person (orbit) camera paths for WBench cases
 - `eval/wbench_metrics.py` (WBench needs SAM2 / MegaSAM / Depth-Anything weights and a VLM API

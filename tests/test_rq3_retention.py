@@ -110,3 +110,41 @@ def test_stage14_two_chunk_window_rule_at_9_and_33_gets_its_own_kinds_and_rule_r
         assert len({r.KIND_STYLE[k][1] for k in kinds}) == len(kinds)
     readmit9 = ["view_overlap readmit", "random readmit", "random2 readmit", "even readmit", "stratified readmit"]
     assert r._kind_style("gap_scene_k6")[1] not in {r._kind_style(k)[1] for k in readmit9}
+
+
+def test_stage15_window_side_at_9_gets_its_own_kinds_and_rule_rows():
+    # RQ3 stage 15: 1+6+2 and 1+3+5 at budget 9 (out-and-back scenes) are kinds of their own, paired with 1+4+4, 1+2+6,
+    # each other and sink_window 9 / 17
+    row = lambda w, k: pd.Series({"policy_name": "coverage", "policy_spread": "gap", "policy_per_scene": True,
+                                  "policy_window": w, "policy_k": k, "model": "matrixgame"})
+    assert [r.label(row(w, k)) for w, k in ((6, 2), (3, 5))] == ["gap_scene_k2", "gap_scene_k5"]
+    assert {r.budget(row(w, k)) for w, k in ((6, 2), (3, 5))} == {9}
+    rng = np.random.default_rng(0)
+    arms = [("sink_window", 9), ("sink_window", 17), ("gap_scene", 9), ("gap_scene_k6", 9), ("gap_scene_k2", 9),
+            ("gap_scene_k5", 9)]
+    sm = pd.DataFrame([{"model": "matrixgame", "kind": k, "budget": b, "workload": f"rq3_oab_{s}",
+                        "lpips": rng.uniform(0.3, 0.6)} for k, b in arms for s in range(15)])
+    got = {(a, b) for a, b in r.pairs(sm, "t")[["a", "b"]].itertuples(index=False)}
+    assert {("gap_scene_k6 9", "gap_scene 9"), ("gap_scene 9", "sink_window 9"),                      # the rule rows
+            ("gap_scene_k2 9", "sink_window 9"), ("gap_scene_k5 9", "gap_scene 9"), ("gap_scene_k2 9", "gap_scene 9"),
+            ("gap_scene_k6 9", "gap_scene_k5 9"), ("gap_scene_k6 9", "gap_scene_k2 9"), ("gap_scene_k5 9", "gap_scene_k2 9"),
+            ("gap_scene_k2 9", "sink_window 17")} <= got
+    at9 = ["gap_scene", "gap_scene_k6", "gap_scene_k2", "gap_scene_k5"]     # irreversible kinds at 9 on the oab scenes
+    assert len({r.KIND_STYLE[k][1] for k in at9}) == len(at9)
+    markers = [m for m, _, _ in r.KIND_STYLE.values()]
+    assert markers.count("1") == markers.count("2") == 1                   # markers of their own
+
+
+def test_workload_sets_of_several_prefixes_and_complete_policies():
+    # stage 15: the 20 out-and-back scenes are two prefixes; only policies run on every scene of a model are kept
+    assert r.prefixes("rq2_oab") == ("rq2_oab",) and r.prefixes(["rq2_oab", "rq3_oab"]) == ("rq2_oab", "rq3_oab")
+    assert r.set_name(["rq2_oab", "rq3_oab"]) == "out-and-back scenes" and r.set_name("rq2_loop") == "loops"
+    f = pd.DataFrame({"model": "matrixgame", "mode": "clean", "chunk": 0, "lpips": 0.1, "policy_name": "sink_window",
+                      "policy_window": 8, "workload": ["rq2_oab_83", "rq3_oab_70", "rq2_loop_5"],
+                      "policy": "sink_window-sink1-window8"})
+    assert set(r.prepare(f, ["rq2_oab", "rq3_oab"]).workload) == {"rq2_oab_83", "rq3_oab_70"}
+    assert r.prepare(f, "rq2_oab", models=["lingbot"]).empty
+    g = pd.DataFrame({"model": ["m"] * 5 + ["l"] * 2, "workload": ["a", "b", "a", "b", "a", "a", "a"],
+                      "policy": ["p", "p", "q", "q", "r", "p", "q"]})
+    kept = r.complete_policies(g)
+    assert set(kept[kept.model == "m"].policy) == {"p", "q"} and set(kept[kept.model == "l"].policy) == {"p", "q"}

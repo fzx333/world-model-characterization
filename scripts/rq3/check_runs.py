@@ -19,7 +19,9 @@ the out-and-back scenes (stage 11), by leg segment instead of lap and with a t C
     python scripts/rq3/check_runs.py --runs runs/rq3_retention_oab --workloads rq2_oab --late-from 141 \\
         --segments 1,41,141 --ci t --pair "gap_scene:9-sink_window:9"
 
-Used for the starred rows and by-lap / by-segment means of stages 8-11 in docs/results/rq3.md.
+All 20 out-and-back scenes (stage 15): `--workloads rq2_oab,rq3_oab`; the 15 new ones: `--workloads rq3_oab`.
+
+Used for the starred rows and by-lap / by-segment means of stages 8-15 in docs/results/rq3.md.
 """
 
 from __future__ import annotations
@@ -40,13 +42,13 @@ from load import load_fidelity, load_traces  # noqa: E402
 from simulate_kept import simulate  # noqa: E402
 
 
-def fidelity(runs: Path, baseline: Path, model: str, workloads: str = "rq2_loop") -> pd.DataFrame:
+def fidelity(runs: Path, baseline: Path, model: str, workloads: str | list[str] = "rq2_loop") -> pd.DataFrame:
     base, new = load_fidelity(baseline), load_fidelity(runs)
     new, _ = r.split_repeats(new, base)
     f = pd.concat([base, new], ignore_index=True)
     f = f[(f.ref_seed == f.seed) & (f.ref_policy == f.model.map(r.REF_POLICY))]
-    f = r.common_chunks(r.prepare(f, workloads))
-    return f[f.model == model]
+    f = r.common_chunks(r.complete_policies(r.prepare(f, workloads, [model])))
+    return f
 
 
 def pairs(f: pd.DataFrame, specs: list[str], late_from: int, common_from: int, lap: int,
@@ -115,12 +117,12 @@ def main() -> None:
     ap.add_argument("--common-from", type=int, default=18)
     ap.add_argument("--lap", type=int, default=20)
     ap.add_argument("--segments", default=None, help="comma-separated segment starts instead of laps, e.g. 1,41,141")
-    ap.add_argument("--workloads", default="rq2_loop", help="workload name prefix of the set")
+    ap.add_argument("--workloads", default="rq2_loop", help="workload name prefix(es) of the set, comma-separated")
     ap.add_argument("--ci", choices=["boot", "t"], default="boot")
     args = ap.parse_args()
     if args.pair:
         segments = [int(x) for x in args.segments.split(",")] if args.segments else None
-        pairs(fidelity(args.runs, args.baseline_runs, args.model, args.workloads), args.pair, args.late_from,
+        pairs(fidelity(args.runs, args.baseline_runs, args.model, args.workloads.split(",")), args.pair, args.late_from,
               args.common_from, args.lap, segments, args.ci)
     if args.trace_policy:
         traces(args.runs, args.trace_policy)

@@ -64,7 +64,8 @@ whose window and k differ (another split of the same budget, stage 10) is its ow
 scenes) `gap_scene_k4` is 1+12+4, `gap_scene_k12` 1+4+12 (`gap_scene` 17 stays 1+8+8); stage 13 adds `gap_scene_k14`
 1+2+14 and `gap_scene_k15` 1+1+15 (and runs 1+4+12, 1+1+15 on the loops too); stage 14 runs the 2-chunk-window rule
 at the other budgets, `gap_scene_k6` 1+2+6 (`gap_scene` 9 stays 1+4+4) and `gap_scene_k30` 1+2+30 (the only phase B
-kind at 33; there the common window's chunks 18-33 precede its first eviction), on both sets. The fourth
+kind at 33; there the common window's chunks 18-33 precede its first eviction), on both sets; stage 15 the window side
+of the split at 9 on the out-and-back scenes, `gap_scene_k2` 1+6+2 and `gap_scene_k5` 1+3+5. The fourth
 figure row is re-admission kinds minus `random readmit`, or minus `random_scene readmit` where that is the random arm.
 Re-admission runs (policy `readmit: true`, stage 2) are their own
 kinds, e.g. "random readmit", paired with `sink_window`, each other, and their irreversible counterpart at the
@@ -81,6 +82,13 @@ paths without laps (same-pose chunks >= 16 chunks back, so short back-and-forth 
 don't count). `ci`: `boot` (percentile bootstrap over scenes, default) or `t` (Student t over scenes, for small
 scene counts, where the bootstrap interval is too narrow: with 5 scenes it excludes 0 whenever 5/5 agree in sign).
 With the defaults, every loop CSV is byte-identical to before.
+
+More scenes (stage 15): `workloads` may be a list of prefixes, e.g. `[rq2_oab, rq3_oab]` = the 5 rq2 out-and-back
+scenes plus 15 new ones (`configs/workloads/rq3_oab.yaml`) whose `full` / `sink_window` / `native` sessions are in
+`runs` (the experiment restricts those policies to the new scenes), not in `baseline_runs`. `models` limits the
+models (Matrix-Game only there: LingBot has only the 5 rq2 scenes). Only policies run on every scene a model has in the
+set are analysed (`complete_policies`), so each model's rows are over one scene set; on every earlier set this drops
+nothing.
 """
 
 from __future__ import annotations
@@ -104,8 +112,8 @@ from wmh.workloads.schema import Workload
 
 MODELS = ["lingbot", "matrixgame"]
 _KINDS = ["view_overlap", "even", "stratified", "gap", "gap_scene_k1", "gap_scene_k3", "gap_scene_k4", "gap_scene_k6",
-          "gap_scene_k30", "gap_scene_k15", "gap_scene_k14", "gap_scene_k12", "gap_scene", "random", "random2",
-          "random_scene"]   # pair order: a - b for a listed before b
+          "gap_scene_k30", "gap_scene_k15", "gap_scene_k14", "gap_scene_k12", "gap_scene_k5", "gap_scene_k2", "gap_scene",
+          "random", "random2", "random_scene"]   # pair order: a - b for a listed before b
 PHASE_B = _KINDS + [f"{k} readmit" for k in _KINDS]
 GAP = [k for k in _KINDS if k.startswith("gap")]    # the irreversible spread rule, every split
 # row 2 marker and x nudge (log axis), row 3-4 dash per kind (re-admission: hollow marker, ink line)
@@ -120,12 +128,14 @@ KIND_STYLE = {"view_overlap": ("D", 1.06, "-"), "random": ("s", 1 / 1.06, (0, (3
               # stage 13 (budget 17): the minimal-window end, nudges free at 17 on both workload sets
               "gap_scene_k14": ("p", 1.32, (0, (3, 1, 1, 1, 1, 1))), "gap_scene_k15": ("d", 1 / 1.32, (0, (2, 2))),
               # stage 14: the 2-chunk-window rule at 9 and 33, nudges free at those budgets on both workload sets
-              "gap_scene_k6": ("x", 1.5, (0, (5, 1, 1, 1, 1, 1, 1, 1))), "gap_scene_k30": ("+", 1.32, (0, (5, 1)))}
+              "gap_scene_k6": ("x", 1.5, (0, (5, 1, 1, 1, 1, 1, 1, 1))), "gap_scene_k30": ("+", 1.32, (0, (5, 1))),
+              # stage 15 (budget 9, out-and-back scenes): the window side of the split, thin "tri" markers of their own
+              "gap_scene_k2": ("1", 1.19, (0, (2, 1, 2, 1, 6, 1))), "gap_scene_k5": ("2", 1 / 1.19, (0, (1, 1, 1, 4)))}
 NUDGE_READMIT = 1.07    # extra x nudge for re-admission markers
 LAP = 20   # chunks per lap on the rq2 loops (a still chunk + 3 laps = 61)
 N_CHUNKS = 61
 BOOT = 2000
-SETS = {"rq2_loop": "loops", "rq2_oab": "out-and-back scenes"}   # workload prefix -> figure title
+SETS = {"rq2_loop": "loops", "rq2_oab": "out-and-back scenes", "rq3_oab": "out-and-back scenes"}   # prefix -> title
 SAME_POSE_MIN_GAP = 16    # slot table without laps: long-gap revisits only (RQ2's long gaps; short ones sit in the window)
 # Student t 0.975 quantiles by degrees of freedom (no scipy in the analysis env); normal beyond 30
 T975 = dict(enumerate([np.nan, 12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228, 2.201, 2.179,
@@ -208,14 +218,33 @@ def interval(x: np.ndarray, ci: str = "boot") -> tuple[float, float]:
     return {"boot": boot_ci, "t": t_ci}[ci](x)
 
 
-def prepare(f: pd.DataFrame, workloads: str = "rq2_loop") -> pd.DataFrame:
-    f = f[f.model.isin(MODELS) & f.workload.str.startswith(workloads) & (f["mode"] == "clean")].copy()
+def prefixes(workloads: str | list[str]) -> tuple[str, ...]:
+    """A workload set: one name prefix or a list of them (stage 15: `[rq2_oab, rq3_oab]`, all 20 out-and-back scenes)."""
+    return (workloads,) if isinstance(workloads, str) else tuple(workloads)
+
+
+def set_name(workloads: str | list[str]) -> str:
+    return " + ".join(dict.fromkeys(SETS.get(w, w) for w in prefixes(workloads)))
+
+
+def prepare(f: pd.DataFrame, workloads: str | list[str] = "rq2_loop", models: list[str] = MODELS) -> pd.DataFrame:
+    f = f[f.model.isin(models) & f.workload.str.startswith(prefixes(workloads)) & (f["mode"] == "clean")].copy()
     if f.empty:
         return f
     runs = f.drop_duplicates("policy").set_index("policy")
     f["budget"] = f.policy.map({p: budget(r) for p, r in zip(runs.index, runs.itertuples())})
     f["kind"] = f.policy.map({p: label(r) for p, r in zip(runs.index, runs.itertuples())})
     return f
+
+
+def complete_policies(f: pd.DataFrame) -> pd.DataFrame:
+    """Only the policies run on every scene the model has in the set, so every summary row and paired difference of
+    a model is over the same scenes (stage 15: the rq2_sweep budgets exist for 5 of the 20 out-and-back scenes in
+    `baseline_runs`, the other 15 come with the runs; a set still being run shows only its finished policies)."""
+    if f.empty:
+        return f
+    n = f.groupby("model").workload.transform("nunique")
+    return f[f.groupby(["model", "policy"]).workload.transform("nunique") == n]
 
 
 def common_chunks(f: pd.DataFrame) -> pd.DataFrame:
@@ -339,8 +368,8 @@ def regression_table(reg: pd.DataFrame) -> pd.DataFrame:
         identical=("psnr", lambda p: float(np.isinf(p).mean())), psnr_min=("psnr", "min")).reset_index()
 
 
-def _trace_kinds(t: pd.DataFrame, workloads: str = "rq2_loop") -> pd.DataFrame:
-    t = t[t.model.isin(MODELS) & t.workload.str.startswith(workloads) & (t["mode"] == "clean")].copy()
+def _trace_kinds(t: pd.DataFrame, workloads: str | list[str] = "rq2_loop", models: list[str] = MODELS) -> pd.DataFrame:
+    t = t[t.model.isin(models) & t.workload.str.startswith(prefixes(workloads)) & (t["mode"] == "clean")].copy()
     runs = t.drop_duplicates("policy").set_index("policy")
     t["budget"] = t.policy.map({p: budget(r) for p, r in zip(runs.index, runs.itertuples())})
     t["kind"] = t.policy.map({p: label(r) for p, r in zip(runs.index, runs.itertuples())})
@@ -451,12 +480,12 @@ def floor_table(root: Path) -> pd.DataFrame:
                                   psnr_min=("psnr", "min")).reset_index()
 
 
-def ceiling_rows(f: pd.DataFrame, workloads: str = "rq2_loop") -> pd.DataFrame:
+def ceiling_rows(f: pd.DataFrame, workloads: str | list[str] = "rq2_loop", models: list[str] = MODELS) -> pd.DataFrame:
     """The ceiling runs' fidelity rows: the reference policy with another seed, scored against the
     reference's own seed (an independent session). The workload set, clean."""
     ref = f.model.map(REF_POLICY)
     return f[(f.policy == ref) & (f.ref_policy == ref) & (f.ref_seed != f.seed) & (f["mode"] == "clean")
-             & f.workload.str.startswith(workloads)]
+             & f.workload.str.startswith(prefixes(workloads)) & f.model.isin(models)]
 
 
 def ceiling_table(c: pd.DataFrame, first: int, last: int = N_CHUNKS - 1, ci: str = "boot") -> pd.DataFrame:
@@ -585,7 +614,8 @@ def plot(f: pd.DataFrame, summ: pd.DataFrame, floor: pd.DataFrame, ceil: pd.Data
              "gap_scene_k1": "same, 1 spread slot (1+3+1)", "gap_scene_k3": "same, 3 spread slots (1+1+3)",
              "gap_scene_k4": "same, 4 spread slots (1+12+4)", "gap_scene_k12": "same, 12 spread slots (1+4+12)",
              "gap_scene_k14": "same, 14 spread slots (1+2+14)", "gap_scene_k15": "same, 15 spread slots (1+1+15)",
-             "gap_scene_k6": "same, 6 spread slots (1+2+6)", "gap_scene_k30": "same, 30 spread slots (1+2+30)"}
+             "gap_scene_k6": "same, 6 spread slots (1+2+6)", "gap_scene_k30": "same, 30 spread slots (1+2+30)",
+             "gap_scene_k2": "same, 2 spread slots (1+6+2)", "gap_scene_k5": "same, 5 spread slots (1+3+5)"}
     handles = [plt.Line2D([], [], color=TEXT, **LINE)]
     labels = ["sink_window (darker = more chunks kept)"]
     for k in kinds:
@@ -604,8 +634,9 @@ def plot(f: pd.DataFrame, summ: pd.DataFrame, floor: pd.DataFrame, ceil: pd.Data
 
 
 def make(runs: Path, out: Path, baseline_runs: str | None = None, floor_runs: str = "runs/rq3_attention",
-         common_from: int = 18, late_from: int = 45, onset_lpips: float = 0.02, workloads: str = "rq2_loop",
-         lap: int | None = LAP, ci: str = "boot") -> list[Path]:
+         common_from: int = 18, late_from: int = 45, onset_lpips: float = 0.02,
+         workloads: str | list[str] = "rq2_loop", lap: int | None = LAP, ci: str = "boot",
+         models: list[str] = MODELS) -> list[Path]:
     runs = _abs(runs)
     load = lambda r: load_fidelity(r) if r.exists() else pd.DataFrame()
     new = load(runs)
@@ -614,9 +645,9 @@ def make(runs: Path, out: Path, baseline_runs: str | None = None, floor_runs: st
     f = pd.concat([base, new], ignore_index=True)
     if f.empty:
         return []
-    ceil = ceiling_rows(f, workloads)
+    ceil = ceiling_rows(f, workloads, models)
     f = f[(f.ref_seed == f.seed) & (f.ref_policy == f.model.map(REF_POLICY))]    # same-seed reference only
-    f = common_chunks(prepare(f, workloads))
+    f = common_chunks(complete_policies(prepare(f, workloads, models)))
     ceil = common_chunks(ceil)
     if f.empty:
         return []
@@ -644,7 +675,7 @@ def make(runs: Path, out: Path, baseline_runs: str | None = None, floor_runs: st
                     ignore_index=True) if f.kind.isin(readmit_kinds).sum() else pd.DataFrame())
     cr = cr if len(cr) and (cr.kind != "view_overlap readmit").any() else pd.DataFrame()   # only with coverage runs
     t = load_traces(runs) if runs.exists() else pd.DataFrame()
-    t = _trace_kinds(t, workloads) if len(t) else t
+    t = _trace_kinds(t, workloads, models) if len(t) else t
     slots = slots_table(t, late_from, lap) if "ctx_chunks" in t else pd.DataFrame()
     cost = cost_table(t) if len(t) else pd.DataFrame()
     out.mkdir(parents=True, exist_ok=True)
@@ -657,7 +688,7 @@ def make(runs: Path, out: Path, baseline_runs: str | None = None, floor_runs: st
             written.append(out / name)
     gpu = f.gpu.mode().iloc[0] if f.gpu.notna().any() else "?"
     late = f"{late_from}-{last}"
-    scenes = f"{f.workload.nunique()} {SETS.get(workloads, workloads)}"
+    scenes = f"{f.workload.nunique()} {set_name(workloads)}"
     written.append(plot(f, summ[summ.chunks == late], floor, ceil,
                         ceil_t[ceil_t.chunks == late] if len(ceil_t) else ceil_t, cd, cr, common_from, late_from,
                         f"RQ3 phase B · fidelity to the full-history session ({gpu}, {scenes})", out / "fidelity.png",
@@ -673,12 +704,14 @@ def main() -> None:
     ap.add_argument("--floor-runs", default="runs/rq3_attention")
     ap.add_argument("--common-from", type=int, default=18)
     ap.add_argument("--late-from", type=int, default=45)
-    ap.add_argument("--workloads", default="rq2_loop", help="workload name prefix of the set analysed")
+    ap.add_argument("--workloads", default="rq2_loop", help="workload name prefix(es) of the set analysed, comma-separated")
+    ap.add_argument("--models", default=",".join(MODELS), help="models, comma-separated")
     ap.add_argument("--lap", type=int, default=LAP, help="chunks per lap; 0 = no laps (revisit-pair columns)")
     ap.add_argument("--ci", choices=["boot", "t"], default="boot")
     args = ap.parse_args()
     for f in make(args.root, args.out, baseline_runs=args.baseline_runs, floor_runs=args.floor_runs,
-                  common_from=args.common_from, late_from=args.late_from, workloads=args.workloads,
+                  common_from=args.common_from, late_from=args.late_from, workloads=args.workloads.split(","),
+                  models=args.models.split(","),
                   lap=args.lap or None, ci=args.ci):
         print(f"wrote {f}")
 
