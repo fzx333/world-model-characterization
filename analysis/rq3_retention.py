@@ -112,8 +112,9 @@ KIND_STYLE = {"view_overlap": ("D", 1.06, "-"), "random": ("s", 1 / 1.06, (0, (3
               "random2": ("X", 1 / 1.32, (0, (7, 2))), "random_scene": ("P", 1.32, (0, (2, 1, 2, 3))),
               "gap": ("h", 1 / 1.19, (0, (6, 1.5, 1, 1.5, 1, 1.5))), "gap_scene": ("*", 1 / 1.5, (0, (4, 1, 1, 1))),
               "gap_scene_k1": ("<", 1.19, (0, (1, 3))), "gap_scene_k3": (">", 1.5, (0, (8, 2, 2, 2))),
-              # stage 12 (budget 17): "<" / ">" = window-heavy / spread-heavy split, as at 5
-              "gap_scene_k4": ("<", 1.19, (0, (1, 3))), "gap_scene_k12": (">", 1.5, (0, (8, 2, 2, 2))),
+              # stage 12 (budget 17): "<" = window-heavy split, as at 5; 1+4+12 has its own style since stage 13 runs it
+              # on the loops, next to 1+1+3
+              "gap_scene_k4": ("<", 1.19, (0, (1, 3))), "gap_scene_k12": ("8", 1.5, (0, (6, 2, 2, 2, 2, 2))),
               # stage 13 (budget 17): the minimal-window end, nudges free at 17 on both workload sets
               "gap_scene_k14": ("p", 1.32, (0, (3, 1, 1, 1, 1, 1))), "gap_scene_k15": ("d", 1 / 1.32, (0, (2, 2)))}
 NUDGE_READMIT = 1.07    # extra x nudge for re-admission markers
