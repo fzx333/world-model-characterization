@@ -1,7 +1,7 @@
 {
-  "fingerprint": "4639ae65cdae9308049978bb7804b03611feee66f141a8682725b51da65ba121",
-  "built_at": "2026-11-25T01:18:25+00:00",
-  "git_commit": "52d0a46",
+  "fingerprint": "f85d4d8780075a1ee05387bfce78a2dfe661fd1165a349e7cf673d292edbe64e",
+  "built_at": "2026-11-25T03:05:14+00:00",
+  "git_commit": "c56bed2",
   "script": "rq3_retention",
   "runs": [
     "matrixgame/rq2_loop_102/coverage-k1-per_sceneTrue-sink1-spreadgap-window3/clean-seed0",
@@ -497,6 +497,7 @@
     "fidelity_regression.csv",
     "retention_slots.csv",
     "retention_cost.csv",
+    "fidelity_window.csv",
     "fidelity.png"
   ]
 }

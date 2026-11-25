@@ -73,6 +73,34 @@ figures:
       lap: null
       ci: t
 
+  - name: rq3_retention_oab15_2s
+    script: rq3_retention        # phase B stage 16: the 15 new scenes at budget 9, seeds 0 and 1 (each scored against full of its seed)
+    runs: runs/rq3_retention_oab # only the policies with both seeds in every scene: the split curve at 9 (the decision set)
+    out: figures/rq3_retention_oab15_2s
+    options:
+      baseline_runs: runs/rq2_sweep
+      floor_runs: runs/rq3_attention
+      workloads: rq3_oab
+      models: [matrixgame]
+      seeds: [0, 1]
+      late_from: 141
+      lap: null
+      ci: t
+
+  - name: rq3_retention_oab15_s1
+    script: rq3_retention        # phase B stage 16: seed 1 alone (A5 / A6, picked after seeing seed 0, are decided here)
+    runs: runs/rq3_retention_oab
+    out: figures/rq3_retention_oab15_s1
+    options:
+      baseline_runs: runs/rq2_sweep
+      floor_runs: runs/rq3_attention
+      workloads: rq3_oab
+      models: [matrixgame]
+      seeds: [1]
+      late_from: 141
+      lap: null
+      ci: t
+
   - name: rq3_retention_oab20
     script: rq3_retention        # phase B stage 15: all 20 out-and-back scenes (the 5 rq2 ones + the 15 new ones)
     runs: runs/rq3_retention_oab

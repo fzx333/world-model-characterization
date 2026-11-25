@@ -82,16 +82,17 @@ def test_repeated_filter_key_is_or():
 
 def test_rq3_retention_oab_experiment():
     # RQ3 stage 11: the per-scene spread rule at 9 and 17 on the 5 out-and-back scenes, plus the seed-1 ceiling;
-    # stage 15: every arm on 15 more scenes, whose rq2_sweep-style sessions (full seed 0, native, sink_window) run here
+    # stage 15: every arm on 15 more scenes, whose rq2_sweep-style sessions (full seed 0, native, sink_window) run here;
+    # stage 16: seed 1 of the five points at budget 9 on the new scenes
     specs = expand_experiment(CONFIG_ROOT / "experiments" / "rq3_retention_oab.yaml")
     old = {f"rq2_oab_{c}" for c in (83, 103, 141, 151, 168)}
     new = {f"rq3_oab_{c}" for c in (70, 71, 97, 99, 101, 146, 149, 158, 160, 165, 169, 171, 175, 176, 178)}
-    assert len(specs) == 11 * 20 + 7 * 15 and len({s.run_id for s in specs}) == len(specs)
+    assert len(specs) == 11 * 20 + 7 * 15 + 5 * 15 and len({s.run_id for s in specs}) == len(specs)
     assert {s.workload_name for s in specs} == old | new
     full = filter_specs(specs, ["policy=full"])
     assert sorted((s.seed, s.workload_name in new) for s in full) == [(0, True)] * 15 + [(1, False)] * 5 + [(1, True)] * 15
     for tag in ("coverage-k4-per_sceneTrue-sink1-spreadgap-window4", "coverage-k8-per_sceneTrue-sink1-spreadgap-window8"):
-        assert len(filter_specs(specs, [f"policy={tag}"])) == 20    # same tags as the loop runs of stage 8
+        assert len(filter_specs(specs, [f"policy={tag}", "seed=0"])) == 20    # same tags as the loop runs of stage 8
     stage12 = filter_specs(specs, ["policy=coverage-k4-per_sceneTrue-sink1-spreadgap-window12",    # 1+12+4
                                    "policy=coverage-k12-per_sceneTrue-sink1-spreadgap-window4"])   # 1+4+12
     assert len(stage12) == 2 * 20 and {s.seed for s in stage12} == {0}
@@ -99,13 +100,18 @@ def test_rq3_retention_oab_experiment():
                                    "policy=coverage-k15-per_sceneTrue-sink1-spreadgap-window1"])   # 1+1+15
     assert len(stage13) == 2 * 20 and {s.seed for s in stage13} == {0}
     stage14 = filter_specs(specs, ["policy=coverage-k6-per_sceneTrue-sink1-spreadgap-window2",     # 1+2+6
-                                   "policy=coverage-k30-per_sceneTrue-sink1-spreadgap-window2"])   # 1+2+30
-    assert len(stage14) == 2 * 20 and {s.seed for s in stage14} == {0}
+                                   "policy=coverage-k30-per_sceneTrue-sink1-spreadgap-window2", "seed=0"])   # 1+2+30
+    assert len(stage14) == 2 * 20
     stage15 = filter_specs(specs, ["policy=coverage-k2-per_sceneTrue-sink1-spreadgap-window6",     # 1+6+2
-                                   "policy=coverage-k5-per_sceneTrue-sink1-spreadgap-window3"])    # 1+3+5
-    assert len(stage15) == 2 * 20 and {s.seed for s in stage15} == {0}
+                                   "policy=coverage-k5-per_sceneTrue-sink1-spreadgap-window3", "seed=0"])    # 1+3+5
+    assert len(stage15) == 2 * 20
+    # stage 16: seed 1 at 9 on the new scenes only, the same five tags as the seed-0 split curve at 9
+    at9 = {"sink_window-sink1-window8", *(f"coverage-k{k}-per_sceneTrue-sink1-spreadgap-window{8 - k}" for k in (2, 4, 5, 6))}
+    seed1 = [s for s in specs if s.seed == 1 and s.policy["name"] != "full"]
+    assert len(seed1) == 5 * 15 and {s.policy_tag for s in seed1} == at9 and {s.workload_name for s in seed1} == new
+    assert all(len(filter_specs(specs, [f"policy={t}", "seed=0"])) == (15 if t.startswith("sink") else 20) for t in at9)
     # the new scenes' baselines carry rq2_sweep's tags, on the new scenes only
     sweep = filter_specs(expand_experiment(CONFIG_ROOT / "experiments" / "rq2_sweep.yaml"), ["model=matrixgame"])
-    base = [s for s in specs if s.policy["name"] in ("native", "sink_window") or (s.policy["name"] == "full" and s.seed == 0)]
+    base = [s for s in specs if s.seed == 0 and s.policy["name"] in ("native", "sink_window", "full")]
     assert {s.workload_name for s in base} == new and len(base) == 7 * 15
     assert {s.policy_tag for s in base} == {s.policy_tag for s in sweep}

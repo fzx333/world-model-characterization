@@ -2885,3 +2885,92 @@ chunk 375-381 ms), 17 → 10.88 GiB (492-507 ms), 33 → 20.55 GiB (1+2+30 730 m
   - the window at 33 (1+4+28, 1+8+24 vs 1+2+30; the 2-chunk window was never tested against other splits there);
   - a path that never revisits (needs new workloads and `full` references); LingBot at 17 with 1+2+14; quality metrics (not
     fidelity) for the recommended rule.
+
+## Phase B stage 16: a second seed at budget 9, the 15 new out-and-back scenes, Matrix-Game (B200, 2026-11-24)
+
+**Question.** Stage 15 left budget 9 unresolved on the out-and-back paths. No split was told apart from `sink_window` 9 or
+from another split. The paired differences at 9 had a scene SD of 0.07-0.12, against mean effects of 0.01-0.04, and with one
+seed per arm that scatter can't be split into seed noise and a real scene effect. This stage runs the five points of the
+split curve at 9 again with session seed 1, on the same 15 scenes, and asks:
+- **How much of the per-scene scatter at 9 is seed noise?** If most of it is, averaging seeds narrows the CIs. If most of it
+  is scene effect, the best split at 9 depends on the scene, and more seeds won't change the mean.
+- **With two seeds per scene, do A1-A4 of stage 15 resolve?** And do stage 15's two post hoc readings at 9 (a longer window
+  is better; 1+6+2 beats 1+2+6) hold on a fresh noise draw?
+
+**Arms** (`configs/experiments/rq3_retention_oab.yaml`, 75 new runs, all seed 1, clean, the 15 `rq3_oab_*` scenes):
+`sink_window` 1+8 and `coverage gap per_scene` 1+6+2, 1+4+4, 1+3+5, 1+2+6 (the same tags as the seed-0 runs). Each run is
+scored against `full` seed 1 of its scene, which stage 15 already ran as the ceiling. That is the default same-seed
+reference, so one scoring pass does it (`evaluate.py runs/rq3_retention_oab --scorers fidelity --ref-root
+runs/rq3_retention_oab`). With the same seed, an arm and its reference draw the same noise, as at seed 0. Seed 1 also reseeds
+the per-scene tie-break RNG of `gap` (`policy_rng(seed, workload)`), so a second seed is a second draw of the whole session,
+schedule included. Coverage is unchanged (simulated, chunks 141-240: `dist_to_kept_mean` 16.5 / 10.2 / 8.32 / 7.29 vs 16.4 /
+10.1 / 8.32 / 7.28 at seed 0; same-pose ±2 23% / 31% / 35% / 40%). But in a given scene the seed-0 and seed-1 kept sets differ
+at 93-96% of chunks and share 37% (1+2+6) to 78% (1+6+2) of their chunks over 141-240, the window included.
+Cost estimate: stage 14's runs at 9 took ~2.5 min each plus ~6 min of load and VAE autotune per shard, so 75 runs in 8
+shards ≈ 30 min a shard, ~4 B200-h.
+
+**Analysis change.** `analysis/rq3_retention.py` takes `seeds` (default `[0]`: every earlier figure is byte-identical).
+With several seeds, a policy counts only if it has every (scene, seed) session; a seed with no runs leaves nothing rather than
+letting the other seed stand in. A scene's value is the mean over its seeds of the per-seed means, and CIs stay over scenes
+(df 14). Two new tables:
+- `fidelity_seeds.csv` (two or more seeds): per policy and per paired difference, the mean per seed, the seed mean with its
+  CI, and the split of one seed's per-scene scatter into `noise_sd` (within a scene, across seeds) and `scene_sd` (across
+  scenes of the seed mean, less its noise part). Also `noise_share` = noise var / (noise + scene var) and `seed_r`, the
+  correlation over scenes of the two seeds.
+- `fidelity_window.csv` (every set): per budget, the per-scene least-squares slope of LPIPS on window length over the
+  split curve (`sink_window` 1+w and the per-scene `gap` splits). On the seed-0 15-scene set it reproduces stage 15's post hoc
+  -0.008 [-0.019, +0.003], 10/15 (at 17, +0.010, 1/15 negative: there a longer window is worse, though the curve isn't linear).
+New figure entries: `rq3_retention_oab15_2s` (seeds 0 + 1, the five policies at 9: the decision set) and
+`rq3_retention_oab15_s1` (seed 1 alone). `check_runs.py --seeds` does the same, and checks traces per (scene, seed)
+session. Tests: the experiment (75 seed-1 runs, new scenes only, the five tags), `complete_policies` / `scene_means` with
+seeds, `seed_table` against a hand computation, `window_slopes`.
+
+**Prediction (before the runs).** At 9 every policy is at 1.7-1.9x the seed spread on the return: its frames have diverged
+from the reference about as far as an independent session would. Which split happens to drift less looks like chance, so most
+of the scatter of the *differences* should be seed noise, while the *levels* (LPIPS per scene, e.g. 70 high, 158 low) should
+be mostly scene. Guesses, chunks 141-240:
+- **Noise share of the 10 paired differences at 9: median ≈ 0.7 (0.5-0.9), `seed_r` ≈ 0.2.** For the levels: noise share ≈
+  0.3.
+- **Seed 1 alone:** the stage 15 means shrink toward 0, to about half (A1 ≈ +0.01, A2 ≈ +0.01, A3 ≈ -0.01, A4 ≈ 0).
+- **Two-seed:** A1 1+2+6 - 1+4+4 ≈ +0.015 (CI about ±0.035), A2 1+4+4 - `sink_window` 9 ≈ +0.01 (±0.045), A3 1+6+2 -
+  `sink_window` 9 ≈ -0.015 (±0.04), A4 1+3+5 - 1+4+4 ≈ +0.004 (±0.03). Expected readings: A1-A3 "no difference shown"; A4
+  borderline "equivalent".
+- **A5 slope on seed 1 ≈ -0.004 per window chunk (CI ±0.011), A6 1+6+2 - 1+2+6 on seed 1 ≈ -0.02 (±0.05):** neither shown.
+
+**Decision rule (fixed before the runs).** Decision set: the 15 new scenes, chunks 141-240, t 95% CI over scenes (df 14),
+the same readings as stage 15 (CI excludes 0: **shown**; else CI inside [-0.03, +0.03]: **equivalent**; else |mean| ≥ 0.02
+with ≥ 12/15 scenes on its side: **same direction, not shown**; else **no difference shown**).
+- **A1-A4, the stage 15 rows, on the two-seed mean per scene** (`figures/rq3_retention_oab15_2s/fidelity_pairs.csv`). They were
+  fixed before seed 0 ran, so seed 0 is fair data for them.
+  - **A1** 1+2+6 - 1+4+4 > 0;
+  - **A2** 1+4+4 - `sink_window` 9 < 0;
+  - **A3** 1+6+2 - `sink_window` 9 < 0;
+  - **A4** 1+3+5 - 1+4+4, either sign.
+- **A5-A6, stage 15's post hoc readings, on seed 1 alone** (`figures/rq3_retention_oab15_s1/`). They were picked after
+  seeing seed 0, so only the new draw can test them. The scenes are the same, so a pass generalizes over noise draws on
+  these 15 scenes, not over scenes.
+  - **A5** "at 9 a longer window is better": the window slope < 0 (`fidelity_window.csv`, budget 9);
+  - **A6** 1+6+2 - 1+2+6 < 0.
+- **S, the scatter split** (`figures/rq3_retention_oab15_2s/fidelity_seeds.csv`, 141-240): the median `noise_share` over the
+  10 paired differences among the five policies at 9.
+  - **S ≥ 0.5: seed noise.** The per-scene scatter at 9 is mostly a property of the draw, so a seed is worth about as much as
+    a scene. From `noise_sd` and `scene_sd`, report how many scenes × seeds a CI of ±0.02 would need. If 15 scenes × 4 seeds
+    or fewer would do, a third and fourth seed are the next step at 9. Otherwise, close budget 9 as "not told apart within the
+    two-seed CIs" and move on.
+  - **S < 0.5: scene effect.** Which split is best at 9 depends on the scene. The recommendation at 9 becomes "scene-dependent,
+    no single split", with the mean effects as stated, and more seeds are not worth running.
+
+Outcomes:
+- **A1 shown > 0**, or **A5 shown < 0** (with A1 not shown < 0): at 9 on these paths the window has to be longer than 2. Stage
+  14's "window grows as the budget shrinks" is back, and the recommendation becomes budget-dependent. A2 / A3 then say whether
+  any split beats `sink_window` 9.
+- **A1 shown < 0**: the 2-chunk rule holds at 9 too, i.e. it is budget-free on both path shapes.
+- **A1 equivalent or no difference, and A5 not shown**: stage 15's reading stands (the 2-chunk rule stays, no gain over
+  `sink_window` 9 on these paths), now with two seeds behind it. Stage 15's post hoc window trend is withdrawn if A5 is
+  not shown on seed 1.
+- **A2 or A3 shown < 0**: a split beats `sink_window` 9 on these paths, the first gain at 9 there.
+- **A6 shown < 0**: 1+6+2 is the split to use at 9 on these paths. Otherwise it was the largest of 10 pairs picked after
+  the fact.
+- 6 decision rows plus S, no multiplicity correction (as in every stage).
+- Reported, not part of the rule: seed 0 and seed 1 side by side per row; 18-240 and by segment; the per-scene table at 9
+  for both seeds; 101 and 160 vs the other 13; ÷ seed spread; the slot table per seed; cost.

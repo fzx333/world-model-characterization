@@ -148,3 +148,57 @@ def test_workload_sets_of_several_prefixes_and_complete_policies():
                       "policy": ["p", "p", "q", "q", "r", "p", "q"]})
     kept = r.complete_policies(g)
     assert set(kept[kept.model == "m"].policy) == {"p", "q"} and set(kept[kept.model == "l"].policy) == {"p", "q"}
+
+
+def test_seeds_complete_policies_and_scene_means():
+    # stage 16: a session is (scene, seed); with two seeds a policy needs both in every scene, and a scene's value is the
+    # mean of its per-seed means
+    g = pd.DataFrame({"model": "m", "workload": ["a", "a", "b", "b", "a", "b"], "seed": [0, 1, 0, 1, 0, 0],
+                      "policy": ["p", "p", "p", "p", "q", "q"]})
+    assert set(r.complete_policies(g).policy) == {"p"}
+    assert set(r.complete_policies(g[g.seed == 0]).policy) == {"p", "q"}
+    assert r.complete_policies(g[g.seed == 0], seeds=[0, 1]).empty      # seed 1 not run yet: nothing, not seed 0 alone
+    assert set(r.complete_policies(g, seeds=[0, 1]).policy) == {"p"}
+    f = pd.DataFrame({"model": "m", "kind": "k", "policy": "p", "budget": 9.0, "workload": "a",
+                      "seed": [0, 0, 0, 1], "chunk": [140, 141, 142, 141], "lpips": [9.0, 0.2, 0.4, 0.6]})
+    sm = r.scene_means(f, 141)
+    assert len(sm) == 1 and np.isclose(sm.lpips.iloc[0], (0.3 + 0.6) / 2)    # not the pooled (0.2 + 0.4 + 0.6) / 3
+
+
+def test_seed_table_splits_scatter_into_seed_noise_and_scene_effect():
+    rng = np.random.default_rng(1)
+    scene = rng.normal(0, 0.05, 15)
+    rows = []
+    for s in (0, 1):
+        noise = rng.normal(0, 0.08, 15)
+        for i in range(15):
+            for kind, v in (("sink_window", 0.5), ("gap_scene", 0.5 + scene[i] + noise[i])):
+                rows += [{"model": "matrixgame", "kind": kind, "budget": 9.0, "workload": f"w{i}", "seed": s,
+                          "chunk": c, "lpips": v} for c in (141, 142)]
+    t = r.seed_table(pd.DataFrame(rows), 141, "t")
+    d = t[(t.a == "gap_scene 9") & (t.b == "sink_window 9")].iloc[0]
+    x = pd.DataFrame(rows).query("kind == 'gap_scene' and chunk == 141").pivot(index="workload", columns="seed",
+                                                                               values="lpips") - 0.5
+    assert np.isclose(d["mean_seed0"], x[0].mean()) and np.isclose(d["mean"], x.mean(1).mean())
+    assert np.isclose(d.noise_sd ** 2, ((x[0] - x[1]) ** 2 / 2).mean())
+    assert np.isclose(d.scene_sd ** 2, max(x.mean(1).var() - d.noise_sd ** 2 / 2, 0))
+    assert np.isclose(d.noise_share, d.noise_sd ** 2 / (d.noise_sd ** 2 + d.scene_sd ** 2))
+    assert np.isclose(d.seed_r, np.corrcoef(x[0], x[1])[0, 1]) and d.a_closer == int((x.mean(1) < 0).sum())
+    assert (t.b == "").sum() == 2                                           # one level row per policy
+    assert r.seed_table(pd.DataFrame(rows).query("seed == 0"), 141).empty    # one seed: no table
+
+
+def test_window_slopes_over_the_split_curve():
+    # stage 16 A5: per scene, the slope of LPIPS on the window length over sink_window 1+8 and the gap splits at 9
+    assert [r.split_window(k, 9) for k in ("sink_window", "gap_scene_k2", "gap_scene", "gap_scene_k5", "gap_scene_k6")] \
+        == [8, 6, 4, 3, 2]
+    assert r.split_window("gap_scene", 17) == 8 and r.split_window("random_scene", 9) is None
+    assert r.split_window("gap_scene_k14", 17) == 2
+    w = {"sink_window": 8, "gap_scene_k2": 6, "gap_scene": 4, "gap_scene_k5": 3, "gap_scene_k6": 2}
+    sm = pd.DataFrame([{"model": "matrixgame", "kind": k, "budget": 9.0, "workload": f"w{i}",
+                        "lpips": 0.5 - (0.01 + 0.002 * i) * x} for k, x in w.items() for i in range(4)]
+                      + [{"model": "matrixgame", "kind": "sink_window", "budget": 33.0, "workload": f"w{i}", "lpips": 0.5}
+                         for i in range(4)])
+    s = r.window_slopes(sm, "t")
+    assert len(s) == 1 and s.windows.iloc[0] == "2/3/4/6/8" and s.negative.iloc[0] == 4
+    assert np.isclose(s.slope_mean.iloc[0], -(0.01 + 0.002 * 1.5)) and np.isclose(s.span_mean.iloc[0], 6 * s.slope_mean.iloc[0])

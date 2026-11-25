@@ -89,6 +89,21 @@ scenes plus 15 new ones (`configs/workloads/rq3_oab.yaml`) whose `full` / `sink_
 models (Matrix-Game only there: LingBot has only the 5 rq2 scenes). Only policies run on every scene a model has in the
 set are analysed (`complete_policies`), so each model's rows are over one scene set; on every earlier set this drops
 nothing.
+
+Seeds (stage 16): `seeds` are the session seeds analysed (default `[0]`, every earlier figure). Each run is scored
+against the reference session with its own seed, so a seed-1 run is compared with `full` seed 1. With several seeds,
+`complete_policies` keeps the policies run in every (scene, seed) session, a scene's value is the mean over its seeds
+of the per-seed means, and the CI is still over scenes (seeds within a scene are not independent samples of the scene
+effect). Two more tables:
+  fidelity_seeds.csv      (two or more seeds) per policy and per paired difference of `fidelity_pairs.csv`: the mean per
+                          seed, the seed mean with its CI, and the split of the per-scene scatter of one seed into seed
+                          noise (`noise_sd`: within a scene, across seeds) and scene effect (`scene_sd`: across scenes of
+                          the seed mean, less its noise part), `noise_share` = noise var / (noise + scene var), and
+                          `seed_r`, the correlation over scenes of seeds 0 and 1
+  fidelity_window.csv     per budget with >= 3 points on the split curve (`sink_window` = 1 + w, and the irreversible
+                          per-scene `gap` splits 1 + w + k): per scene the least-squares slope of LPIPS on the window length
+                          w, mean and CI over scenes, scenes with a negative slope (stage 15's post hoc trend at 9). A
+                          linear summary: at 17 the curve is not monotone.
 """
 
 from __future__ import annotations
@@ -237,14 +252,19 @@ def prepare(f: pd.DataFrame, workloads: str | list[str] = "rq2_loop", models: li
     return f
 
 
-def complete_policies(f: pd.DataFrame) -> pd.DataFrame:
+def complete_policies(f: pd.DataFrame, seeds: list[int] | None = None) -> pd.DataFrame:
     """Only the policies run on every scene the model has in the set, so every summary row and paired difference of
     a model is over the same scenes (stage 15: the rq2_sweep budgets exist for 5 of the 20 out-and-back scenes in
     `baseline_runs`, the other 15 come with the runs; a set still being run shows only its finished policies)."""
     if f.empty:
         return f
-    n = f.groupby("model").workload.transform("nunique")
-    return f[f.groupby(["model", "policy"]).workload.transform("nunique") == n]
+    # a session = (scene, seed): with several seeds (stage 16) a policy must have every seed of every scene; `seeds`:
+    # the seeds expected (a seed with no runs yet then leaves no policy, rather than the others standing in for it)
+    sess = f.workload + "/" + f.seed.astype(str) if "seed" in f else f.workload
+    n = sess.groupby(f.model).transform("nunique")
+    if seeds is not None:
+        n = f.groupby("model").workload.transform("nunique") * len(seeds)
+    return f[sess.groupby([f.model, f.policy]).transform("nunique") == n]
 
 
 def common_chunks(f: pd.DataFrame) -> pd.DataFrame:
@@ -258,8 +278,12 @@ def common_chunks(f: pd.DataFrame) -> pd.DataFrame:
 
 
 def scene_means(f: pd.DataFrame, first: int) -> pd.DataFrame:
+    """Per scene the mean LPIPS from chunk `first` on; with several seeds, the mean over seeds of the per-seed means."""
     g = f[f.chunk >= first]
-    return g.groupby(["model", "kind", "policy", "budget", "workload"], dropna=False).lpips.mean().reset_index()
+    keys = ["model", "kind", "policy", "budget", "workload"]
+    if "seed" in g and g.seed.nunique() > 1:
+        g = g.groupby([*keys, "seed"], dropna=False).lpips.mean().reset_index()
+    return g.groupby(keys, dropna=False).lpips.mean().reset_index()
 
 
 def equivalent_budget(summ: pd.DataFrame) -> pd.Series:
@@ -300,32 +324,115 @@ def pairs(sm: pd.DataFrame, ci: str = "boot") -> pd.DataFrame:
     rows = []
     for model, d in sm.groupby("model"):
         piv = d.pivot_table(index="workload", columns=["kind", "budget"], values="lpips")
-        sw = sorted(b for k, b in piv.columns if k == "sink_window")
-        comps = [(("sink_window", a), ("sink_window", b)) for a, b in zip(sw, sw[1:])]
-        comps += [((k, b), ("sink_window", b)) for k, b in piv.columns
-                  if k in PHASE_B and ("sink_window", b) in piv.columns]
-        comps += [((k, b), (k2, b)) for i, k in enumerate(PHASE_B) for k2 in PHASE_B[i + 1:]
-                  for b in sorted({b for kk, b in piv.columns if kk == k})
-                  if k.endswith(" readmit") == k2.endswith(" readmit") and (k2, b) in piv.columns]
-        comps += [((k, b), (k.removesuffix(" readmit"), b)) for k, b in piv.columns    # re-admission vs irreversible
-                  if k.endswith(" readmit") and (k.removesuffix(" readmit"), b) in piv.columns]
-        comps += [((g, b), (k, b)) for g in GAP for k, b in piv.columns                      # irreversible spread
-                  if k.endswith(" readmit") and (g, b) in piv.columns]                         # vs re-admission
-        comps += [((g, b), ("sink_window", nb)) for g in GAP                                 # spread rule vs
-                  for b in sorted({b for k, b in piv.columns if k == g})                        # sink_window one
-                  for nb in [min((x for x in sw if x > b), default=None)] if nb is not None]  # doubling up
-        for r in ("", " readmit"):     # with two random draws: every other kind vs their per-scene mean
-            for b in sorted({b for k, b in piv.columns if k == f"random{r}"}):
-                if (f"random2{r}", b) in piv.columns:
-                    mean = (f"random 1-2 mean{r}", b)
-                    piv[mean] = (piv[(f"random{r}", b)] + piv[(f"random2{r}", b)]) / 2
-                    comps += [((k, b), mean) for k in PHASE_B if (k.endswith(" readmit") == bool(r) or k.startswith("gap"))
-                              and not k.startswith("random") and (k, b) in piv.columns]
-        for a, b in comps:
+        for a, b in comparisons(piv):
             x = (piv[a] - piv[b]).dropna()
             lo, hi = interval(x.values, ci)
             rows.append({"model": model, "a": f"{a[0]} {a[1]:g}", "b": f"{b[0]} {b[1]:g}", "scenes": len(x),
                          "diff_mean": x.mean(), "ci_lo": lo, "ci_hi": hi, "a_closer": int((x < 0).sum())})
+    return pd.DataFrame(rows)
+
+
+def comparisons(piv: pd.DataFrame) -> list[tuple[tuple, tuple]]:
+    """The (a, b) column pairs of `pairs` for a scene x (kind, budget) pivot; adds the `random 1-2 mean` columns to
+    `piv` where both random draws are there."""
+    sw = sorted(b for k, b in piv.columns if k == "sink_window")
+    comps = [(("sink_window", a), ("sink_window", b)) for a, b in zip(sw, sw[1:])]
+    comps += [((k, b), ("sink_window", b)) for k, b in piv.columns
+              if k in PHASE_B and ("sink_window", b) in piv.columns]
+    comps += [((k, b), (k2, b)) for i, k in enumerate(PHASE_B) for k2 in PHASE_B[i + 1:]
+              for b in sorted({b for kk, b in piv.columns if kk == k})
+              if k.endswith(" readmit") == k2.endswith(" readmit") and (k2, b) in piv.columns]
+    comps += [((k, b), (k.removesuffix(" readmit"), b)) for k, b in piv.columns    # re-admission vs irreversible
+              if k.endswith(" readmit") and (k.removesuffix(" readmit"), b) in piv.columns]
+    comps += [((g, b), (k, b)) for g in GAP for k, b in piv.columns                      # irreversible spread
+              if k.endswith(" readmit") and (g, b) in piv.columns]                         # vs re-admission
+    comps += [((g, b), ("sink_window", nb)) for g in GAP                                 # spread rule vs
+              for b in sorted({b for k, b in piv.columns if k == g})                        # sink_window one
+              for nb in [min((x for x in sw if x > b), default=None)] if nb is not None]  # doubling up
+    for r in ("", " readmit"):     # with two random draws: every other kind vs their per-scene mean
+        for b in sorted({b for k, b in piv.columns if k == f"random{r}"}):
+            if (f"random2{r}", b) in piv.columns:
+                mean = (f"random 1-2 mean{r}", b)
+                piv[mean] = (piv[(f"random{r}", b)] + piv[(f"random2{r}", b)]) / 2
+                comps += [((k, b), mean) for k in PHASE_B if (k.endswith(" readmit") == bool(r) or k.startswith("gap"))
+                          and not k.startswith("random") and (k, b) in piv.columns]
+    return comps
+
+
+def seed_table(f: pd.DataFrame, first: int, ci: str = "boot") -> pd.DataFrame:
+    """Stage 16, with two or more seeds: per policy (`b` empty) and per paired difference of `pairs`, chunks `first`..
+    end, the mean per seed, the mean over seeds (CI over scenes; as in `fidelity_pairs.csv`) and the split of one seed's
+    per-scene scatter into seed noise and scene effect. With x[s, i] scene i's value under seed s and S seeds:
+    `noise_sd` = sqrt(mean over scenes of the variance across seeds), `scene_sd` = sqrt(var over scenes of the seed
+    mean - noise var / S) (0 if negative), `noise_share` = noise var / (noise var + scene var), `seed_r` = correlation
+    over scenes of the first two seeds, `single_sd` = the SD over scenes of one seed, averaged over seeds."""
+    g = f[f.chunk >= first]
+    if "seed" not in g or g.seed.nunique() < 2:
+        return pd.DataFrame()
+    seeds = sorted(g.seed.unique())
+    rows = []
+    for model, d in g.groupby("model"):
+        per = d.groupby(["kind", "budget", "workload", "seed"]).lpips.mean()
+        pivs = [per.xs(s, level="seed").unstack(["kind", "budget"]) for s in seeds]
+        mean = sum(pivs) / len(pivs)
+        comps = [(a, None) for a in mean.columns] + comparisons(mean)
+        for p in pivs:
+            comparisons(p)     # the same derived columns
+        for a, b in comps:
+            if any(a not in p or (b is not None and b not in p) for p in pivs):
+                continue
+            xs = pd.concat([p[a] - (p[b] if b is not None else 0) for p in pivs], axis=1).dropna()
+            if len(xs) < 2:
+                continue
+            xbar = xs.mean(1)
+            lo, hi = interval(xbar.values, ci)
+            noise = float(xs.var(1, ddof=1).mean())
+            scene = max(float(xbar.var(ddof=1)) - noise / len(seeds), 0.0)
+            row = {"model": model, "a": f"{a[0]} {a[1]:g}", "b": "" if b is None else f"{b[0]} {b[1]:g}",
+                   "scenes": len(xs), "seeds": len(seeds)}
+            for s, c in zip(seeds, xs.columns):
+                row[f"mean_seed{s}"] = xs[c].mean()
+                if b is not None:
+                    row[f"a_closer_seed{s}"] = int((xs[c] < 0).sum())
+            row.update({"mean": xbar.mean(), "ci_lo": lo, "ci_hi": hi})
+            if b is not None:
+                row["a_closer"] = int((xbar < 0).sum())
+            row.update({"single_sd": float(xs.std(0, ddof=1).mean()), "noise_sd": np.sqrt(noise),
+                        "scene_sd": np.sqrt(scene), "noise_share": noise / (noise + scene) if noise + scene else np.nan,
+                        "seed_r": float(np.corrcoef(xs.iloc[:, 0], xs.iloc[:, 1])[0, 1])
+                        if (xs.iloc[:, :2].std(0) > 0).all() else np.nan})
+            rows.append(row)
+    return pd.DataFrame(rows)
+
+
+def split_window(kind: str, b: float) -> float | None:
+    """The window length w of a point on the split curve at budget b: `sink_window` 1 + w, the irreversible per-scene
+    `gap` splits 1 + w + k (`gap_scene` w = k, `gap_scene_k<k>`); None for every other kind."""
+    if kind == "sink_window":
+        return b - 1
+    if kind == "gap_scene":
+        return (b - 1) / 2
+    if kind.startswith("gap_scene_k"):
+        return b - 1 - int(kind.removeprefix("gap_scene_k"))
+    return None
+
+
+def window_slopes(sm: pd.DataFrame, ci: str = "boot") -> pd.DataFrame:
+    """Per model and budget with >= 3 points on the split curve (`split_window`), at least 2 of them `gap` splits:
+    per scene the least-squares slope of LPIPS on the window length, mean and CI over scenes, scenes negative."""
+    rows = []
+    for (model, b), d in sm.groupby(["model", "budget"]):
+        d = d.assign(w=[split_window(k, b) for k in d.kind]).dropna(subset=["w"])
+        if d.kind.nunique() < 3 or d[d.kind != "sink_window"].kind.nunique() < 2:
+            continue
+        piv = d.pivot_table(index="workload", columns="w", values="lpips").dropna()
+        w = piv.columns.values.astype(float)
+        wc = w - w.mean()
+        slope = piv.values @ wc / (wc ** 2).sum()
+        lo, hi = interval(slope, ci)
+        rows.append({"model": model, "budget": b, "windows": "/".join(f"{x:g}" for x in sorted(w)), "scenes": len(piv),
+                     "slope_mean": slope.mean(), "ci_lo": lo, "ci_hi": hi, "negative": int((slope < 0).sum()),
+                     "span_mean": slope.mean() * (w.max() - w.min())})
     return pd.DataFrame(rows)
 
 
@@ -639,7 +746,7 @@ def plot(f: pd.DataFrame, summ: pd.DataFrame, floor: pd.DataFrame, ceil: pd.Data
 def make(runs: Path, out: Path, baseline_runs: str | None = None, floor_runs: str = "runs/rq3_attention",
          common_from: int = 18, late_from: int = 45, onset_lpips: float = 0.02,
          workloads: str | list[str] = "rq2_loop", lap: int | None = LAP, ci: str = "boot",
-         models: list[str] = MODELS) -> list[Path]:
+         models: list[str] = MODELS, seeds: list[int] = (0,)) -> list[Path]:
     runs = _abs(runs)
     load = lambda r: load_fidelity(r) if r.exists() else pd.DataFrame()
     new = load(runs)
@@ -650,13 +757,14 @@ def make(runs: Path, out: Path, baseline_runs: str | None = None, floor_runs: st
         return []
     ceil = ceiling_rows(f, workloads, models)
     f = f[(f.ref_seed == f.seed) & (f.ref_policy == f.model.map(REF_POLICY))]    # same-seed reference only
-    f = common_chunks(complete_policies(prepare(f, workloads, models)))
+    f = f[f.seed.isin(list(seeds))]
+    f = common_chunks(complete_policies(prepare(f, workloads, models), list(seeds)))
     ceil = common_chunks(ceil)
     if f.empty:
         return []
     last = int(f.chunk.max())
     floor = floor_table(_abs(floor_runs))
-    summ, prs, ceil_t = [], [], []
+    summ, prs, ceil_t, seed_t, win_t = [], [], [], [], []
     for first in (common_from, late_from):
         sm = scene_means(f, first)
         s = summary(f, sm, onset_lpips, ci)
@@ -669,8 +777,11 @@ def make(runs: Path, out: Path, baseline_runs: str | None = None, floor_runs: st
             ceil_t.append(ct)
         summ.append(s.assign(chunks=f"{first}-{last}"))
         prs.append(pairs(sm, ci).assign(chunks=f"{first}-{last}"))
-    lead = lambda d: d[["chunks", *[c for c in d.columns if c != "chunks"]]]
+        seed_t.append(seed_table(f, first, ci).assign(chunks=f"{first}-{last}"))
+        win_t.append(window_slopes(sm, ci).assign(chunks=f"{first}-{last}"))
+    lead = lambda d: d[["chunks", *[c for c in d.columns if c != "chunks"]]] if len(d) else d
     summ, prs = lead(pd.concat(summ, ignore_index=True)), lead(pd.concat(prs, ignore_index=True))
+    seed_t, win_t = lead(pd.concat(seed_t, ignore_index=True)), lead(pd.concat(win_t, ignore_index=True))
     ceil_t = pd.concat(ceil_t, ignore_index=True) if ceil_t else pd.DataFrame()
     cd = chunk_diffs(f, ci=ci)
     readmit_kinds = [k for k in PHASE_B if k.endswith(" readmit")]
@@ -679,19 +790,24 @@ def make(runs: Path, out: Path, baseline_runs: str | None = None, floor_runs: st
     cr = cr if len(cr) and (cr.kind != "view_overlap readmit").any() else pd.DataFrame()   # only with coverage runs
     t = load_traces(runs) if runs.exists() else pd.DataFrame()
     t = _trace_kinds(t, workloads, models) if len(t) else t
+    if len(t):    # the analysed seeds; the reference policy's runs (the ceiling's other seed) count in the cost table
+        t = t[t.seed.isin(list(seeds)) | (t.policy == t.model.map(REF_POLICY))]
     slots = slots_table(t, late_from, lap) if "ctx_chunks" in t else pd.DataFrame()
     cost = cost_table(t) if len(t) else pd.DataFrame()
     out.mkdir(parents=True, exist_ok=True)
     written = []
     for df, name in ((summ, "fidelity_summary.csv"), (prs, "fidelity_pairs.csv"), (floor, "fidelity_floor.csv"),
                      (ceil_t, "fidelity_ceiling.csv"), (regression_table(reg), "fidelity_regression.csv"),
-                     (slots, "retention_slots.csv"), (cost, "retention_cost.csv")):
+                     (slots, "retention_slots.csv"), (cost, "retention_cost.csv"), (seed_t, "fidelity_seeds.csv"),
+                     (win_t, "fidelity_window.csv")):
         if len(df):
             df.to_csv(out / name, index=False, float_format="%.4f")
             written.append(out / name)
     gpu = f.gpu.mode().iloc[0] if f.gpu.notna().any() else "?"
     late = f"{late_from}-{last}"
     scenes = f"{f.workload.nunique()} {set_name(workloads)}"
+    if list(seeds) != [0]:     # stage 16; earlier figures are seed 0 and say nothing
+        scenes += f", seed{'s' if len(seeds) > 1 else ''} {'+'.join(map(str, seeds))}"
     written.append(plot(f, summ[summ.chunks == late], floor, ceil,
                         ceil_t[ceil_t.chunks == late] if len(ceil_t) else ceil_t, cd, cr, common_from, late_from,
                         f"RQ3 phase B · fidelity to the full-history session ({gpu}, {scenes})", out / "fidelity.png",
@@ -711,11 +827,12 @@ def main() -> None:
     ap.add_argument("--models", default=",".join(MODELS), help="models, comma-separated")
     ap.add_argument("--lap", type=int, default=LAP, help="chunks per lap; 0 = no laps (revisit-pair columns)")
     ap.add_argument("--ci", choices=["boot", "t"], default="boot")
+    ap.add_argument("--seeds", default="0", help="session seeds analysed, comma-separated (stage 16)")
     args = ap.parse_args()
     for f in make(args.root, args.out, baseline_runs=args.baseline_runs, floor_runs=args.floor_runs,
                   common_from=args.common_from, late_from=args.late_from, workloads=args.workloads.split(","),
                   models=args.models.split(","),
-                  lap=args.lap or None, ci=args.ci):
+                  lap=args.lap or None, ci=args.ci, seeds=[int(s) for s in args.seeds.split(",")]):
         print(f"wrote {f}")
 
 

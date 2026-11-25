@@ -360,10 +360,13 @@ Results so far (all three models, B200):
 
 In progress:
 - H100 (CS cluster): upstream demo + parity test queued as of 2026-10-21, not yet run there.
+- RQ3 phase B stage 16, Matrix-Game: a second seed at budget 9 on the 15 new out-and-back scenes (75 runs, seed 1 of
+  `sink_window` 1+8 and 1+6+2 / 1+4+4 / 1+3+5 / 1+2+6, scored against `full` seed 1; ~4 B200-h). It splits the scatter at 9 into
+  seed noise and scene effect; decision rule fixed ([rq3](results/rq3.md#phase-b-stage-16-a-second-seed-at-budget-9-the-15-new-out-and-back-scenes-matrix-game-b200-2026-11-24))
 
 TODO (stubs raise `NotImplementedError`):
 - RQ3 phase B, next ([candidates](results/rq3.md#phase-b-stage-15-15-more-out-and-back-scenes-and-the-window-side-of-the-split-at-9-matrix-game-b200-2026-11-24)):
-  a second seed at 9 (seed-1 arms vs `full` seed 1 on the 15 new scenes); the window at 33; a path that never revisits (needs new `full` references); per-scene draws at budget 9 readmit (the stage 8 R3 baseline at 9 is still shared schedules); LingBot only at
+  ~~a second seed at 9~~ (stage 16, running); the window at 33; a path that never revisits (needs new `full` references); per-scene draws at budget 9 readmit (the stage 8 R3 baseline at 9 is still shared schedules); LingBot only at
   budget 17. Pre-/post-run tools: `scripts/rq3/`
 - Third-person (orbit) camera paths for WBench cases
 - `eval/wbench_metrics.py` (WBench needs SAM2 / MegaSAM / Depth-Anything weights and a VLM API
