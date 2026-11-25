@@ -357,16 +357,20 @@ Results so far (all three models, B200):
   the seed spread). At 9 nothing is told apart (A1 1+2+6 - 1+4+4 +0.022, 11/15 farther; splits vs `sink_window` 9 within
   ±0.04, all at 1.7-1.9x the seed spread), so the 2-chunk rule stays, with no gain at 9 on these paths
   ([rq3](results/rq3.md#phase-b-stage-15-15-more-out-and-back-scenes-and-the-window-side-of-the-split-at-9-matrix-game-b200-2026-11-24), `figures/rq3_retention_oab15/`)
+- RQ3 phase B stage 16, Matrix-Game, a second seed at budget 9 on the 15 held-out out-and-back scenes (75 runs, 3.7 B200-h;
+  seed-1 arms vs `full` seed 1). Two-seed means: no split told apart from `sink_window` 9 (1+4+4 +0.016, 1+6+2 -0.018), A1
+  1+2+6 - 1+4+4 +0.019 [-0.005, +0.043] not shown, 1+3+5 ≡ 1+4+4 (equivalent, +0.005), stage 15's window trend withdrawn on
+  seed 1. The scatter at 9 splits: spread vs `sink_window` is a scene effect (noise share 0.20-0.33), split vs split is noise
+  (0.56-1.00), so the rows vs `sink_window` 9 need ~50-100 scenes, not seeds. The 2-chunk rule stays
+  ([rq3](results/rq3.md#phase-b-stage-16-a-second-seed-at-budget-9-the-15-new-out-and-back-scenes-matrix-game-b200-2026-11-24), `figures/rq3_retention_oab15_2s/`)
 
 In progress:
 - H100 (CS cluster): upstream demo + parity test queued as of 2026-10-21, not yet run there.
-- RQ3 phase B stage 16, Matrix-Game: a second seed at budget 9 on the 15 new out-and-back scenes (75 runs, seed 1 of
-  `sink_window` 1+8 and 1+6+2 / 1+4+4 / 1+3+5 / 1+2+6, scored against `full` seed 1; ~4 B200-h). It splits the scatter at 9 into
-  seed noise and scene effect; decision rule fixed ([rq3](results/rq3.md#phase-b-stage-16-a-second-seed-at-budget-9-the-15-new-out-and-back-scenes-matrix-game-b200-2026-11-24))
 
 TODO (stubs raise `NotImplementedError`):
-- RQ3 phase B, next ([candidates](results/rq3.md#phase-b-stage-15-15-more-out-and-back-scenes-and-the-window-side-of-the-split-at-9-matrix-game-b200-2026-11-24)):
-  ~~a second seed at 9~~ (stage 16, running); the window at 33; a path that never revisits (needs new `full` references); per-scene draws at budget 9 readmit (the stage 8 R3 baseline at 9 is still shared schedules); LingBot only at
+- RQ3 phase B, next ([candidates](results/rq3.md#phase-b-stage-16-a-second-seed-at-budget-9-the-15-new-out-and-back-scenes-matrix-game-b200-2026-11-24)):
+  ~~a second seed at 9~~ (stage 16; a 3rd / 4th seed would size only 1+2+6 vs 1+4+4); the window at 33; what predicts the
+  per-scene gain of a spread at 9 (no GPU); a path that never revisits (needs new `full` references); per-scene draws at budget 9 readmit (the stage 8 R3 baseline at 9 is still shared schedules); LingBot only at
   budget 17. Pre-/post-run tools: `scripts/rq3/`
 - Third-person (orbit) camera paths for WBench cases
 - `eval/wbench_metrics.py` (WBench needs SAM2 / MegaSAM / Depth-Anything weights and a VLM API

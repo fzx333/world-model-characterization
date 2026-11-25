@@ -1,0 +1,11 @@
+chunks,model,kind,policy,budget,scenes,lpips_mean,ci_lo,ci_hi,q25,q75,onset_median,scenes_diverged,equiv_budget,norm_mean
+18-240,matrixgame,gap_scene,coverage-k4-per_sceneTrue-sink1-spreadgap-window4,9.0000,15,0.5450,0.4879,0.6021,0.4551,0.6321,10.0000,15,,1.6202
+18-240,matrixgame,gap_scene_k2,coverage-k2-per_sceneTrue-sink1-spreadgap-window6,9.0000,15,0.5382,0.4833,0.5932,0.4413,0.6313,10.0000,15,,1.6002
+18-240,matrixgame,gap_scene_k5,coverage-k5-per_sceneTrue-sink1-spreadgap-window3,9.0000,15,0.5414,0.4728,0.6100,0.4532,0.6445,10.0000,15,,1.6095
+18-240,matrixgame,gap_scene_k6,coverage-k6-per_sceneTrue-sink1-spreadgap-window2,9.0000,15,0.5468,0.4791,0.6145,0.4448,0.6255,10.0000,15,,1.6256
+18-240,matrixgame,sink_window,sink_window-sink1-window8,9.0000,15,0.5758,0.5256,0.6260,0.5194,0.6273,10.0000,15,,1.7118
+141-240,matrixgame,gap_scene,coverage-k4-per_sceneTrue-sink1-spreadgap-window4,9.0000,15,0.5638,0.5103,0.6173,0.4797,0.6433,10.0000,15,,1.8686
+141-240,matrixgame,gap_scene_k2,coverage-k2-per_sceneTrue-sink1-spreadgap-window6,9.0000,15,0.5307,0.4784,0.5830,0.4433,0.6135,10.0000,15,,1.7588
+141-240,matrixgame,gap_scene_k5,coverage-k5-per_sceneTrue-sink1-spreadgap-window3,9.0000,15,0.5687,0.5086,0.6288,0.4730,0.6289,10.0000,15,,1.8847
+141-240,matrixgame,gap_scene_k6,coverage-k6-per_sceneTrue-sink1-spreadgap-window2,9.0000,15,0.5831,0.5196,0.6466,0.4837,0.6549,10.0000,15,,1.9326
+141-240,matrixgame,sink_window,sink_window-sink1-window8,9.0000,15,0.5482,0.4955,0.6010,0.4633,0.6055,10.0000,15,,1.8170

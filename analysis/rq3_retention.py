@@ -94,7 +94,8 @@ Seeds (stage 16): `seeds` are the session seeds analysed (default `[0]`, every e
 against the reference session with its own seed, so a seed-1 run is compared with `full` seed 1. With several seeds,
 `complete_policies` keeps the policies run in every (scene, seed) session, a scene's value is the mean over its seeds
 of the per-seed means, and the CI is still over scenes (seeds within a scene are not independent samples of the scene
-effect). Two more tables:
+effect). The slot and cost tables cover the same sessions (plus the reference policy's runs and the regression
+repeats, as before). Two more tables:
   fidelity_seeds.csv      (two or more seeds) per policy and per paired difference of `fidelity_pairs.csv`: the mean per
                           seed, the seed mean with its CI, and the split of the per-scene scatter of one seed into seed
                           noise (`noise_sd`: within a scene, across seeds) and scene effect (`scene_sd`: across scenes of
@@ -381,7 +382,7 @@ def seed_table(f: pd.DataFrame, first: int, ci: str = "boot") -> pd.DataFrame:
         for a, b in comps:
             if any(a not in p or (b is not None and b not in p) for p in pivs):
                 continue
-            xs = pd.concat([p[a] - (p[b] if b is not None else 0) for p in pivs], axis=1).dropna()
+            xs = pd.concat([p[a] - (p[b] if b is not None else 0) for p in pivs], axis=1, keys=seeds).dropna()
             if len(xs) < 2:
                 continue
             xbar = xs.mean(1)
@@ -790,8 +791,9 @@ def make(runs: Path, out: Path, baseline_runs: str | None = None, floor_runs: st
     cr = cr if len(cr) and (cr.kind != "view_overlap readmit").any() else pd.DataFrame()   # only with coverage runs
     t = load_traces(runs) if runs.exists() else pd.DataFrame()
     t = _trace_kinds(t, workloads, models) if len(t) else t
-    if len(t):    # the analysed seeds; the reference policy's runs (the ceiling's other seed) count in the cost table
-        t = t[t.seed.isin(list(seeds)) | (t.policy == t.model.map(REF_POLICY))]
+    if len(t):    # the analysed sessions; the reference policy's runs (the ceiling's other seed) and the regression
+        ref = t.policy == t.model.map(REF_POLICY)    # repeats count in the cost table
+        t = t[(t.seed.isin(list(seeds)) & t.policy.isin(set(f.policy) | set(reg.policy if len(reg) else []))) | ref]
     slots = slots_table(t, late_from, lap) if "ctx_chunks" in t else pd.DataFrame()
     cost = cost_table(t) if len(t) else pd.DataFrame()
     out.mkdir(parents=True, exist_ok=True)

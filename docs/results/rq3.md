@@ -2974,3 +2974,166 @@ Outcomes:
 - 6 decision rows plus S, no multiplicity correction (as in every stage).
 - Reported, not part of the rule: seed 0 and seed 1 side by side per row; 18-240 and by segment; the per-scene table at 9
   for both seeds; 101 and 160 vs the other 13; ÷ seed spread; the slot table per seed; cost.
+
+**Runs.** 75 runs in 8 shards over only the new runs (`--filter seed=1` and the five tags, `--shard I/8`). Jobs 23435803-10
+ran 22:06-22:36, 26-29 min each, 3.66 B200-h in all. Each ran after `tests/test_kv_swap_matrixgame.py` (2 passed). Scored by
+job 23435811 (`evaluate.py runs/rq3_retention_oab --scorers fidelity --ref-root runs/rq3_retention_oab`, 6.3 min, 75 runs
+scored). All 75 are complete, 241 chunks each. For all four coverage arms, in every (scene, seed) session, the traced kept set
+at every chunk is exactly the simulated one (`check_runs.py --trace-policy`, 35 sessions each; 0 chunks differ). The seed-0
+figures (`rq3_retention_oab`, `_oab15`, `_oab20`) are byte-identical after the new runs.
+
+Post-run fixes in `analysis/rq3_retention.py`, both in the stage 16 code only:
+- In `fidelity_seeds.csv` the per-seed means of the level rows came out as Series (two columns with one name). Fixed, with a
+  test.
+- The two-seed slot and cost tables listed the 17 / 33 arms, which have only seed 0 and aren't in the fidelity rows. The
+  trace tables now cover only the analysed policies, the reference and the regression repeats.
+Every earlier CSV and PNG is still byte-identical.
+
+**Results** (15 new scenes, chunks 141-240, LPIPS to `full` of the same seed; `figures/rq3_retention_oab15_2s/`,
+`figures/rq3_retention_oab15_s1/`):
+
+| | seed 0 (stage 15) | seed 1 | two-seed mean [t CI] | ÷ seed spread | two-seed 18-240 |
+|---|---|---|---|---|---|
+| `sink_window` 9 (1+8) | 0.534 | 0.563 | 0.548 [0.496, 0.601] | 1.82 | 0.576 |
+| 1+6+2 | 0.517 | 0.545 | **0.531 [0.478, 0.583]** | 1.76 | 0.538 |
+| 1+4+4 | 0.551 | 0.576 | 0.564 [0.510, 0.617] | 1.87 | 0.545 |
+| 1+3+5 | 0.558 | 0.579 | 0.569 [0.509, 0.629] | 1.88 | 0.541 |
+| 1+2+6 | 0.573 | 0.593 | 0.583 [0.520, 0.647] | 1.93 | 0.547 |
+| ceiling: `full` seed 1 vs seed 0 | | | 0.302 [0.227, 0.377] | 1 | 0.336 |
+
+Seed 1 is 0.02-0.03 farther from its reference than seed 0 for every policy, but the order is the same: 1+6+2 < 1+8 < 1+4+4 <
+1+3+5 < 1+2+6 in both seeds.
+
+| paired Δ, chunks 141-240 | seed 0 | seed 1 [t CI], first closer | two-seed [t CI], first closer | by segment 1-40 / 41-140 / 141-240 (two-seed) | two-seed 18-240 | `noise_share` / `seed_r` | rule → reading |
+|---|---|---|---|---|---|---|---|
+| A1 1+2+6 - 1+4+4 | +0.022 | +0.017 [-0.008, +0.042], 5/15 | +0.019 [-0.005, +0.043], 4/15 | -0.030 / -0.006 / +0.019 | +0.002 [-0.019, +0.023] | 1.00 / -0.17 | no difference shown |
+| A2 1+4+4 - `sink_window` 9 | +0.018 | +0.013 [-0.048, +0.075], 7/15 | +0.016 [-0.042, +0.073], 7/15 | -0.032 / -0.071 / +0.016 | -0.031 [-0.079, +0.018] | 0.29 / 0.69 | no difference shown |
+| A3 1+6+2 - `sink_window` 9 | -0.017 | -0.018 [-0.053, +0.016], 9/15 | -0.018 [-0.057, +0.022], 10/15 | -0.033 / -0.053 / -0.018 | -0.038 [-0.072, -0.003], 12/15 | 0.33 / 0.70 | no difference shown |
+| A4 1+3+5 - 1+4+4 | +0.007 | +0.003 [-0.014, +0.020], 7/15 | **+0.005 [-0.017, +0.026]**, 8/15 | -0.020 / -0.007 / +0.005 | -0.004 [-0.024, +0.016] | 0.92 / 0.07 | **equivalent** |
+| A5 window slope (per window chunk) | -0.008 | **-0.006 [-0.018, +0.006]**, 9/15 neg. | -0.007 [-0.018, +0.004], 9/15 | | +0.004 [-0.005, +0.014] | | (seed 1) no difference shown |
+| A6 1+6+2 - 1+2+6 | -0.056 | **-0.049 [-0.104, +0.007]**, 9/15 | -0.052 [-0.097, -0.008], 11/15 | +0.029 / +0.025 / -0.052 | -0.009 [-0.043, +0.025] | 0.56 / 0.42 | (seed 1) no difference shown |
+| 1+3+5 - `sink_window` 9 | +0.025 | +0.016 | +0.020 [-0.039, +0.080], 7/15 | | -0.034 | 0.28 / 0.70 | |
+| 1+2+6 - `sink_window` 9 | +0.039 | +0.030 | +0.035 [-0.027, +0.096], 6/15 | | -0.029 | 0.20 / 0.79 | |
+| 1+2+6 - 1+3+5 | +0.015 | +0.014 | +0.014 [-0.003, +0.032], 4/15 | | +0.005 | 1.00 / -0.42 | |
+| 1+3+5 - 1+6+2 | +0.041 | +0.035 | +0.038 [-0.010, +0.086], 7/15 | | +0.003 | 0.64 / 0.33 | |
+| 1+6+2 - 1+4+4 | -0.035 | -0.032 | -0.033 [-0.073, +0.006], 9/15 | | -0.007 | 0.61 / 0.36 | |
+
+(A5, A6 decided on seed 1, `figures/rq3_retention_oab15_s1/`; their two-seed values are reported only. `noise_share` and
+`seed_r` from `fidelity_seeds.csv`, 141-240.)
+
+**The scatter split** (`fidelity_seeds.csv`, 141-240):
+
+| | `single_sd` | `noise_sd` | `scene_sd` | `noise_share` | `seed_r` |
+|---|---|---|---|---|---|
+| the 4 splits - `sink_window` 9 | 0.077-0.118 | 0.045-0.062 | 0.064-0.105 | **0.20-0.33** | 0.69-0.79 |
+| the 6 pairs of splits | 0.050-0.105 | 0.050-0.084 | 0-0.063 | **0.56-1.00** | -0.42-0.42 |
+| levels (LPIPS per policy) | 0.10-0.12 | 0.05-0.08 | 0.08-0.11 | 0.23-0.51 | 0.49-0.79 |
+
+Two seeds and 15 scenes give rough variance components: `scene_sd` 0 means a negative estimate truncated, in two rows.
+
+**Decision rule:**
+- **A1: no difference shown.** 1+2+6 - 1+4+4 = +0.019 [-0.005, +0.043], 11/15 farther. The mean is just under 0.02. It is not
+  equivalent either, since the CI reaches +0.043. Seed 1 alone repeats seed 0 (+0.017 vs +0.022), and the segment shape repeats
+  too (2 + 6 ahead early, behind on the return).
+- **A2, A3: no difference shown.** At 9, neither 1+4+4 (+0.016) nor 1+6+2 (-0.018) is told apart from `sink_window` 9 with two
+  seeds. The CIs barely narrowed (A2 ±0.058 vs ±0.064 with one seed), for the reason below.
+- **A4: equivalent.** 1+3+5 - 1+4+4 = +0.005 [-0.017, +0.026], inside ±0.03. A 3-chunk and a 4-chunk window are the same at 9
+  on these paths. It is the first "equivalent" reading of phase B.
+- **A5: no difference shown on seed 1** (-0.006 per window chunk [-0.018, +0.006], 9/15 negative). The pre-set outcome
+  withdraws stage 15's post hoc window trend at 9. The seed-1 mean has the same sign and about the same size (-0.006 vs
+  -0.008), but a fresh draw doesn't show it.
+- **A6: no difference shown on seed 1.** 1+6+2 - 1+2+6 = -0.049 [-0.104, +0.007], 9/15 closer. The mean replicates (-0.056 on
+  seed 0), but the scene count doesn't (12/15 → 9/15). The two-seed CI, -0.052 [-0.097, -0.008], excludes 0. That is reported
+  only: seed 0 picked the pair.
+- **S = 0.58 (median of the 10 pairs) → "seed noise".** The median hides two groups, though:
+  - **Spread vs no spread is a scene effect.** The four splits vs `sink_window` 9 have noise shares of 0.20-0.33 and
+    seed-to-seed correlations of 0.69-0.79. Whether keeping any old chunks helps at 9 on the return depends on the scene, in
+    both seeds. 165 gains 0.14-0.29 from every split in both seeds; 146 and 149 lose 0.04-0.12 from every split in both,
+    158 from every split but 1+6+2 on seed 1 (up to 0.23).
+  - **Which split is noise.** The six pairs of splits have noise shares of 0.56-1.00 and correlations of -0.42 to 0.42. How
+    a given budget-9 spread is divided between window and spread slots barely depends on the scene. It depends on the draw.
+  - **Scenes × seeds for a CI of ±0.02** (t, from these components):
+    - A1: 14 scenes with 4 seeds, or 18 with 3; 15 scenes need 4 seeds.
+    - A4: already equivalent (11 scenes with 4 seeds).
+    - A6: 50 with 4 seeds.
+    - A3: 49 / 44 scenes with 2 / 4 seeds.
+    - A2: 103 / 95.
+  - Per the rule, a third and fourth seed would size A1 (15 × 4 suffices). The rows against `sink_window` 9 can't be
+    resolved by seeds, only by ~50-100 scenes.
+- **Outcome: "A1 equivalent or no difference, and A5 not shown".** Stage 15's reading stands, now with two seeds behind it:
+  - the 2-chunk-window rule stays the single recommendation;
+  - at 9 on out-and-back paths it gains nothing over `sink_window` 9;
+  - the window trend at 9 is withdrawn.
+  To that it adds A4 (1+3+5 ≡ 1+4+4) and the split of the scatter: at 9, whether a spread helps is scene-dependent, while
+  which split is used is within noise.
+- **Predictions.**
+  - **Scatter split: in range.** S was guessed at 0.7 (0.5-0.9), observed 0.58. `seed_r` was guessed at 0.2, observed 0.39.
+    Level noise share: guessed 0.3, observed 0.23-0.51. The split into two groups (scene effect vs `sink_window`, noise among
+    splits) wasn't foreseen.
+  - **Seed 1 means: wrong.** They were guessed to shrink to about half of seed 0. They came out at 70-105% of it (A1 +0.017
+    vs +0.022, A3 -0.018 vs -0.017, A6 -0.049 vs -0.056). The stage 15 means at 9 weren't flukes of the draw; they just
+    aren't large against the scene scatter.
+  - **Two-seed: about right.** A1 +0.019 (guess +0.015), A2 +0.016 (+0.01), A3 -0.018 (-0.015), A4 +0.005 (+0.004,
+    "borderline equivalent": equivalent). A5 on seed 1 -0.006 (-0.004), A6 -0.049 (-0.02, too small). CI widths: A1 ±0.024
+    (guess ±0.035; scene_sd ≈ 0 there), A2 ±0.058 (±0.045), A3 ±0.040 (±0.04).
+
+**Per scene** (chunks 141-240, seed 0 / seed 1):
+
+| scene | `sw` 9 | 1+6+2 | 1+4+4 | 1+3+5 | 1+2+6 |
+|---|---|---|---|---|---|
+| n70 | 0.686 / 0.664 | 0.695 / 0.656 | 0.696 / 0.680 | 0.751 / 0.712 | 0.759 / 0.733 |
+| n71 | 0.569 / 0.544 | 0.600 / 0.512 | 0.619 / 0.689 | 0.623 / 0.714 | 0.701 / 0.722 |
+| n97 | 0.680 / 0.744 | 0.673 / 0.679 | 0.571 / 0.693 | 0.594 / 0.660 | 0.700 / 0.646 |
+| n99 | 0.574 / 0.596 | 0.547 / 0.599 | 0.538 / 0.558 | 0.575 / 0.615 | 0.716 / 0.581 |
+| n101 | 0.446 / 0.402 | 0.537 / 0.435 | 0.599 / 0.393 | 0.454 / 0.382 | 0.451 / 0.387 |
+| n146 | 0.482 / 0.577 | 0.551 / 0.631 | 0.557 / 0.612 | 0.594 / 0.625 | 0.573 / 0.672 |
+| n149 | 0.519 / 0.566 | 0.615 / 0.657 | 0.627 / 0.672 | 0.585 / 0.662 | 0.634 / 0.636 |
+| n158 | 0.379 / 0.433 | 0.459 / 0.405 | 0.502 / 0.647 | 0.469 / 0.619 | 0.530 / 0.663 |
+| n160 | 0.451 / 0.486 | 0.362 / 0.522 | 0.576 / 0.665 | 0.719 / 0.675 | 0.655 / 0.633 |
+| n165 | 0.594 / 0.658 | 0.339 / 0.520 | 0.301 / 0.475 | 0.346 / 0.424 | 0.306 / 0.418 |
+| n169 | 0.536 / 0.521 | 0.454 / 0.425 | 0.551 / 0.376 | 0.640 / 0.384 | 0.502 / 0.478 |
+| n171 | 0.416 / 0.494 | 0.406 / 0.483 | 0.370 / 0.496 | 0.363 / 0.504 | 0.397 / 0.559 |
+| n175 | 0.381 / 0.535 | 0.366 / 0.527 | 0.405 / 0.472 | 0.417 / 0.452 | 0.421 / 0.478 |
+| n176 | 0.553 / 0.613 | 0.482 / 0.506 | 0.660 / 0.615 | 0.579 / 0.663 | 0.581 / 0.640 |
+| n178 | 0.739 / 0.609 | 0.667 / 0.610 | 0.697 / 0.600 | 0.665 / 0.597 | 0.670 / 0.652 |
+
+Stage 15's extremes partly re-draw:
+- In 160, 1+6+2 was 0.362 and 1+3+5 0.719 on seed 0; on seed 1 they are 0.522 and 0.675.
+- In 169, 1+3+5 drops from 0.640 to 0.384.
+- In 101, 1+4+4 drops from 0.599 to 0.393.
+- 165 (every split far better than `sink_window`) and 146 / 149 / 158 (`sink_window` best) hold in both seeds: those are the
+  scene effects.
+Per scene, seed 1 has the same sign as seed 0 in 11/15 scenes for A2, 9/15 for A3, 8/15 for A1 and 10/15 for A4 / A6.
+
+**101 and 160 vs the other 13** (post hoc, two-seed, 141-240): A1 is -0.077 in 101 and +0.023 in 160; on the other 13 it is
++0.026 [+0.004, +0.048], 10/13 farther. On the path-shaped out-and-back scenes alone, 1+2+6 is behind 1+4+4 at 9. But the 13
+are a post hoc subset (stage 15 named 101 / 160 after seeing the data). A2 on the 13: +0.001 [-0.061, +0.062]; A3: -0.023
+[-0.067, +0.021], 9/13; A6: -0.050 [-0.090, -0.010], 10/13 (160 alone is -0.202 the other way).
+
+**Slots and cost.** The slot table pooled over both seeds (`retention_slots.csv`) matches the simulation: same-pose ±2
+22% / 31% / 35% / 39% for 1+6+2 / 1+4+4 / 1+3+5 / 1+2+6, and `dist_to_kept_mean` 16.4 / 10.1 / 8.32 / 7.29. Cost is the
+same as at seed 0: KV 6.04 GiB at the last chunk, median chunk 376-382 ms.
+
+**What it means / next.**
+- **RQ3 at budget 9 on out-and-back paths, Matrix-Game, two seeds.**
+  - No split is told apart from `sink_window` 9. 1+3+5 and 1+4+4 are equivalent.
+  - 1+2+6 sits behind 1+4+4 by +0.019 in the mean (not shown).
+  - The 2-chunk rule stays the single recommendation across budgets, with no gain at 9 on these paths.
+- **Why 9 doesn't resolve.** Whether a spread helps at all is a property of the scene: it is a large gain in some scenes and
+  a loss in others, consistent across seeds. That puts the mean against `sink_window` 9 near 0 with a scene SD of ~0.06-0.10,
+  and more seeds can't fix it. Among splits, the differences are mostly the draw, and small.
+- **The next step at 9 per the rule:**
+  - A1 alone could be sized with a third and fourth seed on the 15 scenes (15 × 4 for ±0.02): ~7 B200-h for `full` seeds 2, 3
+    plus 1+2+6 and 1+4+4.
+  - The stake is a 0.02 LPIPS difference between two policies that are both ~1.9x the seed spread from the reference. My
+    reading is that it isn't worth the hours before the open questions at 33.
+  - The rows against `sink_window` 9 would need ~50-100 scenes.
+- Caveats: Matrix-Game only; fidelity to the full-history session of the same seed, not quality. The variance components come
+  from 2 seeds × 15 scenes and are rough. Seed 1 also redraws the per-scene schedules, so "seed noise" includes schedule
+  noise. The 13-scene rows are post hoc.
+- Next candidates:
+  - the window at 33 (1+4+28, 1+8+24 vs 1+2+30; the 2-chunk window was never tested against other splits there);
+  - a third and fourth seed at 9 for A1 only (above);
+  - something that predicts the scene effect at 9 (what makes 165 gain and 146 / 149 / 158 lose from a spread: e.g.
+    same-pose coverage per scene vs the per-scene gain), which needs no GPU;
+  - a path that never revisits; LingBot at 17 with 1+2+14; quality metrics for the recommended rule.

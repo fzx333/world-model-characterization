@@ -185,6 +185,8 @@ def test_seed_table_splits_scatter_into_seed_noise_and_scene_effect():
     assert np.isclose(d.noise_share, d.noise_sd ** 2 / (d.noise_sd ** 2 + d.scene_sd ** 2))
     assert np.isclose(d.seed_r, np.corrcoef(x[0], x[1])[0, 1]) and d.a_closer == int((x.mean(1) < 0).sum())
     assert (t.b == "").sum() == 2                                           # one level row per policy
+    lv = t[(t.a == "gap_scene 9") & (t.b == "")].iloc[0]
+    assert np.isclose(lv["mean_seed1"], x[1].mean() + 0.5) and np.isclose(lv["mean"], x.mean(1).mean() + 0.5)
     assert r.seed_table(pd.DataFrame(rows).query("seed == 0"), 141).empty    # one seed: no table
 
 

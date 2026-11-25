@@ -1,0 +1,7 @@
+model,kind,budget,runs,kv_gib_last,peak_gib_max,chunk_ms_median
+matrixgame,gap_scene,9.0000,15,6.0442,18.4882,377.4646
+matrixgame,gap_scene_k2,9.0000,15,6.0442,17.4957,379.4411
+matrixgame,gap_scene_k5,9.0000,15,6.0442,17.4957,376.1491
+matrixgame,gap_scene_k6,9.0000,15,6.0442,17.4957,375.4239
+matrixgame,sink_window,9.0000,15,6.0442,17.4957,381.7428
+matrixgame,full,,15,145.6651,157.1166,2130.3810
