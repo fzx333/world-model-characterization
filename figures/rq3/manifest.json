@@ -1,7 +1,7 @@
 {
-  "fingerprint": "bea93d97ece4aa7323a1a5c91483c4f706e646d502811597e848fd85697639d7",
-  "built_at": "2026-11-14T01:44:32+00:00",
-  "git_commit": "8987dc2",
+  "fingerprint": "9fc41613a91a67a34afb23fd631f5d5d2332ed1754ed0eba860eb0c0e79cbd32",
+  "built_at": "2026-11-25T01:12:25+00:00",
+  "git_commit": "52d0a46",
   "script": "rq3_attention",
   "runs": [
     "hyworld/rq2_loop_102/native/instrumented-seed0",

@@ -549,7 +549,8 @@ def plot(f: pd.DataFrame, summ: pd.DataFrame, floor: pd.DataFrame, ceil: pd.Data
     ci_name = {"boot": "95% CI", "t": "95% t CI"}[ci]
     models = [m for m in MODELS if m in set(f.model)]
     rows = 2 + bool(len(cd)) + bool(len(cr))
-    fig, axes = style.subplots(rows, len(models), figsize=(5.4 * len(models), 4.1 * rows), squeeze=False)
+    # one model: wider than one 5.4" column so the two-column legend fits (the title then breaks, below)
+    fig, axes = style.subplots(rows, len(models), figsize=(max(5.4 * len(models), 8.0), 4.1 * rows), squeeze=False)
     ceil_style = {"color": TEXT_2, "linewidth": 1.4, "linestyle": (0, (4, 2))}
     for j, model in enumerate(models):
         d, s = f[f.model == model], summ[summ.model == model]
@@ -630,6 +631,8 @@ def plot(f: pd.DataFrame, summ: pd.DataFrame, floor: pd.DataFrame, ceil: pd.Data
     if f.kind.str.endswith("readmit").any():
         handles.append(plt.Line2D([], [], color=TEXT, marker="D", markerfacecolor=SURFACE, linestyle="none"))
         labels.append("hollow / ink lines: re-admission from host memory")
+    if len(models) == 1:   # one column: the title would clip on the right
+        title = title.replace(" (", "\n(", 1)
     return style.finish(fig, title, handles, labels, out, ncol=2)
 
 

@@ -47,14 +47,16 @@ def panel_title(ax, text: str) -> None:
 
 def finish(fig, title: str, handles, labels, out: Path, ncol: int | None = None) -> Path:
     """Title on top, legend under it (one row unless `ncol` wraps it), then save. The header's space is
-    a fraction of the figure height, capped in inches so tall figures don't leave a gap under it."""
+    a fraction of the figure height, capped in inches so tall figures don't leave a gap under it. A title with
+    line breaks (for narrow figures) pushes the legend and panels down by a line each."""
     ncol = ncol or len(labels)
     rows = -(-len(labels) // ncol)
     h = fig.get_figheight()
+    extra = 0.22 * title.count("\n") / h
     fig.suptitle(title, x=0.01, y=0.985, ha="left", fontsize=12, color=TEXT)
-    fig.legend(handles, labels, loc="upper left", bbox_to_anchor=(0.005, max(0.95, 1 - 0.55 / h)), ncol=ncol,
+    fig.legend(handles, labels, loc="upper left", bbox_to_anchor=(0.005, max(0.95, 1 - 0.55 / h) - extra), ncol=ncol,
                frameon=False, fontsize=9, labelcolor=TEXT)
-    fig.tight_layout(rect=(0, 0, 1, max(0.90 - 0.035 * (rows - 1), 1 - (0.75 + 0.25 * rows) / h)))
+    fig.tight_layout(rect=(0, 0, 1, max(0.90 - 0.035 * (rows - 1), 1 - (0.75 + 0.25 * rows) / h) - extra))
     out.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out, dpi=150, facecolor=SURFACE)
     plt.close(fig)

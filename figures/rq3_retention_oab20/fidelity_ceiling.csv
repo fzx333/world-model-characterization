@@ -1,0 +1,3 @@
+chunks,model,scenes,lpips_mean,ci_lo,ci_hi,q25,q75,psnr_mean
+18-240,matrixgame,20,0.3345,0.2688,0.4003,0.2166,0.4434,18.1165
+141-240,matrixgame,20,0.2900,0.2286,0.3515,0.1755,0.4026,18.2151

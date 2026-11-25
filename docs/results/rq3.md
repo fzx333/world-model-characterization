@@ -2564,6 +2564,9 @@ this: 2 + 6 is ahead while the history is short and the 6 slots are dense, and b
     window need to grow as the budget shrinks?;
   - a path that never revisits (needs new workloads and `full` references); LingBot at 17 with 1+2+14; quality metrics
     (not fidelity) for the recommended rule.
+- *Done in [stage 15](#phase-b-stage-15-15-more-out-and-back-scenes-and-the-window-side-of-the-split-at-9-matrix-game-b200-2026-11-24):
+  the first two, on 15 held-out scenes. At 17 and 33 the stage 11-14 directions are shown (1+8+8, 1+4+12, 1+12+4, 1+2+30). At 9
+  no split is told apart from another or from `sink_window` 9 (1+2+6 - 1+4+4 +0.022, 11/15 farther, not shown).*
 
 ## Phase B stage 15: 15 more out-and-back scenes, and the window side of the split at 9, Matrix-Game (B200, 2026-11-24)
 
@@ -2693,3 +2696,192 @@ Outcomes:
 evenly over the shards), each after `tests/test_kv_swap_matrixgame.py`, then one scoring job (`evaluate.py --scorers
 fidelity` with `--ref-root runs/rq2_sweep` and `--ref-root runs/rq3_retention_oab`, each also with `--ref-seed 0`; a run
 whose reference isn't under a root is skipped there).
+Jobs 23432202-17 (16 shards, 53-69 min each, 16.7 B200-h in all; 11 ran at once, 18:15-19:43), each after
+`tests/test_kv_swap_matrixgame.py` (2 passed); scored by job 23432218 (20.6 min). All 325 runs complete (the 280 new ones and
+the 45 from stages 11-14), 241 chunks each. Fidelity covers every chunk that has a keyframe, i.e. all but chunk 140 in the 6 + 3
+scenes without one there. In every scene of all 20, for all 10 coverage arms, the traced kept set at every chunk is exactly the
+simulated one. Kept sets differ across scenes at 207-231 of 241 chunks, with 18-20 distinct sets at chunk 240.
+`figures/rq3_retention_oab15/` (the decision set) and `figures/rq3_retention_oab20/` are new. `figures/rq3_retention_oab/`
+gains the old 5 scenes' 1+6+2 / 1+3+5 rows (its other rows are unchanged).
+
+Post-run figure fix: the two new figures have one model column, so their title and the two-column legend clipped on the right.
+A one-model figure is now 8 in wide with the title on two lines, and `analysis/style.finish` makes room for a title line break.
+Every figure without new runs was rebuilt with byte-identical CSVs and PNGs.
+
+**Results, the 15 new scenes** (LPIPS to the `full` session, mean over 15 scenes, t 95% CI; `figures/rq3_retention_oab15/`):
+
+| | `dist_to_kept_mean` | LPIPS 141-240 [t CI] | ÷ seed spread | LPIPS 18-240 | ÷ seed spread | eq. `sink_window` budget (18-240) |
+|---|---|---|---|---|---|---|
+| `sink_window` 9 (1+8) | 43.7 | 0.534 [0.472, 0.595] | 1.77 | 0.558 | 1.66 | 9 |
+| **1+6+2** | 16.4 | **0.517 [0.451, 0.583]** | 1.71 | 0.519 | 1.54 | 18.1 |
+| 1+4+4 | 10.1 | 0.551 [0.487, 0.615] | 1.83 | 0.530 | 1.58 | 16.6 |
+| **1+3+5** | 8.32 | **0.558 [0.490, 0.626]** | 1.85 | 0.529 | 1.57 | 16.9 |
+| 1+2+6 | 7.28 | 0.573 [0.498, 0.648] | 1.90 | 0.535 | 1.59 | 14.8 |
+| `sink_window` 17 (1+16) | 40.0 | 0.518 [0.437, 0.599] | 1.72 | 0.529 | 1.57 | 17 |
+| 1+12+4 | 9.25 | 0.492 [0.415, 0.569] | 1.63 | 0.480 | 1.43 | 23.2 |
+| 1+8+8 | 5.21 | 0.420 [0.349, 0.491] | 1.39 | 0.394 | 1.17 | > 33 |
+| 1+4+12 | 3.74 | 0.362 [0.309, 0.415] | 1.20 | 0.319 | 0.95 | > 33 |
+| 1+2+14 | 3.29 | 0.372 [0.308, 0.436] | 1.23 | 0.318 | 0.95 | > 33 |
+| 1+1+15 | 3.11 | 0.392 [0.347, 0.437] | 1.30 | 0.328 | 0.98 | > 33 |
+| `sink_window` 33 (1+32) | 33.0 | 0.540 [0.467, 0.612] | 1.79 | 0.426 | 1.26 | 33 |
+| 1+2+30 | 1.57 | **0.187 [0.162, 0.212]** | **0.62** | 0.130 | 0.39 | > 33 |
+| ceiling: `full` seed 1 | | 0.302 [0.227, 0.377] | 1 | 0.336 | 1 | |
+
+(`native` 0.758, `sink_window` 3 / 5: 0.744 / 0.671 over 141-240.) On the long return a longer `sink_window` buys nothing
+past 9 on the new scenes (9 / 17 / 33: 0.534 / 0.518 / 0.540), because 32 chunks don't reach back to the outward leg. Over
+18-240 it still does (0.558 / 0.529 / 0.426). On the old 5 the return was 0.484 / 0.411 / 0.402.
+
+| paired Δ, t 95% CI | chunks 141-240 (15 new) | scenes first closer | chunks 18-240 | by segment 1-40 / 41-140 / 141-240 | all 20 scenes, 141-240 | rule → reading |
+|---|---|---|---|---|---|---|
+| 1+2+6 - 1+4+4 | +0.022 [-0.023, +0.066] | 4/15 | +0.005 [-0.034, +0.044], 5/15 | -0.028 / -0.002 / +0.022 | +0.029 [-0.007, +0.066], 5/20 | A1 → no difference shown |
+| 1+4+4 - `sink_window` 9 | +0.018 [-0.046, +0.081] | 5/15 | -0.028 [-0.089, +0.034], 7/15 | -0.035 / -0.067 / +0.018 | +0.016 [-0.034, +0.066], 7/20 | A2 → no difference shown |
+| 1+6+2 - `sink_window` 9 | -0.017 [-0.067, +0.034] | 9/15 | -0.039 [-0.084, +0.006], 9/15 | -0.037 / -0.055 / -0.017 | -0.016 [-0.053, +0.022], 12/20 | A3 → no difference shown |
+| 1+3+5 - 1+4+4 | +0.007 [-0.032, +0.045] | 6/15 | -0.001 [-0.038, +0.036], 6/15 | -0.022 / -0.002 / +0.007 | -0.002 [-0.033, +0.028], 10/20 | A4 → no difference shown |
+| 1+8+8 - `sink_window` 17 | **-0.098 [-0.139, -0.057]** | 15/15 | -0.135 [-0.169, -0.102], 15/15 | -0.045 / -0.186 / -0.098 | -0.088 [-0.123, -0.054], 18/20 | B1 → **shown** |
+| 1+4+12 - 1+8+8 | **-0.058 [-0.099, -0.017]** | 13/15 | -0.075 [-0.109, -0.041], 14/15 | -0.008 / -0.106 / -0.058 | -0.051 [-0.086, -0.017], 17/20 | B2 → **shown** |
+| 1+12+4 - `sink_window` 17 | **-0.026 [-0.049, -0.003]** | 12/15 | -0.049 [-0.066, -0.031], 15/15 | -0.028 / -0.072 / -0.026 | -0.031 [-0.051, -0.011], 16/20 | B3 → **shown** |
+| 1+2+14 - 1+4+12 | +0.010 [-0.034, +0.053] | 7/15 | -0.000 [-0.025, +0.025], 7/15 | -0.005 / -0.009 / +0.010 | +0.007 [-0.026, +0.039], 10/20 | B4 → no difference shown |
+| 1+1+15 - 1+2+14 | +0.020 [-0.007, +0.048] | 4/15 | +0.010 [-0.010, +0.031], 5/15 | -0.003 / +0.004 / +0.020 | +0.028 [+0.005, +0.051], 4/20 | B5 → no difference shown |
+| 1+2+30 - `sink_window` 33 | **-0.353 [-0.410, -0.296]** | 15/15 | -0.295 [-0.331, -0.259], 15/15 | -0.004 / -0.304 / -0.353 | -0.324 [-0.375, -0.273], 20/20 | B6 → **shown** |
+| 1+2+6 - `sink_window` 9 | +0.039 [-0.026, +0.105] | 4/15 | -0.023 [-0.082, +0.036], 9/15 | -0.063 / -0.069 / +0.039 | +0.045 [-0.010, +0.100], 6/20 | |
+| 1+6+2 - 1+4+4 | -0.035 [-0.079, +0.010] | 11/15 | -0.011 [-0.050, +0.028], 8/15 | -0.002 / +0.012 / -0.035 | -0.031 [-0.067, +0.004], 15/20 | |
+| 1+6+2 - 1+2+6* | -0.056 [-0.106, -0.007] | 12/15 | -0.016 [-0.053, +0.021], 8/15 | +0.026 / +0.014 / -0.056 | -0.061 [-0.104, -0.018], 16/20 | post hoc |
+| 1+2+30 33 - 1+2+14 17* | -0.185 [-0.245, -0.125] | 14/15 | -0.188 [-0.233, -0.143], 15/15 | -0.113 / -0.188 / -0.185 | -0.177 [-0.222, -0.132], 19/20 | |
+
+\* computed for this note with `check_runs.py --workloads rq3_oab` (it reproduces the CSV rows exactly). The "all 20" column
+includes the 5 scenes that generated the hypotheses, so it is reported, not decided on.
+
+**Decision rule:**
+- **A1: no difference shown.** 1+2+6 - 1+4+4 = +0.022 [-0.023, +0.066]. The mean is ≥ 0.02, but 11/15 scenes are farther and
+  the reading needs 12. It is not equivalent either (the CI reaches +0.066). The segment shape of stage 14 repeats on new
+  scenes: 2 + 6 is ahead early (-0.028) and behind on the long return (+0.022).
+- **A2, A3, A4: no difference shown.** At 9 no split tried is told apart from `sink_window` 9 (1+4+4 +0.018, 1+6+2 -0.017) or
+  from each other (1+3+5 vs 1+4+4 +0.007). None is equivalent either: each CI is wider than ±0.03.
+- **B1, B2, B3, B6: shown, in the 5-scene direction.** These are upgraded from "direction" to "shown on held-out scenes":
+  - 1+8+8 - `sink_window` 17 = -0.098, 15/15 (stage 11 R2: no sign);
+  - 1+4+12 - 1+8+8 = -0.058, 13/15 (stage 12 R2);
+  - 1+12+4 - `sink_window` 17 = -0.026, 12/15 (stage 12 R3, narrowly: the CI ends at -0.003);
+  - 1+2+30 - `sink_window` 33 = -0.353, 15/15, at 0.62 of the seed spread (stage 14 R3).
+- **B4: no difference shown, not equivalent.** 1+2+14 - 1+4+12 = +0.010 [-0.034, +0.053]. Over 18-240 (reported) it is
+  -0.000 [-0.025, +0.025], inside ±0.03.
+- **B5: no difference shown.** 1+1+15 - 1+2+14 = +0.020 [-0.007, +0.048]. As with A1, 11/15 scenes are farther, one short of
+  the reading. On all 20 it is +0.028 [+0.005, +0.051], 16/20 farther, but that includes the 5 that suggested it.
+- **Outcome: "A1 equivalent or no difference".** The pre-set reading: at 9 the split doesn't matter on these paths, within
+  what 15 scenes show. So the 2-chunk-window rule stays the one recommendation, with "no gain over `sink_window` 9 on
+  out-and-back paths" attached (neither A2 nor A3 is shown). Stage 14's "the window has to grow as the budget shrinks" is not
+  supported on held-out scenes. Its 1+4+4 > 1+2+6 direction holds in the mean (+0.022) but isn't shown.
+- **Not equivalence.** "Doesn't matter" here means "not told apart", not "shown equal". The CIs leave room for 1+2+6 to cost up
+  to +0.066 against 1+4+4 and +0.105 against `sink_window` 9 on the return. The means at 9 rise as the window shrinks:
+  1+6+2 0.517, 1+8 0.534, 1+4+4 0.551, 1+3+5 0.558, 1+2+6 0.573. A post hoc check, a per-scene slope of LPIPS on window length
+  over the five, gives -0.008 per window chunk [-0.019, +0.003], 10/15 negative. That is about -0.045 from window 2 to 8, and
+  not shown. The one shown contrast at 9, 1+6+2 - 1+2+6 = -0.056, 12/15, was picked after seeing the means; it is the largest
+  of 10 possible pairs at 9, so it isn't evidence by itself.
+- **Predictions.**
+  - **At 9: right.** A1 guess +0.02 (-0.02 to +0.06), observed +0.022; A2 ≈ 0 (±0.04), observed +0.018; A3 -0.01 (-0.04 to
+    +0.02), observed -0.017; A4 +0.01, observed +0.007. The expected readings were "same direction or no difference"; they
+    were "no difference" (11/15 for A1). The guessed shape at 9 ("flat from 1+8 to 1+4+4, rising toward 1+2+6") is about what
+    the means show.
+  - **Replication: signs right, two sizes off.** B1 -0.098 (guess -0.07), B2 -0.058 (-0.03; "borderline", shown), B3 -0.026
+    (-0.04), B4 +0.010 (0; "no difference", right). B5 +0.020 (guess +0.04, "pass"): wrong, it is half the old 5-scene effect.
+    B6 -0.353 (guess -0.20): 1.8x larger, the second stage in a row in which the 33 gain was guessed too small.
+  - **Coverage vs fidelity.** At 17 the order follows coverage down to a 4-chunk window (1+12+4 → 1+8+8 → 1+4+12) and flattens
+    after. At 9 it runs against coverage: the worst-covering split (1+6+2, 16.4) has the lowest mean, and the best-covering one
+    (1+2+6, 7.28) the highest. This is the third time fidelity has gone against coverage once the spread is thin (stage 13
+    1+1+15, stage 14 1+2+6).
+
+**Per scene** (chunks 141-240; n = new, o = the old 5; 101 and 160 are the loop-like ones):
+
+| scene | `sw` 9 | 1+6+2 | 1+4+4 | 1+3+5 | 1+2+6 | `sw` 17 | 1+12+4 | 1+8+8 | 1+4+12 | 1+2+14 | 1+1+15 | `sw` 33 | 1+2+30 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| n70 | 0.686 | 0.695 | 0.696 | 0.751 | 0.759 | 0.762 | 0.735 | 0.683 | 0.619 | 0.590 | 0.567 | 0.782 | 0.235 |
+| n71 | 0.569 | 0.600 | 0.619 | 0.623 | 0.701 | 0.630 | 0.630 | 0.509 | 0.445 | 0.424 | 0.460 | 0.679 | 0.270 |
+| n97 | 0.680 | 0.673 | 0.571 | 0.594 | 0.700 | 0.728 | 0.708 | 0.668 | 0.414 | 0.433 | 0.376 | 0.640 | 0.258 |
+| n99 | 0.574 | 0.547 | 0.538 | 0.575 | 0.716 | 0.484 | 0.498 | 0.441 | 0.322 | 0.339 | 0.387 | 0.560 | 0.160 |
+| n101 | 0.446 | 0.537 | 0.599 | 0.454 | 0.451 | 0.376 | 0.414 | 0.347 | 0.341 | 0.303 | 0.310 | 0.424 | 0.105 |
+| n146 | 0.482 | 0.551 | 0.557 | 0.594 | 0.573 | 0.460 | 0.450 | 0.396 | 0.358 | 0.346 | 0.406 | 0.418 | 0.177 |
+| n149 | 0.519 | 0.615 | 0.627 | 0.585 | 0.634 | 0.478 | 0.489 | 0.417 | 0.371 | 0.393 | 0.405 | 0.727 | 0.208 |
+| n158 | 0.379 | 0.459 | 0.502 | 0.469 | 0.530 | 0.333 | 0.275 | 0.232 | 0.208 | 0.232 | 0.334 | 0.419 | 0.151 |
+| n160 | 0.451 | 0.362 | 0.576 | 0.719 | 0.655 | 0.301 | 0.297 | 0.285 | 0.310 | 0.404 | 0.430 | 0.327 | 0.151 |
+| n165 | 0.594 | 0.339 | 0.301 | 0.346 | 0.306 | 0.642 | 0.599 | 0.515 | 0.371 | 0.180 | 0.278 | 0.451 | 0.216 |
+| n169 | 0.536 | 0.454 | 0.551 | 0.640 | 0.502 | 0.461 | 0.403 | 0.315 | 0.250 | 0.294 | 0.333 | 0.453 | 0.135 |
+| n171 | 0.416 | 0.406 | 0.370 | 0.363 | 0.397 | 0.444 | 0.413 | 0.364 | 0.324 | 0.314 | 0.318 | 0.472 | 0.187 |
+| n175 | 0.381 | 0.366 | 0.405 | 0.417 | 0.421 | 0.382 | 0.372 | 0.353 | 0.296 | 0.277 | 0.310 | 0.577 | 0.196 |
+| n176 | 0.553 | 0.482 | 0.660 | 0.579 | 0.581 | 0.619 | 0.484 | 0.362 | 0.432 | 0.505 | 0.497 | 0.570 | 0.177 |
+| n178 | 0.739 | 0.667 | 0.697 | 0.665 | 0.670 | 0.670 | 0.614 | 0.419 | 0.372 | 0.546 | 0.470 | 0.591 | 0.174 |
+| o83 | 0.416 | 0.382 | 0.431 | 0.457 | 0.584 | 0.438 | 0.344 | 0.304 | 0.253 | 0.279 | 0.298 | 0.379 | 0.118 |
+| o103 | 0.510 | 0.525 | 0.574 | 0.488 | 0.683 | 0.330 | 0.358 | 0.340 | 0.302 | 0.354 | 0.456 | 0.388 | 0.219 |
+| o141 | 0.551 | 0.594 | 0.686 | 0.646 | 0.668 | 0.483 | 0.398 | 0.378 | 0.464 | 0.420 | 0.513 | 0.471 | 0.200 |
+| o151 | 0.446 | 0.436 | 0.357 | 0.325 | 0.359 | 0.454 | 0.429 | 0.363 | 0.237 | 0.231 | 0.247 | 0.460 | 0.127 |
+| o168 | 0.495 | 0.423 | 0.423 | 0.403 | 0.441 | 0.347 | 0.298 | 0.366 | 0.339 | 0.295 | 0.314 | 0.310 | 0.159 |
+
+At 9, splits differ within one scene by up to 0.36: in 160, 1+6+2 is at 0.362 and 1+3+5 at 0.719; in 165,
+`sink_window` 9 is at 0.594 and every split at 0.30-0.35. The scene SD of the paired differences at 9 is 0.07-0.12 (guessed
+0.07-0.09), against mean effects of 0.01-0.04. At 17 and 33 the effects are larger than that scatter. At 9 they are not,
+and every policy there sits at 1.7-1.9x the seed spread. With one seed per scene, the scatter can't be split into seed noise
+and a real scene effect.
+
+**101 and 160 vs the other 13** (post hoc, chunks 141-240):
+
+| | 101 | 160 | other 13, t 95% CI | other 13, first closer |
+|---|---|---|---|---|
+| A1 1+2+6 - 1+4+4 | -0.148 | +0.079 | +0.030 [-0.012, +0.072] | 3/13 |
+| A2 1+4+4 - `sink_window` 9 | +0.153 | +0.125 | -0.001 [-0.068, +0.067] | 5/13 |
+| A3 1+6+2 - `sink_window` 9 | +0.091 | -0.089 | -0.020 [-0.075, +0.036] | 8/13 |
+| B1 1+8+8 - `sink_window` 17 | -0.029 | -0.016 | -0.109 [-0.153, -0.065] | 13/13 |
+| B2 1+4+12 - 1+8+8 | -0.006 | +0.025 | -0.068 [-0.114, -0.023] | 12/13 |
+| B5 1+1+15 - 1+2+14 | +0.007 | +0.026 | +0.021 [-0.012, +0.053] | 4/13 |
+| B6 1+2+30 - `sink_window` 33 | -0.319 | -0.176 | -0.369 [-0.428, -0.310] | 13/13 |
+
+The two loop-like scenes don't carry the 17 / 33 rows: the spread's gain there is a third of the others' or less at 17. In
+both, `sink_window` 9 beats 1+4+4 by 0.12-0.15, the reverse of the loops (stage 8). Without them nothing changes in the
+readings: A1 on the other 13 is +0.030, 10/13 farther, not shown.
+
+**The old 5 scenes' new rows** (`figures/rq3_retention_oab/`, chunks 141-240, t CI over 5): 1+6+2 0.472, 1+3+5 0.464 (1+4+4
+0.494, 1+2+6 0.547, `sink_window` 9 0.484). 1+6+2 - `sink_window` 9 = -0.012 [-0.067, +0.043], 3/5. 1+3+5 - 1+4+4 = -0.030
+[-0.080, +0.020], 4/5. 1+2+6 - 1+3+5 = +0.083 [-0.010, +0.177], 5/5 farther. On the old 5, 1+2+6 is the outlier at 9. On the
+new 15 it is the highest mean too, but only by 0.015-0.056.
+
+**What the k slots hold** (`retention_slots.csv`, 15 new scenes, chunks 141-240; as simulated):
+
+| | median age of k | same-pose ≥ 16 back: one / ±2 | `dist_to_kept_mean` | LPIPS 141-240 |
+|---|---|---|---|---|
+| 1+6+2 | 94 | 5% / 22% | 16.4 | 0.517 |
+| 1+4+4 | 98 | 10% / 32% | 10.1 | 0.551 |
+| 1+3+5 | 95 | 12% / 35% | 8.32 | 0.558 |
+| 1+2+6 | 97 | 12% / 39% | 7.28 | 0.573 |
+| 1+12+4 | 101 | 10% / 32% | 9.25 | 0.492 |
+| 1+8+8 | 99 | 16% / 48% | 5.21 | 0.420 |
+| 1+4+12 | 97 | 19% / 58% | 3.74 | 0.362 |
+| 1+2+14 | 96 | 23% / 64% | 3.29 | 0.372 |
+| 1+1+15 | 95 | 25% / 66% | 3.11 | 0.392 |
+| 1+2+30 | 96 | 37% / 91% | 1.57 | 0.187 |
+
+Stage 14's post hoc reading at 9 was that c-1..c-4 keep a frame consistent with the one before it on the long return, and
+that the spread substitutes for them only when it is dense enough to hold the current view (±2 same-pose ≳ 55%). The means fit
+it: at 9 every split is at 22-39%, and the means favour the window; at 17 the splits from 1+4+12 on are at 58-66% and are
+the best. But 1+12+4 at 32% still beats `sink_window` 17, and at 9 nothing is shown, so this stays a reading.
+
+**Cost** (`retention_cost.csv`, 15 new scenes): the KV at the last chunk is set by the budget alone: 9 → 6.04 GiB (median
+chunk 375-381 ms), 17 → 10.88 GiB (492-507 ms), 33 → 20.55 GiB (1+2+30 730 ms, `sink_window` 33 761 ms). `full`: 145.7 GiB,
+2130 ms, peak 157.1 GiB.
+
+**What it means / next.**
+- **RQ3 answer for Matrix-Game on out-and-back paths, now on held-out scenes.**
+  - **17:** sink + a small window + smallest-gap spread beats `sink_window` 17, and more spread slots are better down to a
+    4-chunk window. All shown on 15 new scenes: 1+12+4 -0.026, 1+8+8 -0.098, 1+4+12 -0.156 vs `sink_window` 17. Below a
+    4-chunk window the curve is flat or turns back (B4, B5 not shown).
+  - **33:** 1+2+30 is at 0.62 of the seed spread, -0.353 vs `sink_window` 33, 15/15. Doubling the budget under the rule
+    (1+2+14 → 1+2+30) buys -0.185. Doubling `sink_window` (17 → 33) changes the return by +0.022 (no better).
+  - **9:** nothing tried is told apart from `sink_window` 9, or one split from another. Every policy sits at 1.7-1.9x the seed
+    spread. The 2-chunk rule isn't shown worse there, so it stays the single recommendation, with no gain at 9 on these paths.
+- Stage 14's "budget-free rule not supported at 9" softens to "not resolved at 9". The 5-scene reversal (+0.053) shrinks to
+  +0.022 on new scenes and isn't shown.
+- Caveats: Matrix-Game only, one seed per arm, fidelity to the full-history session (not quality). The 15 scenes were picked by
+  a fixed rule but share the builder and leg lengths. The window-trend and 1+6+2 - 1+2+6 rows at 9 are post hoc.
+- Next candidates:
+  - **a second seed at 9** on the 15 new scenes: seed-1 arms scored against `full` seed 1, which already exists there (5 splits
+    × 15 = 75 runs, ~5 B200-h). It splits the per-scene scatter at 9 into seed noise and scene effect, and averages it down.
+    More scenes alone would need ~60 to resolve 0.02 at a scene SD of 0.08.
+  - the window at 33 (1+4+28, 1+8+24 vs 1+2+30; the 2-chunk window was never tested against other splits there);
+  - a path that never revisits (needs new workloads and `full` references); LingBot at 17 with 1+2+14; quality metrics (not
+    fidelity) for the recommended rule.

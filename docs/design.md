@@ -351,16 +351,19 @@ Results so far (all three models, B200):
   0.073 vs 0.182, 20/20; both below the seed spread). At 9 it beats 1+4+4 on the loops (R4 -0.034 [-0.080, -0.001], 13/20) but
   not on the out-and-back scenes (R1 +0.064 vs `sink_window` 9, no difference; R2 +0.053 vs 1+4+4, 4/5 farther, not shown).
   The rule holds at 17-33; at 9 it depends on the path ([rq3](results/rq3.md#phase-b-stage-14-the-2-chunk-window-rule-at-budgets-9-and-33-out-and-back-scenes-and-loops-matrix-game-b200-2026-11-24))
+- RQ3 phase B stage 15, Matrix-Game, 15 held-out out-and-back scenes (`rq3_oab_*`, 280 runs: every stage 11-14 arm, plus
+  1+6+2 / 1+3+5 at 9 on all 20). At 17 / 33 the 5-scene directions are shown: 1+8+8 - `sink_window` 17 -0.098, 15/15;
+  1+4+12 - 1+8+8 -0.058, 13/15; 1+12+4 - `sink_window` 17 -0.026, 12/15; 1+2+30 - `sink_window` 33 -0.353, 15/15 (0.62 of
+  the seed spread). At 9 nothing is told apart (A1 1+2+6 - 1+4+4 +0.022, 11/15 farther; splits vs `sink_window` 9 within
+  ±0.04, all at 1.7-1.9x the seed spread), so the 2-chunk rule stays, with no gain at 9 on these paths
+  ([rq3](results/rq3.md#phase-b-stage-15-15-more-out-and-back-scenes-and-the-window-side-of-the-split-at-9-matrix-game-b200-2026-11-24), `figures/rq3_retention_oab15/`)
 
 In progress:
 - H100 (CS cluster): upstream demo + parity test queued as of 2026-10-21, not yet run there.
-- RQ3 phase B stage 15, Matrix-Game: 15 more out-and-back scenes (`rq3_oab_*`, held out; their `full` / `sink_window`
-  sessions in `rq3_retention_oab`) with every stage 11-14 arm, plus 1+6+2 / 1+3+5 at 9 on all 20 (280 runs, ~18 B200-h);
-  decision rule fixed ([rq3](results/rq3.md#phase-b-stage-15-15-more-out-and-back-scenes-and-the-window-side-of-the-split-at-9-matrix-game-b200-2026-11-24))
 
 TODO (stubs raise `NotImplementedError`):
-- RQ3 phase B, next ([candidates](results/rq3.md#phase-b-stage-14-the-2-chunk-window-rule-at-budgets-9-and-33-out-and-back-scenes-and-loops-matrix-game-b200-2026-11-24)):
-  ~~more out-and-back scenes~~ and the window at 9 there (stage 15, running); a path that never revisits (needs new `full` references); per-scene draws at budget 9 readmit (the stage 8 R3 baseline at 9 is still shared schedules); LingBot only at
+- RQ3 phase B, next ([candidates](results/rq3.md#phase-b-stage-15-15-more-out-and-back-scenes-and-the-window-side-of-the-split-at-9-matrix-game-b200-2026-11-24)):
+  a second seed at 9 (seed-1 arms vs `full` seed 1 on the 15 new scenes); the window at 33; a path that never revisits (needs new `full` references); per-scene draws at budget 9 readmit (the stage 8 R3 baseline at 9 is still shared schedules); LingBot only at
   budget 17. Pre-/post-run tools: `scripts/rq3/`
 - Third-person (orbit) camera paths for WBench cases
 - `eval/wbench_metrics.py` (WBench needs SAM2 / MegaSAM / Depth-Anything weights and a VLM API
