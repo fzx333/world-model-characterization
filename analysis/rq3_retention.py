@@ -65,7 +65,8 @@ scenes) `gap_scene_k4` is 1+12+4, `gap_scene_k12` 1+4+12 (`gap_scene` 17 stays 1
 1+2+14 and `gap_scene_k15` 1+1+15 (and runs 1+4+12, 1+1+15 on the loops too); stage 14 runs the 2-chunk-window rule
 at the other budgets, `gap_scene_k6` 1+2+6 (`gap_scene` 9 stays 1+4+4) and `gap_scene_k30` 1+2+30 (the only phase B
 kind at 33; there the common window's chunks 18-33 precede its first eviction), on both sets; stage 15 the window side
-of the split at 9 on the out-and-back scenes, `gap_scene_k2` 1+6+2 and `gap_scene_k5` 1+3+5. The fourth
+of the split at 9 on the out-and-back scenes, `gap_scene_k2` 1+6+2 and `gap_scene_k5` 1+3+5; stage 17 the window
+side of the split at 33 on both sets, `gap_scene_k28` 1+4+28, `gap_scene_k24` 1+8+24 and `gap_scene` 33 = 1+16+16. The fourth
 figure row is re-admission kinds minus `random readmit`, or minus `random_scene readmit` where that is the random arm.
 Re-admission runs (policy `readmit: true`, stage 2) are their own
 kinds, e.g. "random readmit", paired with `sink_window`, each other, and their irreversible counterpart at the
@@ -128,8 +129,9 @@ from wmh.workloads.schema import Workload
 
 MODELS = ["lingbot", "matrixgame"]
 _KINDS = ["view_overlap", "even", "stratified", "gap", "gap_scene_k1", "gap_scene_k3", "gap_scene_k4", "gap_scene_k6",
-          "gap_scene_k30", "gap_scene_k15", "gap_scene_k14", "gap_scene_k12", "gap_scene_k5", "gap_scene_k2", "gap_scene",
-          "random", "random2", "random_scene"]   # pair order: a - b for a listed before b
+          "gap_scene_k24", "gap_scene_k28", "gap_scene_k30", "gap_scene_k15", "gap_scene_k14", "gap_scene_k12",
+          "gap_scene_k5", "gap_scene_k2", "gap_scene", "random", "random2", "random_scene"]   # pair order: a - b for a
+                                                                                             # listed before b
 PHASE_B = _KINDS + [f"{k} readmit" for k in _KINDS]
 GAP = [k for k in _KINDS if k.startswith("gap")]    # the irreversible spread rule, every split
 # row 2 marker and x nudge (log axis), row 3-4 dash per kind (re-admission: hollow marker, ink line)
@@ -146,7 +148,10 @@ KIND_STYLE = {"view_overlap": ("D", 1.06, "-"), "random": ("s", 1 / 1.06, (0, (3
               # stage 14: the 2-chunk-window rule at 9 and 33, nudges free at those budgets on both workload sets
               "gap_scene_k6": ("x", 1.5, (0, (5, 1, 1, 1, 1, 1, 1, 1))), "gap_scene_k30": ("+", 1.32, (0, (5, 1))),
               # stage 15 (budget 9, out-and-back scenes): the window side of the split, thin "tri" markers of their own
-              "gap_scene_k2": ("1", 1.19, (0, (2, 1, 2, 1, 6, 1))), "gap_scene_k5": ("2", 1 / 1.19, (0, (1, 1, 1, 4)))}
+              "gap_scene_k2": ("1", 1.19, (0, (2, 1, 2, 1, 6, 1))), "gap_scene_k5": ("2", 1 / 1.19, (0, (1, 1, 1, 4))),
+              # stage 17 (budget 33, both sets): the window side of the split, tri markers as at 9; at 33 the nudges are
+              # 1+16+16 (`gap_scene`) 1/1.5, 1+8+24 1/1.19, sink_window 1, 1+4+28 1.19, 1+2+30 1.32
+              "gap_scene_k24": ("3", 1 / 1.19, (0, (8, 1, 1, 1))), "gap_scene_k28": ("4", 1.19, (0, (2, 1, 1, 1)))}
 NUDGE_READMIT = 1.07    # extra x nudge for re-admission markers
 LAP = 20   # chunks per lap on the rq2 loops (a still chunk + 3 laps = 61)
 N_CHUNKS = 61
@@ -724,7 +729,8 @@ def plot(f: pd.DataFrame, summ: pd.DataFrame, floor: pd.DataFrame, ceil: pd.Data
              "gap_scene_k4": "same, 4 spread slots (1+12+4)", "gap_scene_k12": "same, 12 spread slots (1+4+12)",
              "gap_scene_k14": "same, 14 spread slots (1+2+14)", "gap_scene_k15": "same, 15 spread slots (1+1+15)",
              "gap_scene_k6": "same, 6 spread slots (1+2+6)", "gap_scene_k30": "same, 30 spread slots (1+2+30)",
-             "gap_scene_k2": "same, 2 spread slots (1+6+2)", "gap_scene_k5": "same, 5 spread slots (1+3+5)"}
+             "gap_scene_k2": "same, 2 spread slots (1+6+2)", "gap_scene_k5": "same, 5 spread slots (1+3+5)",
+             "gap_scene_k24": "same, 24 spread slots (1+8+24)", "gap_scene_k28": "same, 28 spread slots (1+4+28)"}
     handles = [plt.Line2D([], [], color=TEXT, **LINE)]
     labels = ["sink_window (darker = more chunks kept)"]
     for k in kinds:

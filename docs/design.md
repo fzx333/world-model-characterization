@@ -366,10 +366,13 @@ Results so far (all three models, B200):
 
 In progress:
 - H100 (CS cluster): upstream demo + parity test queued as of 2026-10-21, not yet run there.
+- RQ3 phase B stage 17, Matrix-Game, the window / k split at 33 (120 runs, ~6 B200-h: `coverage gap` per scene 1+4+28 / 1+8+24 /
+  1+16+16 vs 1+2+30 on the 20 out-and-back scenes and the 20 loops). Decision rule fixed before the runs: decided on the 15 new
+  out-and-back scenes (141-240, t CIs) and the loops (45-60) ([rq3](results/rq3.md#phase-b-stage-17-the-window--k-split-at-33-out-and-back-scenes-and-loops-matrix-game-b200-2026-11-27))
 
 TODO (stubs raise `NotImplementedError`):
 - RQ3 phase B, next ([candidates](results/rq3.md#phase-b-stage-16-a-second-seed-at-budget-9-the-15-new-out-and-back-scenes-matrix-game-b200-2026-11-24)):
-  ~~a second seed at 9~~ (stage 16; a 3rd / 4th seed would size only 1+2+6 vs 1+4+4); the window at 33; what predicts the
+  ~~a second seed at 9~~ (stage 16; a 3rd / 4th seed would size only 1+2+6 vs 1+4+4); the window at 33 (stage 17, running); what predicts the
   per-scene gain of a spread at 9 (no GPU); a path that never revisits (needs new `full` references); per-scene draws at budget 9 readmit (the stage 8 R3 baseline at 9 is still shared schedules); LingBot only at
   budget 17. Pre-/post-run tools: `scripts/rq3/`
 - Third-person (orbit) camera paths for WBench cases

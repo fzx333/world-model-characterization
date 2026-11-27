@@ -204,3 +204,35 @@ def test_window_slopes_over_the_split_curve():
     s = r.window_slopes(sm, "t")
     assert len(s) == 1 and s.windows.iloc[0] == "2/3/4/6/8" and s.negative.iloc[0] == 4
     assert np.isclose(s.slope_mean.iloc[0], -(0.01 + 0.002 * 1.5)) and np.isclose(s.span_mean.iloc[0], 6 * s.slope_mean.iloc[0])
+
+
+def test_stage17_window_side_at_33_gets_its_own_kinds_and_rule_rows():
+    # RQ3 stage 17: 1+4+28 and 1+8+24 are kinds of their own, 1+16+16 is `gap_scene` at 33 (window = k); each pairs with
+    # 1+2+30, the others and sink_window 33, the longer window first
+    row = lambda w, k: pd.Series({"policy_name": "coverage", "policy_spread": "gap", "policy_per_scene": True,
+                                  "policy_window": w, "policy_k": k, "model": "matrixgame"})
+    splits = ((4, 28), (8, 24), (16, 16))
+    assert [r.label(row(w, k)) for w, k in splits] == ["gap_scene_k28", "gap_scene_k24", "gap_scene"]
+    assert {r.budget(row(w, k)) for w, k in splits} == {33}
+    assert [r.split_window(k, 33) for k in ("sink_window", "gap_scene", "gap_scene_k24", "gap_scene_k28",
+                                            "gap_scene_k30")] == [32, 16, 8, 4, 2]
+    rng = np.random.default_rng(0)
+    arms = [("sink_window", 17), ("sink_window", 33), ("gap_scene", 17), ("gap_scene", 33), ("gap_scene_k24", 33),
+            ("gap_scene_k28", 33), ("gap_scene_k30", 33)]
+    sm = pd.DataFrame([{"model": "matrixgame", "kind": k, "budget": b, "workload": f"rq3_oab_{s}",
+                        "lpips": rng.uniform(0.1, 0.3)} for k, b in arms for s in range(15)])
+    got = {(a, b) for a, b in r.pairs(sm, "t")[["a", "b"]].itertuples(index=False)}
+    assert {("gap_scene_k28 33", "gap_scene_k30 33"), ("gap_scene_k24 33", "gap_scene_k30 33"),     # the rule rows
+            ("gap_scene_k30 33", "gap_scene 33"), ("gap_scene_k24 33", "gap_scene_k28 33"),
+            ("gap_scene_k24 33", "gap_scene 33"), ("gap_scene_k28 33", "gap_scene 33"),
+            ("gap_scene 33", "sink_window 33"), ("gap_scene_k24 33", "sink_window 33"),
+            ("gap_scene_k28 33", "sink_window 33")} <= got
+    assert not any(a.endswith(" 33") and not b.endswith(" 33") for a, b in got)    # no sink_window above 33
+    at33 = ["gap_scene", "gap_scene_k24", "gap_scene_k28", "gap_scene_k30"]  # irreversible kinds at 33 on both sets
+    assert len({r.KIND_STYLE[k][1] for k in at33} | {1.0}) == len(at33) + 1  # and none on the sink_window point
+    markers = [m for m, _, _ in r.KIND_STYLE.values()]
+    assert markers.count("3") == markers.count("4") == 1
+    dashes = [d for _, _, d in r.KIND_STYLE.values()]
+    assert dashes.count(r.KIND_STYLE["gap_scene_k24"][2]) == dashes.count(r.KIND_STYLE["gap_scene_k28"][2]) == 1
+    s = r.window_slopes(sm[sm.budget == 33], "t")       # the split curve at 33: 5 points
+    assert s.windows.tolist() == ["2/4/8/16/32"]

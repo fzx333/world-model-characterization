@@ -51,8 +51,11 @@ def test_policy_entry_restricted_to_workloads():
     # stage 4: a second random readmit draw; stage 5: budget 17 per-scene random (irreversible, readmit), overlap readmit;
     # stage 6: coverage gap 17 (irreversible); stage 7: coverage gap 9 (irreversible); stage 8: per-scene gap 9 and 17;
     # stage 9: per-scene gap 5; stage 10: per-scene gap 5 split 1+1+3 and 1+3+1; stage 13: per-scene gap 17 split
-    # 1+4+12 and 1+1+15; stage 14: per-scene gap 1+2+6 (budget 9) and 1+2+30 (budget 33)
-    assert len(specs) == 6 * 20 + 2 * 2 + 3 * 20 + 20 + 3 * 20 + 20 + 20 + 2 * 20 + 20 + 2 * 20 + 2 * 20 + 2 * 20
+    # 1+4+12 and 1+1+15; stage 14: per-scene gap 1+2+6 (budget 9) and 1+2+30 (budget 33); stage 17: the split at 33,
+    # 1+4+28, 1+8+24 and 1+16+16
+    assert len(specs) == 6 * 20 + 2 * 2 + 3 * 20 + 20 + 3 * 20 + 20 + 20 + 2 * 20 + 20 + 2 * 20 + 2 * 20 + 2 * 20 + 3 * 20
+    stage17 = filter_specs(specs, [f"policy=coverage-k{32 - w}-per_sceneTrue-sink1-spreadgap-window{w}" for w in (4, 8, 16)])
+    assert len(stage17) == 3 * 20 and {s.seed for s in stage17} == {0}
     stage14 = filter_specs(specs, ["policy=coverage-k6-per_sceneTrue-sink1-spreadgap-window2",     # 1+2+6
                                    "policy=coverage-k30-per_sceneTrue-sink1-spreadgap-window2"])   # 1+2+30
     assert len(stage14) == 2 * 20 and {s.seed for s in stage14} == {0}
@@ -83,11 +86,11 @@ def test_repeated_filter_key_is_or():
 def test_rq3_retention_oab_experiment():
     # RQ3 stage 11: the per-scene spread rule at 9 and 17 on the 5 out-and-back scenes, plus the seed-1 ceiling;
     # stage 15: every arm on 15 more scenes, whose rq2_sweep-style sessions (full seed 0, native, sink_window) run here;
-    # stage 16: seed 1 of the five points at budget 9 on the new scenes
+    # stage 16: seed 1 of the five points at budget 9 on the new scenes; stage 17: the split at 33 on all 20 scenes
     specs = expand_experiment(CONFIG_ROOT / "experiments" / "rq3_retention_oab.yaml")
     old = {f"rq2_oab_{c}" for c in (83, 103, 141, 151, 168)}
     new = {f"rq3_oab_{c}" for c in (70, 71, 97, 99, 101, 146, 149, 158, 160, 165, 169, 171, 175, 176, 178)}
-    assert len(specs) == 11 * 20 + 7 * 15 + 5 * 15 and len({s.run_id for s in specs}) == len(specs)
+    assert len(specs) == 14 * 20 + 7 * 15 + 5 * 15 and len({s.run_id for s in specs}) == len(specs)
     assert {s.workload_name for s in specs} == old | new
     full = filter_specs(specs, ["policy=full"])
     assert sorted((s.seed, s.workload_name in new) for s in full) == [(0, True)] * 15 + [(1, False)] * 5 + [(1, True)] * 15
@@ -105,6 +108,8 @@ def test_rq3_retention_oab_experiment():
     stage15 = filter_specs(specs, ["policy=coverage-k2-per_sceneTrue-sink1-spreadgap-window6",     # 1+6+2
                                    "policy=coverage-k5-per_sceneTrue-sink1-spreadgap-window3", "seed=0"])    # 1+3+5
     assert len(stage15) == 2 * 20
+    stage17 = filter_specs(specs, [f"policy=coverage-k{32 - w}-per_sceneTrue-sink1-spreadgap-window{w}" for w in (4, 8, 16)])
+    assert len(stage17) == 3 * 20 and {s.seed for s in stage17} == {0}       # 1+4+28, 1+8+24, 1+16+16
     # stage 16: seed 1 at 9 on the new scenes only, the same five tags as the seed-0 split curve at 9
     at9 = {"sink_window-sink1-window8", *(f"coverage-k{k}-per_sceneTrue-sink1-spreadgap-window{8 - k}" for k in (2, 4, 5, 6))}
     seed1 = [s for s in specs if s.seed == 1 and s.policy["name"] != "full"]

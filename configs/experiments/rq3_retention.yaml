@@ -67,6 +67,11 @@
 # Stage 14, the stage 13 rule (sink + 2-chunk window + spread the rest) at the other budgets, on both path shapes:
 #   budget  9: coverage 1+2+6 spread gap per_scene (vs gap_scene 1+4+4, stage 8, and rq2_sweep sink_window 1+8)
 #   budget 33: coverage 1+2+30 spread gap per_scene (vs rq2_sweep sink_window 1+32, which already holds one lap back)
+#
+# Stage 17, the window / k split at 33 (stage 14: 1+2+30 beats sink_window 33 by 0.110; no other split was run at 33).
+# With at most 60 past chunks and 33 kept, every split covers history equally (one kept chunk in two), so on the loops
+# this compares a contiguous recent window with every-other-chunk spread at equal coverage:
+#   budget 33: coverage 1+4+28, 1+8+24 and 1+16+16 spread gap per_scene (vs 1+2+30 and sink_window 1+32)
 name: rq3_retention
 models: [matrixgame]
 workloads: [rq2_loop_5, rq2_loop_53, rq2_loop_73, rq2_loop_78, rq2_loop_88,
@@ -97,5 +102,8 @@ policies:
   - {name: coverage, sink: 1, window: 1, k: 15, spread: gap, per_scene: true}     # stage 13
   - {name: coverage, sink: 1, window: 2, k: 6, spread: gap, per_scene: true}      # stage 14
   - {name: coverage, sink: 1, window: 2, k: 30, spread: gap, per_scene: true}     # stage 14
+  - {name: coverage, sink: 1, window: 4, k: 28, spread: gap, per_scene: true}     # stage 17
+  - {name: coverage, sink: 1, window: 8, k: 24, spread: gap, per_scene: true}     # stage 17
+  - {name: coverage, sink: 1, window: 16, k: 16, spread: gap, per_scene: true}    # stage 17
 seeds: [0]
 modes: [clean]
