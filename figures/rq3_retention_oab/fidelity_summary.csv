@@ -7,10 +7,13 @@ chunks,model,kind,policy,budget,scenes,lpips_mean,ci_lo,ci_hi,q25,q75,onset_medi
 18-240,lingbot,sink_window,sink_window-sink1-window16,17.0000,5,0.5947,0.5281,0.6613,0.5589,0.6424,18.0000,5,,
 18-240,matrixgame,gap_scene,coverage-k4-per_sceneTrue-sink1-spreadgap-window4,9.0000,5,0.4787,0.2588,0.6986,0.3297,0.6362,10.0000,5,12.8308,1.4547
 18-240,matrixgame,gap_scene,coverage-k8-per_sceneTrue-sink1-spreadgap-window8,17.0000,5,0.3366,0.2395,0.4337,0.2846,0.3694,18.0000,5,,1.0230
+18-240,matrixgame,gap_scene,coverage-k16-per_sceneTrue-sink1-spreadgap-window16,33.0000,5,0.2397,0.1838,0.2957,0.2136,0.2749,41.0000,5,,0.7285
 18-240,matrixgame,gap_scene_k12,coverage-k12-per_sceneTrue-sink1-spreadgap-window4,17.0000,5,0.2679,0.1152,0.4206,0.2087,0.2648,21.0000,5,,0.8141
 18-240,matrixgame,gap_scene_k14,coverage-k14-per_sceneTrue-sink1-spreadgap-window2,17.0000,5,0.2658,0.1332,0.3983,0.2102,0.2838,19.0000,5,,0.8076
 18-240,matrixgame,gap_scene_k15,coverage-k15-per_sceneTrue-sink1-spreadgap-window1,17.0000,5,0.2985,0.1446,0.4524,0.2299,0.3445,20.0000,5,,0.9070
 18-240,matrixgame,gap_scene_k2,coverage-k2-per_sceneTrue-sink1-spreadgap-window6,9.0000,5,0.4896,0.3267,0.6526,0.3984,0.6214,10.0000,5,11.3824,1.4880
+18-240,matrixgame,gap_scene_k24,coverage-k24-per_sceneTrue-sink1-spreadgap-window8,33.0000,5,0.1324,0.0932,0.1715,0.1061,0.1418,45.0000,5,,0.4023
+18-240,matrixgame,gap_scene_k28,coverage-k28-per_sceneTrue-sink1-spreadgap-window4,33.0000,5,0.1046,0.0646,0.1447,0.0838,0.1208,39.0000,5,,0.3180
 18-240,matrixgame,gap_scene_k30,coverage-k30-per_sceneTrue-sink1-spreadgap-window2,33.0000,5,0.1133,0.0611,0.1655,0.0805,0.1405,45.0000,5,,0.3443
 18-240,matrixgame,gap_scene_k4,coverage-k4-per_sceneTrue-sink1-spreadgap-window12,17.0000,5,0.3997,0.3025,0.4969,0.3569,0.4639,18.0000,5,24.4454,1.2146
 18-240,matrixgame,gap_scene_k5,coverage-k5-per_sceneTrue-sink1-spreadgap-window3,9.0000,5,0.4290,0.2331,0.6249,0.3057,0.4844,10.0000,5,20.0168,1.3037
@@ -27,10 +30,13 @@ chunks,model,kind,policy,budget,scenes,lpips_mean,ci_lo,ci_hi,q25,q75,onset_medi
 141-240,lingbot,sink_window,sink_window-sink1-window16,17.0000,5,0.6158,0.5633,0.6683,0.5805,0.6279,18.0000,5,,
 141-240,matrixgame,gap_scene,coverage-k4-per_sceneTrue-sink1-spreadgap-window4,9.0000,5,0.4941,0.3284,0.6598,0.4230,0.5738,10.0000,5,8.7543,1.9378
 141-240,matrixgame,gap_scene,coverage-k8-per_sceneTrue-sink1-spreadgap-window8,17.0000,5,0.3504,0.3139,0.3869,0.3402,0.3663,18.0000,5,,1.3742
+141-240,matrixgame,gap_scene,coverage-k16-per_sceneTrue-sink1-spreadgap-window16,33.0000,5,0.2971,0.2455,0.3488,0.2798,0.3321,41.0000,5,,1.1653
 141-240,matrixgame,gap_scene_k12,coverage-k12-per_sceneTrue-sink1-spreadgap-window4,17.0000,5,0.3189,0.2065,0.4313,0.2533,0.3385,21.0000,5,,1.2508
 141-240,matrixgame,gap_scene_k14,coverage-k14-per_sceneTrue-sink1-spreadgap-window2,17.0000,5,0.3157,0.2249,0.4065,0.2791,0.3538,19.0000,5,,1.2380
 141-240,matrixgame,gap_scene_k15,coverage-k15-per_sceneTrue-sink1-spreadgap-window1,17.0000,5,0.3657,0.2252,0.5062,0.2979,0.4562,20.0000,5,,1.4342
 141-240,matrixgame,gap_scene_k2,coverage-k2-per_sceneTrue-sink1-spreadgap-window6,9.0000,5,0.4720,0.3656,0.5785,0.4227,0.5253,10.0000,5,9.9586,1.8513
+141-240,matrixgame,gap_scene_k24,coverage-k24-per_sceneTrue-sink1-spreadgap-window8,33.0000,5,0.1724,0.1562,0.1887,0.1684,0.1781,45.0000,5,,0.6763
+141-240,matrixgame,gap_scene_k28,coverage-k28-per_sceneTrue-sink1-spreadgap-window4,33.0000,5,0.1436,0.1192,0.1679,0.1305,0.1472,39.0000,5,,0.5631
 141-240,matrixgame,gap_scene_k30,coverage-k30-per_sceneTrue-sink1-spreadgap-window2,33.0000,5,0.1645,0.1098,0.2191,0.1271,0.1995,45.0000,5,,0.6451
 141-240,matrixgame,gap_scene_k4,coverage-k4-per_sceneTrue-sink1-spreadgap-window12,17.0000,5,0.3654,0.3026,0.4281,0.3441,0.3984,18.0000,5,,1.4329
 141-240,matrixgame,gap_scene_k5,coverage-k5-per_sceneTrue-sink1-spreadgap-window3,9.0000,5,0.4638,0.3160,0.6117,0.4027,0.4882,10.0000,5,10.6958,1.8191

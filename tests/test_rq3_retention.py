@@ -229,7 +229,11 @@ def test_stage17_window_side_at_33_gets_its_own_kinds_and_rule_rows():
             ("gap_scene_k28 33", "sink_window 33")} <= got
     assert not any(a.endswith(" 33") and not b.endswith(" 33") for a, b in got)    # no sink_window above 33
     at33 = ["gap_scene", "gap_scene_k24", "gap_scene_k28", "gap_scene_k30"]  # irreversible kinds at 33 on both sets
-    assert len({r.KIND_STYLE[k][1] for k in at33} | {1.0}) == len(at33) + 1  # and none on the sink_window point
+    nudge33 = {r._kind_style(k, 33)[1] for k in at33}
+    assert len(nudge33 | {1.0}) == len(at33) + 1  # and none on the sink_window point
+    at17 = list(r.KIND_STYLE)    # every point at 17 (re-admission included) lies left of every point at 33
+    assert 17 * max(r._kind_style(k, 17)[1] for k in at17) * 1.07 < 33 * min(nudge33)
+    assert r._kind_style("gap_scene", 9)[1] == r._kind_style("gap_scene", 17)[1] == 1 / 1.5     # 9 and 17 unchanged
     markers = [m for m, _, _ in r.KIND_STYLE.values()]
     assert markers.count("3") == markers.count("4") == 1
     dashes = [d for _, _, d in r.KIND_STYLE.values()]

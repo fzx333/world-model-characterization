@@ -363,17 +363,20 @@ Results so far (all three models, B200):
   seed 1. The scatter at 9 splits: spread vs `sink_window` is a scene effect (noise share 0.20-0.33), split vs split is noise
   (0.56-1.00), so the rows vs `sink_window` 9 need ~50-100 scenes, not seeds. The 2-chunk rule stays
   ([rq3](results/rq3.md#phase-b-stage-16-a-second-seed-at-budget-9-the-15-new-out-and-back-scenes-matrix-game-b200-2026-11-24), `figures/rq3_retention_oab15_2s/`)
+- RQ3 phase B stage 17, Matrix-Game, the window / k split at 33 (120 runs, 5.4 B200-h: 1+4+28 / 1+8+24 / 1+16+16 vs 1+2+30 on
+  the 20 out-and-back scenes and the 20 loops). The 2-chunk window holds: 1+4+28 ≡ 1+2+30 on both sets (+0.005 / +0.007,
+  equivalent); 1+8+24 is farther (+0.045 [+0.024, +0.066] on the return, 13/15; +0.007 on the loops); 1+16+16 far farther
+  (+0.177, 15/15; +0.028, 20/20). Recommended at 17-33 on both shapes: sink + 2 recent chunks + smallest-gap spread. The
+  coverage-based predictions missed W2 / W3 by 5-9x; post hoc, the return-leg level follows the spread-slot count at 17-33
+  ([rq3](results/rq3.md#phase-b-stage-17-the-window--k-split-at-33-out-and-back-scenes-and-loops-matrix-game-b200-2026-11-27), `figures/rq3_retention_oab15/`)
 
 In progress:
 - H100 (CS cluster): upstream demo + parity test queued as of 2026-10-21, not yet run there.
-- RQ3 phase B stage 17, Matrix-Game, the window / k split at 33 (120 runs, ~6 B200-h: `coverage gap` per scene 1+4+28 / 1+8+24 /
-  1+16+16 vs 1+2+30 on the 20 out-and-back scenes and the 20 loops). Decision rule fixed before the runs: decided on the 15 new
-  out-and-back scenes (141-240, t CIs) and the loops (45-60) ([rq3](results/rq3.md#phase-b-stage-17-the-window--k-split-at-33-out-and-back-scenes-and-loops-matrix-game-b200-2026-11-27))
 
 TODO (stubs raise `NotImplementedError`):
-- RQ3 phase B, next ([candidates](results/rq3.md#phase-b-stage-16-a-second-seed-at-budget-9-the-15-new-out-and-back-scenes-matrix-game-b200-2026-11-24)):
-  ~~a second seed at 9~~ (stage 16; a 3rd / 4th seed would size only 1+2+6 vs 1+4+4); the window at 33 (stage 17, running); what predicts the
-  per-scene gain of a spread at 9 (no GPU); a path that never revisits (needs new `full` references); per-scene draws at budget 9 readmit (the stage 8 R3 baseline at 9 is still shared schedules); LingBot only at
+- RQ3 phase B, next ([candidates](results/rq3.md#phase-b-stage-17-the-window--k-split-at-33-out-and-back-scenes-and-loops-matrix-game-b200-2026-11-27)):
+  ~~a second seed at 9~~ (stage 16; a 3rd / 4th seed would size only 1+2+6 vs 1+4+4); ~~the window at 33~~ (stage 17); a fidelity
+  model over every phase B cell, which kept-set statistic predicts the level, incl. the per-scene gain of a spread at 9 (no GPU); a path that never revisits (needs new `full` references); per-scene draws at budget 9 readmit (the stage 8 R3 baseline at 9 is still shared schedules); LingBot only at
   budget 17. Pre-/post-run tools: `scripts/rq3/`
 - Third-person (orbit) camera paths for WBench cases
 - `eval/wbench_metrics.py` (WBench needs SAM2 / MegaSAM / Depth-Anything weights and a VLM API

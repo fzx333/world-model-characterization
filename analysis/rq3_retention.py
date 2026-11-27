@@ -150,8 +150,11 @@ KIND_STYLE = {"view_overlap": ("D", 1.06, "-"), "random": ("s", 1 / 1.06, (0, (3
               # stage 15 (budget 9, out-and-back scenes): the window side of the split, thin "tri" markers of their own
               "gap_scene_k2": ("1", 1.19, (0, (2, 1, 2, 1, 6, 1))), "gap_scene_k5": ("2", 1 / 1.19, (0, (1, 1, 1, 4))),
               # stage 17 (budget 33, both sets): the window side of the split, tri markers as at 9; at 33 the nudges are
-              # 1+16+16 (`gap_scene`) 1/1.5, 1+8+24 1/1.19, sink_window 1, 1+4+28 1.19, 1+2+30 1.32
+              # 1+8+24 1/1.19, 1+16+16 (`gap_scene`, see NUDGE_AT) 1/1.09, sink_window 1, 1+4+28 1.19, 1+2+30 1.32
               "gap_scene_k24": ("3", 1 / 1.19, (0, (8, 1, 1, 1))), "gap_scene_k28": ("4", 1.19, (0, (2, 1, 1, 1)))}
+# x nudge of a kind at one budget, where its own would land among another budget's points: `gap_scene` 33 at 33 / 1.5 = 22
+# sat inside the budget-17 cluster (17 / 1.5 .. 17 * 1.5) and read as a 17 point (stage 17)
+NUDGE_AT = {("gap_scene", 33): 1 / 1.09}
 NUDGE_READMIT = 1.07    # extra x nudge for re-admission markers
 LAP = 20   # chunks per lap on the rq2 loops (a still chunk + 3 laps = 61)
 N_CHUNKS = 61
@@ -619,10 +622,11 @@ def _shade(color: str, t: float) -> tuple:
     return tuple(s + (c - s) * (0.25 + 0.75 * t))
 
 
-def _kind_style(kind: str) -> tuple:
-    """(marker, x nudge, dash, re-admission?) of a phase B kind."""
+def _kind_style(kind: str, budget: float | None = None) -> tuple:
+    """(marker, x nudge, dash, re-admission?) of a phase B kind (at `budget`, if `NUDGE_AT` moves it there)."""
     base = kind.removesuffix(" readmit")
     marker, dx, dash = KIND_STYLE[base]
+    dx = NUDGE_AT.get((base, budget), dx)
     readmit = kind.endswith(" readmit")
     return marker, dx * NUDGE_READMIT ** (np.sign(np.log(dx)) if readmit else 0), dash, readmit
 
@@ -696,7 +700,8 @@ def plot(f: pd.DataFrame, summ: pd.DataFrame, floor: pd.DataFrame, ceil: pd.Data
         for kind in PHASE_B:
             q = s[s.kind == kind]
             if len(q):    # nudged apart in x so the CIs don't overlap the sink_window point; readmit hollow
-                marker, dx, _, readmit = _kind_style(kind)
+                marker, _, _, readmit = _kind_style(kind)
+                dx = np.array([_kind_style(kind, b)[1] for b in q.budget])
                 ax.errorbar(q.budget * dx, q.lpips_mean, yerr=[q.lpips_mean - q.ci_lo, q.ci_hi - q.lpips_mean],
                             color=TEXT, marker=marker, markersize=6, linestyle="none", capsize=3,
                             markerfacecolor=SURFACE if readmit else TEXT)

@@ -1,10 +1,13 @@
 model,kind,budget,runs,chunks,k_age_median,revisit_chunks,keeps_same_pose,keeps_same_pose±2,same_pose_dist_mean,dist_to_kept_mean,readmitted_per_chunk
 matrixgame,gap_scene,9.0000,5,500,97.0000,471,0.0531,0.2123,7.8344,10.1730,
 matrixgame,gap_scene,17.0000,5,500,99.0000,471,0.0870,0.3800,4.1677,5.2241,
+matrixgame,gap_scene,33.0000,5,500,103.0000,471,0.1699,0.6391,2.0722,2.4820,
 matrixgame,gap_scene_k12,17.0000,5,500,96.0000,471,0.1316,0.5244,2.8089,3.7382,
 matrixgame,gap_scene_k14,17.0000,5,500,96.0000,471,0.1359,0.5732,2.3928,3.3000,
 matrixgame,gap_scene_k15,17.0000,5,500,96.0000,471,0.1507,0.6072,2.2739,3.1180,
 matrixgame,gap_scene_k2,9.0000,5,500,97.0000,471,0.0234,0.0998,12.8662,16.5305,
+matrixgame,gap_scene_k24,33.0000,5,500,98.0000,471,0.2357,0.8238,1.4331,1.8357,
+matrixgame,gap_scene_k28,33.0000,5,500,97.0000,471,0.2442,0.8684,1.3079,1.6504,
 matrixgame,gap_scene_k30,33.0000,5,500,95.0000,471,0.2654,0.8790,1.2633,1.5674,
 matrixgame,gap_scene_k4,17.0000,5,500,102.0000,471,0.0531,0.2123,7.5372,9.2931,
 matrixgame,gap_scene_k5,9.0000,5,500,95.0000,471,0.0594,0.2420,6.6900,8.3457,
