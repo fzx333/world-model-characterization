@@ -369,14 +369,20 @@ Results so far (all three models, B200):
   (+0.177, 15/15; +0.028, 20/20). Recommended at 17-33 on both shapes: sink + 2 recent chunks + smallest-gap spread. The
   coverage-based predictions missed W2 / W3 by 5-9x; post hoc, the return-leg level follows the spread-slot count at 17-33
   ([rq3](results/rq3.md#phase-b-stage-17-the-window--k-split-at-33-out-and-back-scenes-and-loops-matrix-game-b200-2026-11-27), `figures/rq3_retention_oab15/`)
+- RQ3 phase B stage 18 (no GPU), a fidelity model over every phase B cell (27 one/two-term models of the level on kept-set statistics,
+  fit on stages ≤ 16, checked on stage 17; held out but not blind). Pre-set rule: the selected model passes S1-S3 on neither set. The selected log2 coverage + log2 budget predicts the
+  stage 17 levels on the loops (RMSE 0.010) but not on the return (0.064; W3 -0.031 vs -0.177); `k + log2 B` fits the
+  return (0.027, S2 3/3), post hoc, and misses the loops' L2 / L3. Window length alone predicts nothing, exact c-20 / c-40 little. The per-scene gain at 9: none of nine
+  predictors passes G1 (`gain17` r 0.66, Bonferroni p 0.05-0.06). Predictions for 17 unrun cells committed as the blind test
+  ([rq3](results/rq3.md#phase-b-stage-18-a-fidelity-model-over-every-phase-b-cell-and-the-per-scene-gain-at-9-matrix-game-no-gpu-2026-11-28), `figures/rq3_fidelity_model/`)
 
 In progress:
 - H100 (CS cluster): upstream demo + parity test queued as of 2026-10-21, not yet run there.
 
 TODO (stubs raise `NotImplementedError`):
-- RQ3 phase B, next ([candidates](results/rq3.md#phase-b-stage-17-the-window--k-split-at-33-out-and-back-scenes-and-loops-matrix-game-b200-2026-11-27)):
-  ~~a second seed at 9~~ (stage 16; a 3rd / 4th seed would size only 1+2+6 vs 1+4+4); ~~the window at 33~~ (stage 17); a fidelity
-  model over every phase B cell, which kept-set statistic predicts the level, incl. the per-scene gain of a spread at 9 (no GPU); a path that never revisits (needs new `full` references); per-scene draws at budget 9 readmit (the stage 8 R3 baseline at 9 is still shared schedules); LingBot only at
+- RQ3 phase B, next ([candidates](results/rq3.md#phase-b-stage-18-a-fidelity-model-over-every-phase-b-cell-and-the-per-scene-gain-at-9-matrix-game-no-gpu-2026-11-28)):
+  ~~a second seed at 9~~ (stage 16; a 3rd / 4th seed would size only 1+2+6 vs 1+4+4); ~~the window at 33~~ (stage 17); ~~a fidelity
+  model over every phase B cell~~ (stage 18); the blind test of its predictions, 1+2+22 vs 1+8+16 at 25 (both sets); a path that never revisits (needs new `full` references); per-scene draws at budget 9 readmit (the stage 8 R3 baseline at 9 is still shared schedules); LingBot only at
   budget 17. Pre-/post-run tools: `scripts/rq3/`
 - Third-person (orbit) camera paths for WBench cases
 - `eval/wbench_metrics.py` (WBench needs SAM2 / MegaSAM / Depth-Anything weights and a VLM API

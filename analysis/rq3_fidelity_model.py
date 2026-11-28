@@ -179,7 +179,7 @@ def model_table(cells: pd.DataFrame) -> pd.DataFrame:
     signed errors; `sel_lobo` = the mean LOBO RMSE over the decision sets (the selection criterion)."""
     rows = []
     for mode in ("separate", "pooled"):
-        extra = {} if mode == "pooled" else {"null": (), "c20": ("c20",), "c40": ("c40",)}    # reported, never selected
+        extra = {} if mode == "pooled" else {"mean": (), "c20": ("c20",), "c40": ("c40",)}    # reported, never selected
         for name, terms in {**MODELS, **extra}.items():
             if mode == "separate":
                 per = {}
@@ -210,6 +210,13 @@ def select(models: pd.DataFrame, mode: str = "separate") -> str:
     """The model with the lowest mean LOBO RMSE over the decision sets (training cells only)."""
     m = models[(models["mode"] == mode) & models.model.isin(MODELS)].drop_duplicates("model")
     return m.sort_values("sel_lobo").model.iloc[0]
+
+
+def set_best(models: pd.DataFrame, s: str) -> str:
+    """The model with the lowest LOBO RMSE on set `s` alone (training cells only). Added after the fit: the selected model's
+    errors differ by set, so the prospective table and S3 also carry the per-set choice."""
+    m = models[(models["mode"] == "separate") & (models["set"] == s) & models.model.isin(MODELS)]
+    return m.sort_values("lobo").model.iloc[0]
 
 
 def contrasts(cells: pd.DataFrame, obs: dict[str, pd.DataFrame]) -> pd.DataFrame:
@@ -256,18 +263,18 @@ def scene_errors(scene: pd.DataFrame, terms, s: str) -> pd.Series:
     return pd.Series(out)
 
 
-def scene_test(scene: pd.DataFrame, models: pd.DataFrame, chosen: str) -> pd.DataFrame:
-    """S3: per-scene test RMSE of the chosen model minus the baselines' (log2 B; cov or logcov, the lower LOBO)."""
+def scene_test(scene: pd.DataFrame, models: pd.DataFrame, chosen: dict[str, str]) -> pd.DataFrame:
+    """S3: per-scene test RMSE of the model `chosen` per set minus the baselines' (log2 B; cov or logcov, the lower LOBO)."""
     sep = models[(models["mode"] == "separate") & models.model.isin(["cov", "logcov"])].drop_duplicates("model")
     covm = sep.sort_values("sel_lobo").model.iloc[0]
     rows = []
     for s in DECISION:
-        mine = scene_errors(scene, MODELS[chosen], s)
+        mine = scene_errors(scene, MODELS[chosen[s]], s)
         for base in dict.fromkeys(["B", covm]):
             other = scene_errors(scene, MODELS[base], s)
             d = (mine - other).values
             lo, hi = r.interval(d, SETS[s]["ci"])
-            rows.append({"set": s, "model": chosen, "baseline": base, "rmse_model": mine.mean(), "rmse_baseline": other.mean(),
+            rows.append({"set": s, "model": chosen[s], "baseline": base, "rmse_model": mine.mean(), "rmse_baseline": other.mean(),
                          "diff": d.mean(), "ci_lo": lo, "ci_hi": hi, "model_better": int((d < 0).sum()), "scenes": len(d)})
     return pd.DataFrame(rows)
 
@@ -291,12 +298,15 @@ def simulated_cells(scenes: dict[str, list[str]], last: dict[str, int]) -> pd.Da
     return pd.DataFrame(rows).groupby(["set", "kind", "budget"]).mean().reset_index()
 
 
-def prospective(sim: pd.DataFrame, cells: pd.DataFrame, chosen: str) -> pd.DataFrame:
-    """Levels of unrun cells: the chosen model refit on every cell (stage 17 included; `fit16`: stages <= 16 only)."""
+def prospective(sim: pd.DataFrame, cells: pd.DataFrame, chosen: str, best: dict[str, str]) -> pd.DataFrame:
+    """Levels of unrun cells: the chosen model refit on every cell (stage 17 included; `fit16`: stages <= 16 only); `pred_setbest`: the per-set model (`set_best`), refit on every cell."""
     out = sim[["set", "kind", "budget", "w", "k", "cov", "pose2"]].copy()
     for col, sub in (("pred", cells), ("pred_fit16", cells[~cells.test])):
         out[col] = np.concatenate([predict(fit(sub[sub["set"] == s], MODELS[chosen]), sim[sim["set"] == s], MODELS[chosen])
                                    for s in dict.fromkeys(sim["set"])])
+    out["setbest"] = out["set"].map(best)
+    out["pred_setbest"] = np.concatenate([predict(fit(cells[cells["set"] == s], MODELS[best[s]]), sim[sim["set"] == s],
+                                                  MODELS[best[s]]) for s in dict.fromkeys(sim["set"])])
     return out
 
 
@@ -535,9 +545,12 @@ def make(runs: Path, out: Path, oab_runs: str = "runs/rq3_retention_oab", baseli
     chosen = select(models)
     obs = {s: observed_contrasts(s0, s) for s in DECISION}
     con = contrasts(cells, obs)
-    st = scene_test(s0[s0["set"].isin(DECISION)], models, chosen)
+    best = {s: set_best(models, s) for s in DECISION}
+    dec = s0[s0["set"].isin(DECISION)]
+    st = pd.concat([scene_test(dec, models, {s: chosen for s in DECISION}).assign(which="selected"),
+                    scene_test(dec, models, best).assign(which="set_best")], ignore_index=True)
     sim = simulated_cells({s: extra[s]["scenes"] for s in DECISION}, {s: extra[s]["last"] for s in DECISION})
-    pro = prospective(sim, cells, chosen)
+    pro = prospective(sim, cells, chosen, best)
     g = {s: gains(scene, s) for s in SETS}
     p = {s: gain_predictors(scene, s, extra[s]["ceil"], (base if SETS[s]["baseline"] else oab)) for s in SETS}
     tab = scene_gain_table(g["oab15"], p["oab15"], g["oab5"], p["oab5"], g["loops"], p["loops"])

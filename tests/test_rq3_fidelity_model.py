@@ -57,7 +57,8 @@ def test_model_table_recovers_a_k_law():
     k = t[(t.model == "k") & (t["mode"] == "separate")]
     assert (k.lobo < 1e-9).all() and (k.test_rmse < 1e-9).all()
     assert set(t[t["mode"] == "pooled"].model) == set(m.MODELS)
-    assert "k" in m.select(t).split("+")
+    ok = lambda name: {"k", "old"} & set(name.split("+"))      # `old` equals k in these cells
+    assert ok(m.select(t)) and all(ok(m.set_best(t, s)) for s in m.DECISION)
     assert set(t[t.model == "c20"]["set"]) == {"loops"} and t[t.model == "c20"].sel_lobo.isna().all()
 
 
@@ -77,7 +78,7 @@ def test_scene_errors_and_s3():
     c = _cells()
     scene = pd.concat([c.assign(workload=f"w{i}", seed=0, y=c.y + 0.01 * i) for i in range(6)], ignore_index=True)
     assert m.scene_errors(scene, ("k",), "oab15").max() < 1e-9
-    st = m.scene_test(scene, m.model_table(c), "k")
+    st = m.scene_test(scene, m.model_table(c), {"oab15": "k", "loops": "k"})
     assert (st.model_better == 6).all() and (st["diff"] < 0).all()
 
 

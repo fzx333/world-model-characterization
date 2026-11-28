@@ -3498,6 +3498,8 @@ takes 730-744 ms on the out-and-back scenes (`sink_window` 33: 761 ms) and 706-7
   - a path that never revisits (needs new workloads and `full` references);
   - quality metrics (not fidelity) for the recommended rule;
   - a 3rd / 4th seed at 9 for A1 only (stage 16).
+- *The fidelity model is done in [stage 18](#phase-b-stage-18-a-fidelity-model-over-every-phase-b-cell-and-the-per-scene-gain-at-9-matrix-game-no-gpu-2026-11-28):
+  the selected model (log2 coverage + log2 budget) passes the pre-set rule on neither set.*
 
 ## Phase B stage 18: a fidelity model over every phase B cell, and the per-scene gain at 9, Matrix-Game (no GPU, 2026-11-28)
 
@@ -3574,3 +3576,140 @@ outcomes. The gain at 9 is not built from them, but they share the reference ses
 from, with W3 predicted near -0.13 and W2 near +0.05. On the loops coverage or k with a window term wins LOBO, and L3 is
 missed because the 33 cells differ by less than the fit error. So I expect "path-specific" or "S3 only". For the gain at 9: nothing
 passes G1; `sw17` or `gain17` is the largest |r|, about 0.5, because scenes where a short window drifts far gain most.
+
+**Ran (no GPU).** `make_figures.py --only rq3_fidelity_model`, ~1.5 min on the login node. The protocol, code and tests were committed
+before the fit (e9c8ad0). After the fit, two additions. Neither touches the selection, S1, S2 or the G rules, and the `cells`,
+`contrasts` and `scene_gain*` CSVs are byte-identical before and after:
+- the intercept-only row is called `mean` instead of `null` (pandas reads "null" back as NaN);
+- `scene_test.csv` and `prospective.csv` gained the per-set model with the lowest LOBO (`set_best`), because the selected model's
+  errors differ by set. Its S3 row is post hoc.
+
+**Results: levels** (`models.csv`; RMSE of the LPIPS level; LOBO = one budget left out, stages ≤ 16; test = the 3 stage 17 cells):
+
+| model | oab15 LOBO | oab15 test (max error) | loops LOBO | loops test (max error) | mean LOBO |
+|---|---|---|---|---|---|
+| **log2 cov + log2 B** (selected) | 0.067 | 0.064 (0.074) | 0.045 | **0.010 (0.011)** | **0.056** |
+| pose2 + log2 B | 0.065 | 0.043 (0.056) | 0.059 | 0.093 (0.100) | 0.062 |
+| log2 B + log2 w | 0.073 | 0.091 (0.113) | 0.053 | 0.075 (0.101) | 0.063 |
+| log2 pdist + log2 B | 0.070 | 0.070 (0.088) | 0.056 | 0.081 (0.087) | 0.063 |
+| **k + log2 B** (lowest LOBO on oab15) | **0.054** | **0.027 (0.046)** | 0.084 | 0.032 (0.047) | 0.069 |
+| log2 cov | 0.084 | 0.093 (0.127) | 0.065 | 0.029 (0.034) | 0.075 |
+| log2 B | 0.086 | 0.102 (0.141) | 0.068 | 0.086 (0.092) | 0.077 |
+| k | 0.060 | 0.016 (0.025) | 0.128 | 0.088 (0.144) | 0.094 |
+| pose2 | 0.064 | 0.042 (0.053) | 0.132 | 0.262 (0.269) | 0.098 |
+| exact | 0.079 | 0.063 (0.079) | 0.111 | 0.151 (0.155) | 0.095 |
+| cov (linear) | 0.118 | 0.166 (0.218) | 0.105 | 0.211 (0.218) | 0.112 |
+| log2 w | 0.141 | 0.243 (0.277) | 0.164 | 0.313 (0.343) | 0.152 |
+| `mean` (intercept) | 0.139 | 0.227 (0.286) | 0.165 | 0.331 (0.338) | |
+| c20 / c40 (loops only) | | | 0.133 / 0.153 | 0.253 / 0.245 | |
+
+All 27 are in the CSV. The selected model's slopes, per set (intercept, log2 cov, log2 B): oab15 0.598, +0.046, -0.072; loops 0.646,
++0.064, -0.092. Pooled (shared slopes) it is also the lowest (LOBO 0.061 / 0.038), with the same out-and-back errors (test 0.065).
+
+| contrast | observed [CI] | log2 cov + B | k + B | `lookup` | tolerance |
+|---|---|---|---|---|---|
+| W1 1+4+28 - 1+2+30 | +0.005 [-0.006, +0.017] | +0.003 ✓ | +0.021 ✓ | 0 ✓ | 0.030 |
+| W2 1+8+24 - 1+2+30 | +0.045 [+0.024, +0.066] | +0.010 ✗ | +0.063 ✓ | 0 ✗ | 0.030 |
+| W3 1+2+30 - 1+16+16 | -0.177 [-0.221, -0.133] | -0.031 ✗ | -0.147 ✓ | 0 ✗ | 0.044 |
+| L1 1+4+28 - 1+2+30 | +0.007 [-0.000, +0.015] | 0.000 ✓ | +0.016 ✓ | 0 ✓ | 0.030 |
+| L2 1+8+24 - 1+2+30 | +0.007 [+0.001, +0.012] | 0.000 ✓ | +0.048 ✗ | 0 ✓ | 0.030 |
+| L3 1+2+30 - 1+16+16 | -0.028 [-0.037, -0.021] | -0.002 ✓ | -0.113 ✗ | 0 ✓ | 0.030 |
+
+On the loops S2 tells the models apart only by what they get wrong: `lookup` and budget alone also score 3/3, because
+every 33 split is within 0.03 of 1+2+30 there.
+
+S3 (per-scene test RMSE of the model minus the baseline; `scene_test.csv`):
+
+| set | model | vs log2 B | vs log2 cov |
+|---|---|---|---|
+| oab15 | log2 cov + B (selected) | -0.034 [-0.045, -0.023], 14/15 | -0.033 [-0.053, -0.013], 13/15 |
+| oab15 | k + B (post hoc, set best) | -0.062 [-0.084, -0.041], 15/15 | -0.061 [-0.083, -0.039], 14/15 |
+| loops | log2 cov + B (selected) | -0.041 [-0.065, -0.015], 16/20 | -0.007 [-0.015, +0.002], 13/20 |
+
+**Decision (as pre-set):**
+- **Out-and-back: S1 fails** (0.064 > 0.04). **S2 fails** (W1 only). **S3 holds** against both baselines. Reading: *"S3 only"*:
+  better than budget or coverage alone, but not accurate enough to guess contrasts. Its W2 / W3 errors (-0.034 / +0.147) are about
+  the same as stage 17's guesses (-0.040 / +0.142).
+- **Loops: S1 and S2 hold** (0.010; 3/3), **S3 fails against coverage** (-0.007 [-0.015, +0.002]), holds against the budget alone. The
+  readings didn't cover "S1 + S2 without S3". Strictly it is "otherwise". In substance, coverage with budget fits the loops well,
+  but isn't shown to beat coverage alone, and S2 is easy there (table above: `lookup` also scores 3/3).
+- **The selected model passes all three on neither set**, so the pre-set rule validates no statistic. The next stage's guesses go back
+  to ranges around neighbouring cells, with the prospective table below as the model-based alternative.
+- **A per-set choice, post hoc.** Picked by LOBO on the out-and-back training cells alone, `k + log2 B` (LOBO 0.054) does pass S1 (0.027),
+  S2 (3/3) and S3 (0.062 better than either baseline) there. That is weak evidence for k: linear k was in the list because stage 17's
+  post hoc table, which contains these test cells, suggested it, and 14 cells choose among 27 models. On the loops it has LOBO 0.084
+  and misses L2 / L3 (L3 predicted -0.113 vs -0.028): the slot count ignores that at 33 the history (≤ 60 chunks) is already covered
+  at every second chunk.
+
+**What each statistic carries** (stages ≤ 16 cells, LOBO):
+- Window length alone predicts nothing (0.141 / 0.164, against 0.139 / 0.165 for the set mean); exact c-20 / c-40 little (loops: 0.133 / 0.153
+  against 0.165).
+- Budget and coverage (log) each help and add to each other; linear coverage, the scale of stage 17's guess, is much worse (0.118 / 0.105).
+- Same-pose ±2 alone is good on the out-and-back set (0.064) and useless on the loops (0.132, where it is ~1 in most cells).
+- k alone fits the out-and-back set (0.060) and not the loops (0.128).
+- log2 B + log2 w beats the budget alone on both sets (0.073 / 0.053) and is behind log2 cov + B (0.067 / 0.045).
+
+**Prediction check.**
+- **Selected model: wrong.** Guessed k with w or B; log2 cov + B was selected (k fails on the loops, as guessed).
+- **Out-and-back: the guess described the per-set model, not the selected one.** k + B meets S1 and S2 as guessed (W3 -0.147 vs the guess -0.13,
+  W2 +0.063 vs +0.05).
+- **Loops: "L3 is missed" was wrong for the selected model** (passes within 0.03), right for k + B.
+- **Overall reading:** guessed "path-specific" or "S3 only" (a k or coverage model winning on the loops was right: coverage + B). Got "S3 only" on out-and-back and an uncovered case on the loops.
+- **Gain at 9:** guessed that nothing passes G1 and `sw17` / `gain17` is the largest. Right: `gain17`, r = 0.66.
+
+**Scene gain at 9** (15 scenes, two-seed mean of the 4 splits minus `sink_window` 9; r per predictor):
+
+| predictor | r | p (perm.) / p Bonf. | LOSO R² | seed 0 / seed 1 | old 5 | loops (r, p) |
+|---|---|---|---|---|---|---|
+| gain17 (1+4+12 - `sw` 17) | +0.66 | 0.006 / 0.051 | 0.22 | +0.69 / +0.56 | +0.31 | +0.47, 0.037 |
+| ref_change | +0.55 | 0.034 / 0.31 | -0.05 | +0.60 / +0.47 | +0.43 | +0.02 |
+| ref_revisit | +0.48 | 0.072 / 0.65 | -0.24 | +0.56 / +0.35 | +0.58 | -0.01 |
+| sw17 level | -0.46 | 0.085 / 0.77 | -0.06 | -0.50 / -0.37 | +0.23 | +0.12 |
+| seed_spread | +0.34 | 0.21 | -0.36 | +0.29 / +0.37 | -0.20 | +0.38, 0.10 |
+| pose2 / n_same / logcov / logpdist | +0.26 / +0.24 / +0.14 / -0.24 | ≥ 0.29 | ≤ -0.21 | same signs | mixed | ≈ 0 / mixed |
+
+- **G1: no predictor passes.** `gain17` is at the line (Bonferroni p 0.051 from 20000 permutations; 0.061 with 200000, seed-to-seed
+  0.051-0.075), the rule needs < 0.05. Pearson r also needs |r| ≈ 0.68; it has 0.656.
+- **`gain17` also keeps its sign** in both seeds, the old 5 and the loops (p 0.037 there). So do `ref_change` and `n_same`, but with loop r of
+  only 0.02 and 0.14. Leaving out scene 165
+  (the extreme of the gain) it keeps r = 0.64 (p 0.016, unadjusted). But `gain17` is itself a fidelity outcome of the same
+  mechanism, at the other budget (a scene that gains from a spread at 17 gains at 9), so it describes the effect rather than explains it,
+  and needs runs at 17.
+- `ref_change` (how much the reference moves between chunks) is mostly scene 165: r 0.55 → 0.30 without it, and the loops don't repeat it.
+- **Kept-set statistics don't predict the gain at 9** (|r| ≤ 0.26 for pose2, coverage, pdist of the splits' kept sets). Coverage barely
+  varies across scenes at a fixed split (log2 cov 3.38-3.42), so it couldn't; pose2 does (0.16-0.97, set by scenes 101 and 160).
+  What sets the scene effect of stage 16 is not in the list.
+
+**Prospective predictions** (`prospective.csv`; kept sets simulated; refit on every cell incl. stage 17; committed before any of these
+runs exists): the blind test for the next GPU stage. On the out-and-back set the last column is the per-set alternative; on the loops the per-set model is the selected one.
+
+| cell | oab15 selected | oab15 k + B |
+|---|---|---|
+| 1+2+10, 13 | 0.427 | 0.452 |
+| 1+4+8, 13 | 0.440 | 0.474 |
+| 1+2+22, 25 | 0.304 | 0.280 |
+| 1+4+20, 25 | 0.310 | 0.301 |
+| 1+8+16, 25 | 0.322 | 0.344 |
+| 1+1+31, 33 | 0.252 | 0.165 |
+| 1+12+20, 33 | 0.274 | 0.282 |
+
+The selected model predicts 0.264 at 1+2+30 on oab15 in the stage ≤ 16 fit (observed 0.187), so its 33 predictions are probably
+too high. Loops (selected model; the per-set one is the same): 0.16 (25, any window), 0.088 (33), 0.25 / 0.32 (17, 1+2+14 / 1+12+4), 0.32-0.33 (13),
+0.48 (9, 1+6+2). A 25-budget cell is the most informative next run: the two models
+split there (1+8+16 0.322 vs 0.344; 1+2+22 0.304 vs 0.280), though by less than their LOBO RMSE (0.054-0.067), and 1+2+22 vs 1+8+16 as a contrast separates them more (-0.02 vs -0.06).
+
+**What it means / next.**
+- **The rule validates no kept-set statistic as a predictor of fidelity.** Coverage with budget is the best single description across
+  both path shapes, good on the loops (RMSE 0.010 on the held-out cells) and insufficient on the return (0.064). On the out-and-back return
+  the spread-slot count fits better, but that was known before this stage.
+- **Guessing method for the next GPU stage:** paired-contrast guesses from `k + B` on out-and-back and from `log2 cov + B` on the loops, each
+  with its LOBO RMSE as the range. Never one coverage slope scaled from 17.
+- **The gain at 9 isn't explained by anything listed.** `gain17` is the closest (r 0.66, Bonferroni p 0.05-0.06, not shown), and describes
+  the same scene effect at another budget.
+- Caveats: Matrix-Game only; fidelity to the same-seed `full` session; 14 and 27 cells; 3 held-out cells per set that were already
+  known; the cells share scenes, so cell errors are correlated; the scene-gain rows test nine predictors on 15 scenes (low power).
+- Next candidates:
+  - the blind test: 1+2+22 and 1+8+16 at 25 on both sets (the cells where the two models part; no new references needed);
+  - LingBot at 17 with 1+2+14 vs `sink_window` 17;
+  - a path that never revisits (needs new workloads and `full` references);
+  - quality metrics (not fidelity) for the recommended rule.
