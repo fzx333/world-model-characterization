@@ -240,3 +240,24 @@ def test_stage17_window_side_at_33_gets_its_own_kinds_and_rule_rows():
     assert dashes.count(r.KIND_STYLE["gap_scene_k24"][2]) == dashes.count(r.KIND_STYLE["gap_scene_k28"][2]) == 1
     s = r.window_slopes(sm[sm.budget == 33], "t")       # the split curve at 33: 5 points
     assert s.windows.tolist() == ["2/4/8/16/32"]
+
+
+def test_stage19_budget_25_gets_its_own_kinds_and_sits_between_17_and_33():
+    # RQ3 stage 19: the blind test cells 1+2+22 and 1+8+16 (window != k, so never `gap_scene`); budget 25 has no sink_window
+    row = lambda w, k: pd.Series({"policy_name": "coverage", "policy_spread": "gap", "policy_per_scene": True,
+                                  "policy_window": w, "policy_k": k, "model": "matrixgame"})
+    assert [r.label(row(w, k)) for w, k in ((2, 22), (8, 16))] == ["gap_scene_k22", "gap_scene_k16"]
+    assert {r.budget(row(w, k)) for w, k in ((2, 22), (8, 16))} == {25}
+    assert [r.split_window(k, 25) for k in ("gap_scene_k22", "gap_scene_k16")] == [2, 8]
+    rng = np.random.default_rng(0)
+    arms = [("sink_window", 17), ("sink_window", 33), ("gap_scene_k12", 17), ("gap_scene_k22", 25), ("gap_scene_k16", 25)]
+    sm = pd.DataFrame([{"model": "matrixgame", "kind": k, "budget": b, "workload": f"rq3_oab_{s}",
+                        "lpips": rng.uniform(0.1, 0.3)} for k, b in arms for s in range(15)])
+    got = {(a, b) for a, b in r.pairs(sm, "t")[["a", "b"]].itertuples(index=False)}
+    assert ("gap_scene_k22 25", "gap_scene_k16 25") in got                       # the rule row, the shorter window first
+    assert {("gap_scene_k22 25", "sink_window 33"), ("gap_scene_k16 25", "sink_window 33")} <= got
+    assert not any("sink_window 25" in x for x in got)
+    at17 = [("random_scene readmit", 17), *((k, 17) for k in ("gap_scene_k12", "gap_scene_k14", "gap_scene_k4", "gap_scene_k15"))]
+    x25 = [25 * r._kind_style(k, 25)[1] for k in ("gap_scene_k22", "gap_scene_k16")]
+    assert max(b * r._kind_style(k, b)[1] for k, b in at17) < min(x25) and len(set(x25)) == 2     # right of the 17 cluster
+    assert max(x25) < 33 * min(r._kind_style(k, 33)[1] for k in ("gap_scene", "gap_scene_k24"))   # left of the 33 one

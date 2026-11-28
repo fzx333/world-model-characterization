@@ -66,7 +66,8 @@ scenes) `gap_scene_k4` is 1+12+4, `gap_scene_k12` 1+4+12 (`gap_scene` 17 stays 1
 at the other budgets, `gap_scene_k6` 1+2+6 (`gap_scene` 9 stays 1+4+4) and `gap_scene_k30` 1+2+30 (the only phase B
 kind at 33; there the common window's chunks 18-33 precede its first eviction), on both sets; stage 15 the window side
 of the split at 9 on the out-and-back scenes, `gap_scene_k2` 1+6+2 and `gap_scene_k5` 1+3+5; stage 17 the window
-side of the split at 33 on both sets, `gap_scene_k28` 1+4+28, `gap_scene_k24` 1+8+24 and `gap_scene` 33 = 1+16+16. The fourth
+side of the split at 33 on both sets, `gap_scene_k28` 1+4+28, `gap_scene_k24` 1+8+24 and `gap_scene` 33 = 1+16+16; stage 19
+the blind test at 25, `gap_scene_k22` 1+2+22 and `gap_scene_k16` 1+8+16 (`rq3_blind25.py`). The fourth
 figure row is re-admission kinds minus `random readmit`, or minus `random_scene readmit` where that is the random arm.
 Re-admission runs (policy `readmit: true`, stage 2) are their own
 kinds, e.g. "random readmit", paired with `sink_window`, each other, and their irreversible counterpart at the
@@ -129,7 +130,7 @@ from wmh.workloads.schema import Workload
 
 MODELS = ["lingbot", "matrixgame"]
 _KINDS = ["view_overlap", "even", "stratified", "gap", "gap_scene_k1", "gap_scene_k3", "gap_scene_k4", "gap_scene_k6",
-          "gap_scene_k24", "gap_scene_k28", "gap_scene_k30", "gap_scene_k15", "gap_scene_k14", "gap_scene_k12",
+          "gap_scene_k22", "gap_scene_k16", "gap_scene_k24", "gap_scene_k28", "gap_scene_k30", "gap_scene_k15", "gap_scene_k14", "gap_scene_k12",
           "gap_scene_k5", "gap_scene_k2", "gap_scene", "random", "random2", "random_scene"]   # pair order: a - b for a
                                                                                              # listed before b
 PHASE_B = _KINDS + [f"{k} readmit" for k in _KINDS]
@@ -151,10 +152,13 @@ KIND_STYLE = {"view_overlap": ("D", 1.06, "-"), "random": ("s", 1 / 1.06, (0, (3
               "gap_scene_k2": ("1", 1.19, (0, (2, 1, 2, 1, 6, 1))), "gap_scene_k5": ("2", 1 / 1.19, (0, (1, 1, 1, 4))),
               # stage 17 (budget 33, both sets): the window side of the split, tri markers as at 9; at 33 the nudges are
               # 1+8+24 1/1.19, 1+16+16 (`gap_scene`, see NUDGE_AT) 1/1.09, sink_window 1, 1+4+28 1.19, 1+2+30 1.32
-              "gap_scene_k24": ("3", 1 / 1.19, (0, (8, 1, 1, 1))), "gap_scene_k28": ("4", 1.19, (0, (2, 1, 1, 1)))}
+              "gap_scene_k24": ("3", 1 / 1.19, (0, (8, 1, 1, 1))), "gap_scene_k28": ("4", 1.19, (0, (2, 1, 1, 1))),
+              # stage 19 (budget 25, both sets): 25 has no sink_window, so its two points sit between the 17 and 33 clusters
+              "gap_scene_k22": ("H", 1.0, (0, (3, 1, 1, 1, 1, 1, 1, 1))), "gap_scene_k16": ((4, 1, 0), 1.06, (0, (4, 1, 4, 1, 1, 1)))}
 # x nudge of a kind at one budget, where its own would land among another budget's points: `gap_scene` 33 at 33 / 1.5 = 22
 # sat inside the budget-17 cluster (17 / 1.5 .. 17 * 1.5) and read as a 17 point (stage 17)
-NUDGE_AT = {("gap_scene", 33): 1 / 1.09}
+NUDGE_AT = {("gap_scene", 33): 1 / 1.09,
+            ("gap_scene_k12", 17): 1.25}    # 17 * 1.5 = 25.5, on the stage 19 points at 25
 NUDGE_READMIT = 1.07    # extra x nudge for re-admission markers
 LAP = 20   # chunks per lap on the rq2 loops (a still chunk + 3 laps = 61)
 N_CHUNKS = 61
@@ -711,8 +715,9 @@ def plot(f: pd.DataFrame, summ: pd.DataFrame, floor: pd.DataFrame, ceil: pd.Data
         if len(ceil_late) and model in set(ceil_late.model):
             ax.axhline(ceil_late[ceil_late.model == model].lpips_mean.iloc[0], **ceil_style)
         ax.set_xscale("log", base=2)
-        ax.set_xticks(sw)
-        ax.set_xticklabels([f"{b:g}" for b in sw])
+        ticks = sorted({*sw, *s[s.kind.isin(PHASE_B)].budget.dropna()})     # budget 25 has no sink_window (stage 19)
+        ax.set_xticks(ticks)
+        ax.set_xticklabels([f"{b:g}" for b in ticks])
         ax.set_ylim(bottom=0)
         ax.set_xlabel("Past chunks kept (sink + window [+ k])", fontsize=9, color=TEXT_2)
         ax.set_ylabel(f"LPIPS to reference (mean, {ci_name}, IQR band)", fontsize=9, color=TEXT_2)
@@ -735,6 +740,7 @@ def plot(f: pd.DataFrame, summ: pd.DataFrame, floor: pd.DataFrame, ceil: pd.Data
              "gap_scene_k14": "same, 14 spread slots (1+2+14)", "gap_scene_k15": "same, 15 spread slots (1+1+15)",
              "gap_scene_k6": "same, 6 spread slots (1+2+6)", "gap_scene_k30": "same, 30 spread slots (1+2+30)",
              "gap_scene_k2": "same, 2 spread slots (1+6+2)", "gap_scene_k5": "same, 5 spread slots (1+3+5)",
+             "gap_scene_k22": "same, 22 spread slots (1+2+22)", "gap_scene_k16": "same, 16 spread slots (1+8+16)",
              "gap_scene_k24": "same, 24 spread slots (1+8+24)", "gap_scene_k28": "same, 28 spread slots (1+4+28)"}
     handles = [plt.Line2D([], [], color=TEXT, **LINE)]
     labels = ["sink_window (darker = more chunks kept)"]

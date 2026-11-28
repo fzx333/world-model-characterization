@@ -33,13 +33,15 @@ the same sign on the old 5 and on the loops.
 
 Files: cells.csv (statistics and levels per cell), models.csv (LOBO / LOCO / train / test RMSE per model and set; `LOCO`:
 leave one cell out), contrasts.csv (predicted vs observed stage 17 contrasts per model), scene_test.csv (S3),
-prospective.csv (levels the selected model predicts for cells nobody has run, per set; kept sets simulated), scene_gain.csv
+prospective.csv (levels the selected model predicts for cells nobody has run, per set; kept sets simulated; frozen, see
+`freeze_prospective`: the stage 19 blind test scores against it), scene_gain.csv
 (predictor table), scene_gain_values.csv (per scene), model.png, scene_gain.png.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -75,6 +77,9 @@ EQ_BAND, LEVEL_TOL = 0.03, 0.04      # S2 (the stage 15-17 equivalence band), S1
 GAIN_SPLITS = {"oab15": ["gap_scene_k2", "gap_scene", "gap_scene_k5", "gap_scene_k6"],
                "oab5": ["gap_scene_k2", "gap_scene", "gap_scene_k5", "gap_scene_k6"], "loops": ["gap_scene", "gap_scene_k6"]}
 GAIN_PREDICTORS = ["pose2", "logcov", "logpdist", "n_same", "ref_change", "ref_revisit", "seed_spread", "sw17", "gain17"]
+# The blind-test predictions as committed at 89bcdfc, before any run at 25 (stage 19 scores against them)
+FROZEN = PROJECT_ROOT / "figures/rq3_fidelity_model/prospective.csv"
+FROZEN_SHA = "ce17c5c0c3e5738065a1b1ee713f1535323ee04c357a918c365db49bc76fc2c9"
 # per set: the prospective cells, (budget, window) of `coverage gap` per scene
 PROSPECTIVE = {"oab15": [(13, 2), (13, 4), (25, 2), (25, 4), (25, 8), (33, 1), (33, 12)],
                "loops": [(9, 6), (13, 2), (13, 4), (17, 12), (17, 2), (25, 2), (25, 4), (25, 8), (33, 1), (33, 12)]}
@@ -308,6 +313,25 @@ def prospective(sim: pd.DataFrame, cells: pd.DataFrame, chosen: str, best: dict[
     out["pred_setbest"] = np.concatenate([predict(fit(cells[cells["set"] == s], MODELS[best[s]]), sim[sim["set"] == s],
                                                   MODELS[best[s]]) for s in dict.fromkeys(sim["set"])])
     return out
+
+
+def sha256(p: Path) -> str:
+    return hashlib.sha256(p.read_bytes()).hexdigest()
+
+
+def freeze_prospective(pro: pd.DataFrame, path: Path) -> Path:
+    """Write `prospective.csv` only where there is none. An existing file is never touched, whatever the rebuild computes (a
+    warning says if it now differs); in the committed place a table other than `FROZEN_SHA` is refused, not recreated."""
+    text = pro.to_csv(index=False, float_format="%.4f", lineterminator="\n")
+    if path.exists():
+        if path.read_text() != text:
+            print(f"warning: {path} is frozen (stage 18 predictions) and differs from the recomputed table; kept as committed")
+    elif path.resolve() == FROZEN.resolve() and hashlib.sha256(text.encode()).hexdigest() != FROZEN_SHA:
+        raise RuntimeError(f"{path} is missing and the recomputed table is not the committed one; "
+                           f"restore it: git checkout 89bcdfc -- {FROZEN.relative_to(PROJECT_ROOT)}")
+    else:
+        path.write_text(text)
+    return path
 
 
 # ---- scene gain at 9 ------------------------------------------------------------------------------------------------
@@ -557,9 +581,10 @@ def make(runs: Path, out: Path, oab_runs: str = "runs/rq3_retention_oab", baseli
     vals = pd.concat([g[s].assign(set=s).set_index("workload").join(p[s]).reset_index() for s in SETS], ignore_index=True)
     written = []
     for df, name in ((cells, "cells.csv"), (models.sort_values(["mode", "set", "lobo"]), "models.csv"), (con, "contrasts.csv"),
-                     (st, "scene_test.csv"), (pro, "prospective.csv"), (tab, "scene_gain.csv"), (vals, "scene_gain_values.csv")):
+                     (st, "scene_test.csv"), (tab, "scene_gain.csv"), (vals, "scene_gain_values.csv")):
         df.to_csv(out / name, index=False, float_format="%.4f")
         written.append(out / name)
+    written.append(freeze_prospective(pro, out / "prospective.csv"))
     written.append(plot_models(cells, models, chosen, out / "model.png"))
     written.append(plot_gain(tab, g["oab15"], p["oab15"], out / "scene_gain.png"))
     return written

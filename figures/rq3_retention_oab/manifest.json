@@ -1,7 +1,7 @@
 {
-  "fingerprint": "3be6707626f873e2ffa72e7b4fd26bdb7a81e5bd1131819530586967a385c648",
-  "built_at": "2026-11-27T23:21:53+00:00",
-  "git_commit": "4de8387",
+  "fingerprint": "a2f23ef9fe6a5f53c5d028d462cd567d5038b6356fde80fabafa8e163d7b83ed",
+  "built_at": "2026-11-28T21:34:55+00:00",
+  "git_commit": "89bcdfc",
   "script": "rq3_retention",
   "runs": [
     "matrixgame/rq2_oab_103/coverage-k12-per_sceneTrue-sink1-spreadgap-window4/clean-seed0",

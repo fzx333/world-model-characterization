@@ -3713,3 +3713,98 @@ split there (1+8+16 0.322 vs 0.344; 1+2+22 0.304 vs 0.280), though by less than 
   - LingBot at 17 with 1+2+14 vs `sink_window` 17;
   - a path that never revisits (needs new workloads and `full` references);
   - quality metrics (not fidelity) for the recommended rule.
+
+## Phase B stage 19: the blind test of the fidelity models at 25, out-and-back scenes and loops, Matrix-Game (B200, 2026-11-28)
+
+**Question.** Stage 18 ended with two candidate models of the fidelity level and committed their predictions for cells nobody has
+run (`figures/rq3_fidelity_model/prospective.csv`, 89bcdfc). Which one predicts 1+2+22 and 1+8+16 at budget 25? No `sink_window`,
+split or any other cell at 25 was ever run, so this is a blind test.
+- **log2 cov + log2 B** (stage 18's selected model): coverage and budget.
+- **k + log2 B** (the per-set best on the out-and-back scenes, a post hoc choice): spread-slot count and budget.
+
+**Predictions (frozen; not refit).** The committed columns are for the **15 new out-and-back scenes** (`oab15`, the set the models
+were fit on) and the 20 loops. They are not for all 20 out-and-back scenes: the 5 older ones weren't in the fit, and their levels
+and contrasts differ (stage 17: W2 +0.008 there vs +0.045). The plan said "20 scenes": the 5 run too and are reported (`oab20`), but
+do not decide.
+
+| | 1+2+22 | 1+8+16 | contrast 1+2+22 - 1+8+16 | |
+|---|---|---|---|---|
+| oab15, log2 cov + B | 0.304 | 0.322 | **-0.017** | committed |
+| oab15, k + B | 0.280 | 0.344 | **-0.064** | committed |
+| oab15, `interp` | 0.264 | 0.311 | -0.046 | added (baseline) |
+| loops, log2 cov + B | 0.159 | 0.165 | **-0.006** | committed |
+| loops, k + B | 0.150 | 0.196 | -0.046 | **added** |
+| loops, `interp` | 0.141 | 0.168 | -0.027 | added (baseline) |
+
+- **The committed file has no `k + log2 B` prediction for the loops** (there the per-set best is the selected model), so it couldn't
+  tell the two models apart on the loops. It is added here, before any run, by stage 18's recipe (least squares on all 30 loop
+  cells). Stage 18 already knew that k + B misses the loops (L2, L3), so a fail there is expected, and only a pass would be news.
+- **`interp`**, also added: the same-window splits at 17 and 33 interpolated in log2 B (loops: 1+4+12 stands in for 1+2+14, which wasn't
+  run at 17). Stage 18 fell back on "ranges from neighbouring cells"; this is that fallback as a number, a reported baseline. Its
+  out-and-back contrast, -0.046, lies between the two models' (-0.017, -0.064).
+- Levels don't separate the models: the four out-and-back predictions differ by 0.022-0.024 from one model to the other, in opposite directions
+  for the two cells, with the same mean (0.313 / 0.312). The contrast is what separates them. The seed noise of a 15-scene level at 9 is
+  0.013-0.02.
+- **Freeze.** `rq3_fidelity_model.py` used to rewrite `prospective.csv` on every rebuild. Now `freeze_prospective` never touches an existing
+  file (it warns if the recomputed table differs), refuses to recreate a lost file if it would differ from the committed one
+  (sha256 `ce17c5c0…`), and `rq3_blind25.py` checks that hash before it scores. Cells at 25 are outside stage 18's `BUDGETS` (5 / 9 / 17 / 33),
+  so they can't enter its fit. Checked by rebuilding: every CSV of the 7 figure sets is byte-identical (below).
+
+**Runs** (Matrix-Game, clean; 110 in all). `coverage` **1+2+22** and **1+8+16** `spread: gap, per_scene: true` (tags
+`coverage-k22-…-window2`, `coverage-k16-…-window8`):
+- seed 0 on the 20 loops (40 runs) and on all 20 out-and-back scenes (40);
+- **seed 1 on the 15 new out-and-back scenes (30)**, scored against `full` seed 1, as in stage 16. **Not in the plan**: see the power check.
+
+**Power check: can the planned scenes tell the models apart?** (`rq3_blind25/power.csv`). If one model's contrast is the true one and
+the other's is 0.047 (oab15) / 0.040 (loops) away, the probability that the 95% CI contains the true prediction and not the other
+(both / neither are the failures). The scene SD of the contrast at 25 is unknown; it was measured at 17 (1+2+14 - 1+8+8) and at 33
+(1+2+30 - 1+8+24), and interpolated in log2 B:
+
+| set | scene SD from | SD | 1 seed, told apart | 2 seeds |
+|---|---|---|---|---|
+| oab15 | 17 | 0.126 | 0.24 | 0.32 |
+| oab15 | interpolated | 0.063 | **0.74** | **0.86** |
+| oab15 | 33 | 0.038 | 0.95 | 0.95 |
+| loops | 17 / interp / 33 | 0.061 / 0.024 / 0.012 | 0.78 / 0.95 / 0.95 | |
+
+- **Out-and-back, one seed: not enough** (0.74 at the interpolated SD, below the target of 0.8, and 0.24 at the 17 SD). Doubling the scenes by
+  the 5 older ones would give 0.86 too, but they aren't what the predictions are for.
+- **So seed 1 is added on the 15 scenes** (30 runs, ~2 B200-h, references exist). Stage 16 found split-vs-split differences are mostly
+  seed noise (share 0.56-1.00); the table takes 0.56, the low end. It gets 0.86 at the interpolated SD.
+- **Loops, one seed: enough** (0.78-0.95), provided the added k + B prediction counts.
+- Even two seeds would tell nothing at the 17 SD (0.32). Then the reading is "both", which is an answer too: these scenes can't separate the models.
+- All of this is conditional on one model being exactly right. A truth between them, such as `interp`, reads "both" on out-and-back
+  and "neither" on the loops.
+
+**Decision rule (fixed before submitting)**, `rq3_blind25.py`:
+- **Contrast.** 1+2+22 - 1+8+16, per scene. Out-and-back: `oab15`, chunks 141-240, mean over seeds 0 and 1 in each scene, t 95% CI over 15 scenes. Loops: 20
+  scenes, chunks 45-60, seed 0, bootstrap CI. Reading: the CI contains the prediction of only log2 cov + B (**cov**), only k + B (**k**),
+  **both**, or **neither**.
+- **Level.** RMSE over the two cells of observed - predicted ≤ 0.04 (stage 18's S1), seed 0 (what was predicted). Two-seed levels are reported.
+- **Verdict per set.**
+  - CI names one model and its level is within 0.04: **that model passes the blind test on that set**.
+  - CI names one model, level fails: **contrast only**.
+  - **both: not told apart**. **neither**: no model.
+  - out-and-back: if seed 0 alone names the other model than the two-seed mean, **seeds disagree**, no verdict.
+- **What follows.** If k + B passes on out-and-back (and the loops read `cov`), the next stage's guesses use k + B on the return and log2 cov + B on
+  the loops, as stage 18 recommended with ranges. If log2 cov + B passes on out-and-back, the k law is dropped there. If neither or both,
+  the recommendation goes back to neighbouring cells (`interp`), with no model claimed.
+- Reported, not part of the rule: `oab20` (seed 0); both seeds separately; `interp` contrast and levels; S2's tolerance, max(0.03, half the CI); `fidelity_pairs.csv`
+  rows; the slot and cost tables; 18-60 / 18-240.
+
+**Prediction (mine, before the runs).** The contrast comes out near the interpolation: out-and-back -0.045 (range -0.075 to -0.02), loops -0.027 (-0.045 to
+-0.010). With half-widths of ~0.03 (two seeds) and ~0.011 on the loops, that reads **"both"** out-and-back (the CI contains both for an observed
+contrast between -0.047 and -0.034) and **"neither"** on the loops. Levels 0.26 / 0.31 and 0.14 / 0.17: within 0.04 for both models on
+both sets. The seed-1 contrast agrees with seed 0 to within 0.03.
+
+**Kept sets (simulated).** Out-and-back 141-240: `dist_to_kept_mean` 2.13 / 2.71 (1+2+22 / 1+8+16), same-pose ±2 81% / 68%, youngest spread chunk 8 / 16 back;
+the old 5: 2.12 / 2.71, 75% / 62%. Loops 45-60: 0.53 / 0.56, c-20 47% / 40%, c-40 45% / 39%, c-22..c-18 100% for both. Kept sets differ across scenes at
+215 of 240 and 35 of 60 chunks. The cov columns equal `prospective.csv`'s.
+
+**Plan of runs.** 8 out-and-back shards (70 runs: seed 0 all 20, seed 1 the 15 new) and 4 loop shards (40 runs), ~5 B200-h, each after `tests/test_kv_swap_matrixgame.py`.
+One scoring job after all 12, as in stage 17.
+
+**Changes.** New kinds `gap_scene_k22` / `gap_scene_k16` in `rq3_retention.py` (1+8+16 at 25 is window ≠ k, so not `gap_scene`); 25 gets an axis tick. 1+4+12 at 17 gets
+its own x nudge (17 × 1.5 = 25.5 sat on the new points), so existing PNGs change there. `rq3_fidelity_model.py`: the freeze. New:
+`analysis/rq3_blind25.py` (`figures/rq3_blind25/`, currently `power.csv`). Tests: both experiments, the kept sets of the two cells, kinds and positions, the freeze,
+the reading / verdict rules, the power.

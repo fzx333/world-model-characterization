@@ -28,6 +28,10 @@
 # Stage 17: the window / k split at 33 (stage 14's 1+2+30 was never tested against another split there; at 17 the curve
 # is monotone in k down to a 4-chunk window, flat below). Seed 0, all 20 scenes, the same rule and scoring as stage 15:
 #   budget 33: coverage 1+4+28, 1+8+24 and 1+16+16 spread gap per_scene (vs 1+2+30 and sink_window 1+32)
+# Stage 19: the blind test of the stage 18 fidelity models (frozen predictions: figures/rq3_fidelity_model/prospective.csv),
+# the split at 25 on all 20 scenes, seed 0, plus seed 1 on the 15 new scenes (the power check: one seed separates the two
+# models too weakly there). Seed-1 runs are scored against `full` seed 1, as in stage 16:
+#   budget 25: coverage 1+2+22 and 1+8+16 spread gap per_scene
 name: rq3_retention_oab
 models: [matrixgame]
 workloads: [rq2_oab_83, rq2_oab_103, rq2_oab_141, rq2_oab_151, rq2_oab_168,
@@ -61,5 +65,10 @@ policies:
   - {name: coverage, sink: 1, window: 4, k: 28, spread: gap, per_scene: true}
   - {name: coverage, sink: 1, window: 8, k: 24, spread: gap, per_scene: true}
   - {name: coverage, sink: 1, window: 16, k: 16, spread: gap, per_scene: true}
+  # stage 19: the blind test at 25, all 20 scenes (seed 0) and the 15 new ones (seed 1)
+  - {name: coverage, sink: 1, window: 2, k: 22, spread: gap, per_scene: true}
+  - {name: coverage, sink: 1, window: 8, k: 16, spread: gap, per_scene: true}
+  - {name: coverage, sink: 1, window: 2, k: 22, spread: gap, per_scene: true, seeds: [1], workloads: *new}
+  - {name: coverage, sink: 1, window: 8, k: 16, spread: gap, per_scene: true, seeds: [1], workloads: *new}
 seeds: [0]
 modes: [clean]

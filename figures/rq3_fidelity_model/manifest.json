@@ -1,7 +1,7 @@
 {
-  "fingerprint": "1e846a7031e6e359dd6bb5bcc6fccc496d9fb521cf1f85593fe60c85e83c536d",
-  "built_at": "2026-11-28T21:18:37+00:00",
-  "git_commit": "e9c8ad0",
+  "fingerprint": "2309557685dcbed46f40316b91651c27889b21c722b2d39087e315b31e4ade1e",
+  "built_at": "2026-11-28T21:37:45+00:00",
+  "git_commit": "89bcdfc",
   "script": "rq3_fidelity_model",
   "runs": [
     "matrixgame/rq2_loop_102/coverage-k1-per_sceneTrue-sink1-spreadgap-window3/clean-seed0",
@@ -554,9 +554,9 @@
     "models.csv",
     "contrasts.csv",
     "scene_test.csv",
-    "prospective.csv",
     "scene_gain.csv",
     "scene_gain_values.csv",
+    "prospective.csv",
     "model.png",
     "scene_gain.png"
   ]

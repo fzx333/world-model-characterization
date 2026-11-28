@@ -378,11 +378,14 @@ Results so far (all three models, B200):
 
 In progress:
 - H100 (CS cluster): upstream demo + parity test queued as of 2026-10-21, not yet run there.
+- RQ3 phase B stage 19, Matrix-Game, the blind test of the stage 18 fidelity models at 25 (110 runs, ~5 B200-h: 1+2+22 / 1+8+16 on
+  the 20 loops and the 20 out-and-back scenes, plus seed 1 on the 15 new ones because one seed is too weak there). Predictions and
+  decision rule frozen before the runs ([rq3](results/rq3.md#phase-b-stage-19-the-blind-test-of-the-fidelity-models-at-25-out-and-back-scenes-and-loops-matrix-game-b200-2026-11-28), `figures/rq3_blind25/`)
 
 TODO (stubs raise `NotImplementedError`):
 - RQ3 phase B, next ([candidates](results/rq3.md#phase-b-stage-18-a-fidelity-model-over-every-phase-b-cell-and-the-per-scene-gain-at-9-matrix-game-no-gpu-2026-11-28)):
   ~~a second seed at 9~~ (stage 16; a 3rd / 4th seed would size only 1+2+6 vs 1+4+4); ~~the window at 33~~ (stage 17); ~~a fidelity
-  model over every phase B cell~~ (stage 18); the blind test of its predictions, 1+2+22 vs 1+8+16 at 25 (both sets); a path that never revisits (needs new `full` references); per-scene draws at budget 9 readmit (the stage 8 R3 baseline at 9 is still shared schedules); LingBot only at
+  model over every phase B cell~~ (stage 18); the blind test of its predictions, 1+2+22 vs 1+8+16 at 25 (stage 19, running); a path that never revisits (needs new `full` references); per-scene draws at budget 9 readmit (the stage 8 R3 baseline at 9 is still shared schedules); LingBot only at
   budget 17. Pre-/post-run tools: `scripts/rq3/`
 - Third-person (orbit) camera paths for WBench cases
 - `eval/wbench_metrics.py` (WBench needs SAM2 / MegaSAM / Depth-Anything weights and a VLM API
