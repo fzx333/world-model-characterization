@@ -3498,3 +3498,79 @@ takes 730-744 ms on the out-and-back scenes (`sink_window` 33: 761 ms) and 706-7
   - a path that never revisits (needs new workloads and `full` references);
   - quality metrics (not fidelity) for the recommended rule;
   - a 3rd / 4th seed at 9 for A1 only (stage 16).
+
+## Phase B stage 18: a fidelity model over every phase B cell, and the per-scene gain at 9, Matrix-Game (no GPU, 2026-11-28)
+
+**Question.** Stage 17's pre-run estimates scaled the simulated coverage by a slope fitted at 17, and missed W2 and W3 by
+0.040 and 0.142 LPIPS. Two questions, both answered from runs already scored:
+- **Which kept-set statistic predicts the fidelity level of a policy?** The candidates are spread slots k, coverage, same-pose
+  ±2, exact same-pose (c-20 / c-40 on the loops), the window and the budget.
+- **What predicts the per-scene gain of a spread at budget 9?** Stage 16: it is a scene effect, not seed noise.
+
+**The check is held out, not blind.** The stage 17 cells stay out of every fit and of the model selection (a test feeds
+the selection arbitrary stage 17 values and checks that nothing moves). But this stage was designed after their results were
+written up. Stage 17's post hoc table already shows the return-leg level following k, roughly linearly, so both the k terms and
+their linear form were known to fit those 9 cells, which include the 3 test cells. So a pass of a k model is weak evidence. Three
+things limit the damage:
+- selection uses the stage ≤ 16 cells only, with linear and log forms of k and coverage both in the list;
+- the same model terms must work on the loops, where the post hoc reading didn't hold;
+- the selected model's predictions for cells nobody has run are written to `prospective.csv` and committed. Those are the
+  blind test, for the next GPU stage.
+
+**Data.** Seed 0, Matrix-Game, every policy kind × budget cell at budgets 5-33 run on every scene of its set:
+
+| set | scenes | window | cells ≤ 16 (fit) | stage 17 cells (test) |
+|---|---|---|---|---|
+| `oab15` | 15 new out-and-back | chunks 141-240 | 14 (4 `sink_window`, 10 splits) | 1+4+28, 1+8+24, 1+16+16 |
+| `loops` | 20 | chunks 45-60 | 27 (4 `sink_window`, all irreversible and `readmit` kinds) | the same 3 |
+
+Outcome: the level in `fidelity_summary.csv` (scene-mean LPIPS to `full` over the window). `native` and `sink_window` 3 are
+outside 5-33.
+
+**Predictors** (`analysis/rq3_fidelity_model.py: TERMS`), computed from the traced `ctx_chunks` (`sink_window`: from its definition),
+averaged over the window's chunks within a scene, then over scenes: log2 B; log2 w; k and log2(1 + k) (nominal, 0 for
+`sink_window`); `old`, kept chunks ≥ 16 back other than chunk 0; `cov` and log2 `cov` (`dist_to_kept_mean`); `exact` (share of chunks with
+a same-pose chunk ≥ 16 back that keep one of them); `pose2` (one within ±2); log2(1 + `pdist`) (distance from the nearest of them to
+the kept set). `c20`, `c40` exact shares are loops-only and reported beside them, not in the selection. The statistics were
+checked against the published slot tables before any fit, with the outcome masked (`cov`, c-20, c-40 identical; `exact` / `pose2` /
+`pdist` are scene means here, chunk-pooled there, so they differ in the 2nd digit on the out-and-back scenes).
+
+**Models.** Least squares of the level on: each of the 10 terms alone; each of the 8 reach terms (all but log2 B, log2 w) + log2 B;
+the same + log2 w; log2 B + log2 w. 27 in all, no interactions or 3-term models (14 cells on `oab15`). Coefficients separate per
+set (the decision form); `pooled` (shared slopes, per-set intercept) reported, as is an intercept-only `null`.
+
+**Selection (training cells only).** Leave one budget out (5 / 9 / 17 / 33 as folds), which is the extrapolation the next
+guess needs; LOBO RMSE per set, averaged over the two sets; the lowest wins. LOCO (leave one cell out) reported.
+
+**Success criterion (fixed before the fit), on the stage 17 cells:**
+- **S1, level:** RMSE over the 3 cells ≤ 0.04 on each set.
+- **S2, contrasts:** each of W1, W2, W3 (out-and-back) and L1, L2, L3 (loops), predicted vs observed, within max(0.03, half the observed
+  CI width). Stage 17's own guesses missed W2 and W3.
+- **S3, over scenes:** the model refit in each scene (its own 14 / 27 cells) has a lower test RMSE than log2 B alone and than coverage alone
+  (the better of `cov` / log2 `cov` by LOBO), paired over scenes, CI excluding 0 (t on `oab15`, bootstrap on the loops), on each set.
+- Also reported: `lookup`, i.e. predicting 1+2+30's level for all three. It is the baseline that matters for W1 / L1 and is hard
+  to beat on the loops, where all of 33 sits within 0.03.
+
+Readings:
+- **S1 + S2 + S3 on both sets: the statistic predicts fidelity** (on these two paths, for held-out but not blind cells). The next GPU stage uses
+  it for its estimates.
+- **S1 + S2 + S3 on one set only: path-specific.** Say which and use the model only there.
+- **S3 only, on a set:** better than the old method but not accurate enough to guess contrasts. Guess ranges from its LOBO RMSE.
+- **Otherwise:** no listed statistic does it; the next stage's guesses go back to ranges from neighbouring cells.
+
+**Scene gain at 9.** Outcome: per scene, level(split) - level(`sink_window` 9), mean of the 4 splits 1+6+2, 1+4+4, 1+3+5, 1+2+6 (stage 16:
+which split is noise) and both seeds (each seed against `full` of its seed), 15 scenes, chunks 141-240. Predictors, nine:
+`pose2`, log2 `cov`, log2(1 + `pdist`) (of the splits' kept sets in that scene, seeds and splits averaged); `n_same` (same-pose chunks ≥ 16
+back per chunk, log2(1 + n), from the workload only); `ref_change` / `ref_revisit` (mean |pixel difference| of the `full` seed-0
+session between consecutive chunk ends / between a chunk and its earlier same-pose chunks; keyframes 320×176); `seed_spread` (`full` seed 1
+vs seed 0); `sw17` (`sink_window` 17 level); `gain17` (1+4+12 - `sink_window` 17). The last two are other-budget fidelity
+outcomes. The gain at 9 is not built from them, but they share the reference session.
+- **G1:** permutation p (20000, two-sided, Pearson r, 15 scenes) with Bonferroni over the nine < 0.05, and the same sign of r in both seeds.
+- **G2:** G1, and the same sign on the old 5 scenes (seed 0) and on the loops (seed 0; there the splits are 1+4+4 and 1+2+6).
+- Power: 15 scenes and nine predictors need |r| ≈ 0.68 for G1. The two seeds' gains correlate 0.69-0.79, so the gain is
+  measured with reliability ~0.85 and |r| can't exceed ~0.92.
+
+**Prediction (before the fit).** A k model (with log2 w or log2 B) is selected; it meets S1 and S2 on the out-and-back set, where the k table came
+from, with W3 predicted near -0.13 and W2 near +0.05. On the loops coverage or k with a window term wins LOBO, and L3 is
+missed because the 33 cells differ by less than the fit error. So I expect "path-specific" or "S3 only". For the gain at 9: nothing
+passes G1; `sw17` or `gain17` is the largest |r|, about 0.5, because scenes where a short window drifts far gain most.

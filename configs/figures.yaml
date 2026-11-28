@@ -114,6 +114,14 @@ figures:
       lap: null
       ci: t
 
+  - name: rq3_fidelity_model
+    script: rq3_fidelity_model   # phase B stage 18: which kept-set statistic predicts the fidelity level; scene gain at 9
+    runs: runs/rq3_retention     # the other two roots aren't fingerprinted: --force after they change
+    out: figures/rq3_fidelity_model
+    options:
+      oab_runs: runs/rq3_retention_oab
+      baseline_runs: runs/rq2_sweep
+
   - name: cam_bias
     script: camera_bias          # turn gain by direction, original vs mirrored image
     runs: runs/cam_bias
