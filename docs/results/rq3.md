@@ -4045,3 +4045,67 @@ Each shard passed `tests/test_lingbot_evict.py` first (2 passed in all 8). Every
   - the window / k split on LingBot at 17 (1+4+12, 1+8+8; about 190 s a run with `max_chunks`, references exist);
   - LingBot at 9, where fidelity has the least room (0.580 against a 0.589 seed spread), or 33 (needs the longer reference);
   - quality metrics (not fidelity) for the recommended rule on both models.
+
+## Phase B stage 21: the window / k split on LingBot at 17, 1+4+12 and 1+8+8 vs 1+2+14 (B200, 2026-11-29)
+
+**Question.** Stage 20 ran one split on LingBot: 1+2+14, closer to `full` than `sink_window` 17 by 0.078. The 2-chunk window comes from Matrix-Game (stages 13-17),
+where windows of 1-4 tie and 8 and up cost. Is it the right window for LingBot, which leans on the previous chunk more (4.9x uniform attention mass, against 2.3x)?
+
+**What it can test.** With at most 37 past chunks, 17 slots cover history almost equally in all three splits, so this is mainly a test of **how much contiguous recent
+context matters at equal coverage**, not of coverage. Simulated with the 40 own seeds, chunks 18-37 (`kept.csv`):
+
+| arm | `dist_to_kept_mean` (scene range) | at chunk 37 | contiguous recent chunks, mean | youngest k slot, median age | kept chunks shared with 1+2+14 | phase A mass kept, loops, 18-33 |
+|---|---|---|---|---|---|---|
+| 1+2+14 | 0.353 (0.352-0.356) | 0.55 | 3.6 | 3 | 17 | 0.743 |
+| **1+4+12** | 0.357 (0.352-0.364) | 0.58 | 5.3 | 5 | 11.6 | 0.746 |
+| **1+8+8** | 0.377 (0.366-0.394) | 0.65 | 8.8 | 10 | 11.9 | 0.752 |
+| `sink_window` 1+16 | 1.309 | 2.97 | 16 | | 11.6 | 0.772 |
+
+39-40 of the 40 sessions have their own kept set at chunk 37 in every split. About 5 of the 17 kept chunks differ between 1+2+14 and either split, as many as between 1+2+14 and
+`sink_window`, so the arms aren't near-copies; only the coverage is alike.
+
+**Design.** Stage 20's: the same 40 scenes with the same own seeds, `max_chunks: 38`, reference `full` of the same seed, LPIPS of the chunk's last frame, mean over chunks 18-37 per session, t 95% CI over the
+40 sessions. `full`, `sink_window` 1+16 and 1+2+14 are reused from `runs/rq3_lingbot17`. The new runs get an experiment of their own
+(`configs/experiments/rq3_lingbot17_split.yaml`, `runs/rq3_lingbot17_split`), so stage 20's run set, manifest and CSVs stay as they are. Analysis: `analysis/rq3_lingbot17_split.py`,
+which imports stage 20's module unchanged.
+
+**Runs** (82, clean): 1+4+12 and 1+8+8 on the 40 sessions (80), plus a **repeat of 1+2+14** on one loop (72, seed 19) and one out-and-back scene (146, seed 31). Stage 20's regression repeated `full` and
+`sink_window` but never 1+2+14, which is the arm both decision rows are against, run by other jobs at another commit; 2 runs check it byte for byte. Each shard first runs
+`tests/test_lingbot_evict.py`, extended to the kept sets of the two new splits.
+
+**Cost.** Stage 20's 1+2+14 own-seed runs took 165 s each (chunk times and wall agree; sessions 188-220 s at most), and its 143 runs' 7.8 h of chunks took 9.4 B200-h with resets, loads and tests (~40 s a
+run). 82 x ~205 s: **4.7 B200-h**, 8 shards of ~35 min, and ~3 min of scoring.
+
+**Power** (`power.csv`, `mde.csv`). The SD of a split - split session contrast on LingBot is unknown. Three values, from stage 20 and Matrix-Game:
+
+| session SD from | SD | CI half-width | smallest effect detected with 80% (one row / Holm's first step) | largest mean still read `equivalent` |
+|---|---|---|---|---|
+| Matrix-Game 1+4+12 and 1+8+8 - 1+2+14, 18-37, 20 out-and-back scenes (optimistic: the same kind of contrast, 0.029-0.030, but LingBot's other SDs are 2.5x Matrix-Game's) | 0.030 | 0.010 | 0.014 / 0.015 | 0.020 |
+| **LingBot session noise**: two spread arms, each with stage 20's loop noise (0.057, own seed vs seed 0), correlated as 1+2+14 and `sink_window` are (0.29) | **0.068** | 0.022 | **0.031 / 0.034** | 0.008 |
+| stage 20's own contrast (1+2+14 - `sink_window`) | 0.077 | 0.025 | 0.035 / 0.039 | 0.005 |
+
+So **40 sessions detect a split effect of about 0.03**, 40% of stage 20's 0.078, and not less. Matrix-Game's effects in the same window are below that: 1+8+8 - 1+2+14 +0.021 [+0.007, +0.034] (16/20 farther),
+1+4+12 - 1+2+14 +0.006 [-0.008, +0.020] on the 20 out-and-back scenes; 1+8+8 - 1+4+12 +0.010 [+0.000, +0.020] on the loops (1+2+14 was not run there). At SD 0.068 the chance to show +0.021 is 0.37 (0.77 for +0.033, the same effect scaled to
+LingBot's level of 0.295; 0.99 for 0.05). If there is no difference at all, `equivalent` in both rows comes out only 34% of the time (a row: 56%). **A "not told apart" is a likely result and wouldn't mean "no difference"**; it
+would bound the effect to about ±0.03-0.04. More sessions need new `full` references (~9 B200-h to double them), so that is a next step only if the answer turns on it.
+
+**Decision rule (fixed before submitting).** Two decision rows over the 40 sessions, chunks 18-37: **D1 = 1+8+8 - 1+2+14** (the larger contrast, and twice the linear trend over log2 window 1, 2, 3), **D2 = 1+4+12 - 1+2+14**.
+- Reading per row: Holm-adjusted t-test p < 0.05 over the two rows: **shown** (its sign); else 95% t CI inside ±0.03: **equivalent**; else |mean| ≥ 0.02 and ≥ 80% of sessions on the mean's side:
+  **same direction, not shown**; else **no difference shown**. (Stage 20's reading, with the adjustment because there are two rows here.)
+- **Verdict:**
+  - any row shown < 0: **more recent context helps** (the rows named; if both are, 1+8+8 - 1+4+12 says which, as a reported row);
+  - else any row shown > 0: **the 2-chunk window holds** (the longer window named is farther);
+  - else both equivalent: **the window doesn't matter at 17 (2-8)**;
+  - otherwise: **not told apart**. The recommendation then stays 1+2+14, by default and not by evidence.
+  - A decision row shown in opposite directions on the loops and on the out-and-back scenes adds "path-dependent".
+- **Gates** (`checks.csv`; any failure: no verdict): LPIPS to `full` 0 at chunks ≤ 17 in all four arms, 40 sessions each; traced kept sets = simulated ones at every chunk; the 2 repeats byte-identical to stage 20's
+  keyframes (and equal LPIPS); 40 sessions with all four arms; the two old arms' session means equal stage 20's `scene_values.csv`.
+- **Reported, not part of the rule** (unadjusted p): 1+8+8 - 1+4+12; each split - `sink_window` 17; curvature (1+4+12 against the mean of its neighbours); loops and out-and-back separately; 18-27 / 28-37; cost. A `shown` smaller
+  than 0.02 is written as such, not as a practical gain.
+
+**Prediction (mine, before the runs).** Stage 20's lesson was not to discount the Matrix-Game effect for LingBot's leaning on the previous chunk, so I take Matrix-Game's signs and sizes:
+- **D1 +0.02** (-0.02 to +0.05), **D2 +0.005** (-0.02 to +0.03). The kept mass rises with the window (0.743 to 0.752) but it had the wrong sign at stage 20, so I give it no weight.
+- Session SD 0.055-0.070 (noise, not a scene effect).
+- Verdict: "not told apart" 50%, "the 2-chunk window holds" 30%, "more recent context helps" 12%, "doesn't matter" 8%.
+- Both splits are shown closer than `sink_window` 17: 1+4+12 -0.073, 1+8+8 -0.058.
+- D1 larger in 28-37 (+0.03) than in 18-27 (+0.01), as the sets diverge. No view on loops vs out-and-back.

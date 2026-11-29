@@ -42,13 +42,13 @@ def _check(cache, data, keep):
 
 
 def test_coverage_kept_sets_survive_evict_and_grow(lb):
-    """The real kept sets of 1+2+14 (and `sink_window` 1+16), chunk by chunk, as the runner applies them."""
+    """The real kept sets of 1+2+14, 1+4+12, 1+8+8 (and `sink_window` 1+16), chunk by chunk, as the runner applies them."""
     from types import SimpleNamespace
 
     from wmh.policies import build_policy
 
-    for cfg in ({"name": "coverage", "sink": 1, "window": 2, "k": 14, "spread": "gap", "per_scene": True},
-                {"name": "sink_window", "sink": 1, "window": 16}):
+    splits = [{"name": "coverage", "sink": 1, "window": w, "k": 16 - w, "spread": "gap", "per_scene": True} for w in (2, 4, 8)]
+    for cfg in (*splits, {"name": "sink_window", "sink": 1, "window": 16}):
         g = torch.Generator(device="cuda").manual_seed(0)
         policy = build_policy(cfg)
         policy.reset(SimpleNamespace(name="rq2_loop_5", poses=None), seed=1)

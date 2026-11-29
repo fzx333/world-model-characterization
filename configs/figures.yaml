@@ -137,6 +137,13 @@ figures:
     options:                     # not fingerprinted: --force after rescoring it
       baseline_runs: runs/rq2_sweep
 
+  - name: rq3_lingbot17_split
+    script: rq3_lingbot17_split  # phase B stage 21: the window / k split at 17 on stage 20's sessions; pre-run: power, mde, kept only
+    runs: runs/rq3_lingbot17_split
+    out: figures/rq3_lingbot17_split
+    options:                     # not fingerprinted: --force after rescoring it
+      ref_runs: runs/rq3_lingbot17
+
   - name: cam_bias
     script: camera_bias          # turn gain by direction, original vs mirrored image
     runs: runs/cam_bias

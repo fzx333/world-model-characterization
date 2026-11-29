@@ -1,0 +1,4 @@
+session_sd_from,session_sd,ci_half_width,mde80_95,mde80_holm,mde90_95,mde90_holm,max_mean_still_equivalent
+Matrix-Game splits (optimistic),0.0300,0.0096,0.0136,0.0151,0.0158,0.0172,0.0204
+"LingBot session noise, two spread arms",0.0678,0.0217,0.0308,0.0341,0.0356,0.0389,0.0083
+LingBot stage 20 contrast (spread - sw17),0.0772,0.0247,0.0351,0.0388,0.0406,0.0443,0.0053

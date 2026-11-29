@@ -151,6 +151,20 @@ def test_rq3_lingbot17_experiment():
         ("sink_window-sink1-window16", "rq2_loop_5"), ("sink_window-sink1-window16", "rq2_loop_72"), ("full", "rq2_loop_5")}
 
 
+def test_rq3_lingbot17_split_experiment():
+    # RQ3 stage 21: the window / k split on stage 20's scenes and seeds; its runs are the reference and the other arms
+    specs = expand_experiment(CONFIG_ROOT / "experiments" / "rq3_lingbot17_split.yaml")
+    stage20 = expand_experiment(CONFIG_ROOT / "experiments" / "rq3_lingbot17.yaml")
+    own20 = {(s.workload_name, s.seed) for s in filter_specs(stage20, ["policy=full"]) if s.seed != 0}
+    assert len(specs) == 82 and all(s.options == {"max_chunks": 38} for s in specs)
+    for tag in ("coverage-k12-per_sceneTrue-sink1-spreadgap-window4", "coverage-k8-per_sceneTrue-sink1-spreadgap-window8"):
+        g = filter_specs(specs, [f"policy={tag}"])
+        assert len(g) == 40 and {(s.workload_name, s.seed) for s in g} == own20
+    rep = filter_specs(specs, ["policy=coverage-k14-per_sceneTrue-sink1-spreadgap-window2"])
+    assert len(rep) == 2 and {(s.workload_name, s.seed) for s in rep} <= own20
+    assert len({s.workload_name[:8] for s in rep}) == 2        # a loop and an out-and-back scene
+
+
 def test_seeds_may_map_workloads_to_seeds(tmp_path):
     exp = tmp_path / "e.yaml"
     exp.write_text("name: e\nmodels: [lingbot]\nworkloads: [rq2_loop_5, rq2_loop_72]\npolicies:\n"

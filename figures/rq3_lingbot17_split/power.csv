@@ -1,0 +1,22 @@
+session_sd_from,session_sd,truth,true_w8,true_w4,p_w8_shown,p_w4_shown,p_w8_equivalent,p_w4_equivalent,v_recent_helps,v_window2_holds,v_doesnt_matter,v_not_told_apart
+Matrix-Game splits (optimistic),0.0300,none,0.0000,0.0000,0.0270,0.0281,0.9730,0.9719,0.0254,0.0219,0.9527,0.0000
+Matrix-Game splits (optimistic),0.0300,"Matrix-Game's, absolute",0.0210,0.0060,0.9781,0.2294,0.0219,0.7706,0.0004,0.9778,0.0218,0.0000
+Matrix-Game splits (optimistic),0.0300,"Matrix-Game's, scaled to LingBot's level",0.0330,0.0090,1.0000,0.4507,0.0000,0.5493,0.0001,0.9999,0.0000,0.0000
+Matrix-Game splits (optimistic),0.0300,+0.05 / +0.02,0.0500,0.0200,1.0000,0.9839,0.0000,0.0160,0.0000,1.0000,0.0000,0.0000
+Matrix-Game splits (optimistic),0.0300,-0.02 / -0.01,-0.0200,-0.0100,0.9700,0.5389,0.0300,0.4611,0.9706,0.0000,0.0294,0.0000
+Matrix-Game splits (optimistic),0.0300,-0.03 / -0.03,-0.0300,-0.0300,1.0000,1.0000,0.0000,0.0000,1.0000,0.0000,0.0000,0.0000
+Matrix-Game splits (optimistic),0.0300,-0.05 / -0.05,-0.0500,-0.0500,1.0000,1.0000,0.0000,0.0000,1.0000,0.0000,0.0000,0.0000
+"LingBot session noise, two spread arms",0.0678,none,0.0000,0.0000,0.0270,0.0281,0.5552,0.5561,0.0254,0.0219,0.3404,0.6122
+"LingBot session noise, two spread arms",0.0678,"Matrix-Game's, absolute",0.0210,0.0060,0.3698,0.0679,0.1238,0.4925,0.0027,0.3757,0.0727,0.5490
+"LingBot session noise, two spread arms",0.0678,"Matrix-Game's, scaled to LingBot's level",0.0330,0.0090,0.7664,0.1211,0.0138,0.4260,0.0013,0.7668,0.0083,0.2236
+"LingBot session noise, two spread arms",0.0678,+0.05 / +0.02,0.0500,0.0200,0.9876,0.4378,0.0001,0.1468,0.0001,0.9876,0.0001,0.0122
+"LingBot session noise, two spread arms",0.0678,-0.02 / -0.01,-0.0200,-0.0100,0.3472,0.1281,0.1426,0.3906,0.3656,0.0013,0.0861,0.5470
+"LingBot session noise, two spread arms",0.0678,-0.03 / -0.03,-0.0300,-0.0300,0.7399,0.7428,0.0243,0.0255,0.8333,0.0000,0.0047,0.1620
+"LingBot session noise, two spread arms",0.0678,-0.05 / -0.05,-0.0500,-0.0500,0.9953,0.9942,0.0000,0.0001,0.9988,0.0000,0.0000,0.0013
+LingBot stage 20 contrast (spread - sw17),0.0772,none,0.0000,0.0000,0.0270,0.0281,0.3378,0.3417,0.0254,0.0219,0.1341,0.8186
+LingBot stage 20 contrast (spread - sw17),0.0772,"Matrix-Game's, absolute",0.0210,0.0060,0.2862,0.0590,0.0919,0.3006,0.0034,0.2933,0.0340,0.6694
+LingBot stage 20 contrast (spread - sw17),0.0772,"Matrix-Game's, scaled to LingBot's level",0.0330,0.0090,0.6464,0.0998,0.0146,0.2651,0.0018,0.6480,0.0059,0.3444
+LingBot stage 20 contrast (spread - sw17),0.0772,+0.05 / +0.02,0.0500,0.0200,0.9569,0.3542,0.0001,0.1066,0.0001,0.9575,0.0001,0.0424
+LingBot stage 20 contrast (spread - sw17),0.0772,-0.02 / -0.01,-0.0200,-0.0100,0.2686,0.1042,0.1022,0.2509,0.2887,0.0016,0.0410,0.6687
+LingBot stage 20 contrast (spread - sw17),0.0772,-0.03 / -0.03,-0.0300,-0.0300,0.6139,0.6134,0.0225,0.0232,0.7256,0.0000,0.0034,0.2710
+LingBot stage 20 contrast (spread - sw17),0.0772,-0.05 / -0.05,-0.0500,-0.0500,0.9762,0.9750,0.0000,0.0001,0.9898,0.0000,0.0000,0.0103

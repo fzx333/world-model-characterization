@@ -390,6 +390,8 @@ Results so far (all three models, B200):
   ([rq3](results/rq3.md#phase-b-stage-20-does-the-spread-rule-carry-to-lingbot-1214-vs-sink_window-17-b200-2026-11-28), `figures/rq3_lingbot17/`)
 
 In progress:
+- RQ3 phase B stage 21, LingBot at 17, the window / k split (1+4+12 / 1+8+8 vs 1+2+14 on stage 20's 40 sessions, 82 runs): rule fixed, runs submitted
+  2026-11-29 ([rq3](results/rq3.md#phase-b-stage-21-the-window--k-split-on-lingbot-at-17-1412-and-188-vs-1214-b200-2026-11-29))
 - H100 (CS cluster): upstream demo + parity test queued as of 2026-10-21, not yet run there.
 
 TODO (stubs raise `NotImplementedError`):
