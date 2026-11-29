@@ -318,7 +318,7 @@ def plot(f: pd.DataFrame, con: pd.DataFrame, out: Path) -> Path:
             g = g[g.workload.map(short).eq({"own_loops": "loops", "own_oab": "oab", "seed0": "loops"}[s])]
         d = g.pivot_table(index=["chunk", "workload", "seed"], columns="kind", values="lpips").dropna()
         d = (d.spread - d.sw17).groupby("chunk").agg(["mean", "count", "std"])
-        d = d[d.index >= FIRST - 2]
+        d = d[(d.index >= FIRST - 2) & (d.index <= LAST)]    # later chunks: only the scenes whose `full` got that far
         ax.plot(d.index, d["mean"], color=colors[s], linewidth=2 if s == "own" else 1.4, linestyle="-" if s == "own" else (0, (4, 2)))
         if s == "own":
             h = 2.02 * d["std"] / np.sqrt(d["count"])
@@ -335,8 +335,8 @@ def plot(f: pd.DataFrame, con: pd.DataFrame, out: Path) -> Path:
     for yi, (_, row) in zip(y, c.iterrows()):
         ax.errorbar(row.diff_mean, yi, xerr=[[row.diff_mean - row.ci_lo], [row.ci_hi - row.diff_mean]], fmt="o",
                     color=colors.get(row.set, TEXT_2), capsize=4, markersize=7)
-        ax.annotate(f"{row.reading} ({row.spread_closer}/{row.sessions} closer)", (row.ci_hi, yi), xytext=(8, 0),
-                    textcoords="offset points", fontsize=8, color=TEXT_2, va="center")
+        ax.annotate(f"{row.reading} ({row.spread_closer}/{row.sessions} closer)", (row.diff_mean, yi), xytext=(0, 9),
+                    textcoords="offset points", fontsize=8, color=TEXT_2, ha="center")
     ax.set_yticks(y)
     ax.set_yticklabels([names.get(s, s) for s in c.set], fontsize=8)
     ax.set_ylim(-0.6, len(c) - 0.4)

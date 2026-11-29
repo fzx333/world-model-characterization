@@ -1,0 +1,17 @@
+set,kind,budget,sessions,lpips_mean,equiv_budget
+seed0,sink_window,17.0000,20,0.4004,
+seed0,sink_window,3.0000,20,0.6245,
+seed0,sink_window,33.0000,20,0.0235,
+seed0,sink_window,5.0000,20,0.6036,
+seed0,sink_window,9.0000,20,0.5798,
+own,sw17,17.0000,40,0.3735,
+own,spread,17.0000,40,0.2954,
+own_loops,sw17,17.0000,20,0.4043,
+own_loops,spread,17.0000,20,0.3178,
+own_oab,sw17,17.0000,20,0.3428,
+own_oab,spread,17.0000,20,0.2730,
+seed0,sw17,17.0000,20,0.4004,
+seed0,spread,17.0000,20,0.3084,19.9867
+loops_mean,sw17,17.0000,20,0.4023,
+loops_mean,spread,17.0000,20,0.3131,
+own_loops,seed_spread,,20,0.5886,

@@ -1,0 +1,4 @@
+policy,runs,kv_gib_last,peak_gib_max,chunk_ms_median,chunk_ms_last10
+coverage-k14-per_sceneTrue-sink1-spreadgap-window2,40,62.1277,106.4642,5110.5552,5118.5920
+full,40,131.1584,175.4949,5701.7234,9035.6060
+sink_window-sink1-window16,40,62.1277,106.4642,5128.1624,5130.1194

@@ -1,0 +1,5 @@
+check,n,value
+"max LPIPS to full, chunks <= 17",1080,0.0000
+"max LPIPS to full, chunks <= 17",1080,0.0000
+"max |LPIPS - rq2_sweep's|, repeated sw17, seed 0",76,0.0000
+"max LPIPS to rq2_sweep's, repeated full, seed 0",38,0.0000
