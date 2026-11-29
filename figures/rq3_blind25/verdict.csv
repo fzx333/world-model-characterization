@@ -1,0 +1,3 @@
+set,decision_seeds,reading,reading_seed0,level_ok_cov,level_ok_k,verdict
+oab15,0+1,k,both,True,True,k + log2 B: passes
+loops,0,neither,neither,True,True,neither

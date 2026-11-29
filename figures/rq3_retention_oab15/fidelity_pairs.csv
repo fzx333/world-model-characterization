@@ -23,6 +23,7 @@ chunks,model,a,b,scenes,diff_mean,ci_lo,ci_hi,a_closer
 18-240,matrixgame,gap_scene_k6 9,gap_scene_k5 9,15,0.0061,-0.0211,0.0332,6
 18-240,matrixgame,gap_scene_k6 9,gap_scene_k2 9,15,0.0160,-0.0212,0.0533,7
 18-240,matrixgame,gap_scene_k6 9,gap_scene 9,15,0.0051,-0.0338,0.0440,5
+18-240,matrixgame,gap_scene_k22 25,gap_scene_k16 25,15,-0.0516,-0.0746,-0.0286,13
 18-240,matrixgame,gap_scene_k24 33,gap_scene_k28 33,15,0.0329,0.0222,0.0436,0
 18-240,matrixgame,gap_scene_k24 33,gap_scene_k30 33,15,0.0357,0.0222,0.0493,1
 18-240,matrixgame,gap_scene_k24 33,gap_scene 33,15,-0.1113,-0.1352,-0.0875,15
@@ -40,6 +41,8 @@ chunks,model,a,b,scenes,diff_mean,ci_lo,ci_hi,a_closer
 18-240,matrixgame,gap_scene_k2 9,gap_scene 9,15,-0.0109,-0.0503,0.0284,8
 18-240,matrixgame,gap_scene_k4 17,sink_window 33,15,0.0548,0.0193,0.0903,5
 18-240,matrixgame,gap_scene_k6 9,sink_window 17,15,0.0062,-0.0549,0.0674,7
+18-240,matrixgame,gap_scene_k22 25,sink_window 33,15,-0.2262,-0.2550,-0.1975,15
+18-240,matrixgame,gap_scene_k16 25,sink_window 33,15,-0.1747,-0.2057,-0.1436,15
 18-240,matrixgame,gap_scene_k15 17,sink_window 33,15,-0.0971,-0.1354,-0.0588,13
 18-240,matrixgame,gap_scene_k14 17,sink_window 33,15,-0.1072,-0.1422,-0.0722,13
 18-240,matrixgame,gap_scene_k12 17,sink_window 33,15,-0.1069,-0.1395,-0.0742,14
@@ -71,6 +74,7 @@ chunks,model,a,b,scenes,diff_mean,ci_lo,ci_hi,a_closer
 141-240,matrixgame,gap_scene_k6 9,gap_scene_k5 9,15,0.0147,-0.0234,0.0529,5
 141-240,matrixgame,gap_scene_k6 9,gap_scene_k2 9,15,0.0562,0.0066,0.1058,3
 141-240,matrixgame,gap_scene_k6 9,gap_scene 9,15,0.0216,-0.0232,0.0664,4
+141-240,matrixgame,gap_scene_k22 25,gap_scene_k16 25,15,-0.0536,-0.0913,-0.0159,11
 141-240,matrixgame,gap_scene_k24 33,gap_scene_k28 33,15,0.0397,0.0211,0.0583,2
 141-240,matrixgame,gap_scene_k24 33,gap_scene_k30 33,15,0.0451,0.0242,0.0660,2
 141-240,matrixgame,gap_scene_k24 33,gap_scene 33,15,-0.1323,-0.1658,-0.0988,15
@@ -88,6 +92,8 @@ chunks,model,a,b,scenes,diff_mean,ci_lo,ci_hi,a_closer
 141-240,matrixgame,gap_scene_k2 9,gap_scene 9,15,-0.0346,-0.0794,0.0102,11
 141-240,matrixgame,gap_scene_k4 17,sink_window 33,15,-0.0475,-0.1022,0.0072,11
 141-240,matrixgame,gap_scene_k6 9,sink_window 17,15,0.0550,-0.0314,0.1414,6
+141-240,matrixgame,gap_scene_k22 25,sink_window 33,15,-0.2807,-0.3286,-0.2327,15
+141-240,matrixgame,gap_scene_k16 25,sink_window 33,15,-0.2270,-0.2807,-0.1734,15
 141-240,matrixgame,gap_scene_k15 17,sink_window 33,15,-0.1473,-0.2071,-0.0876,14
 141-240,matrixgame,gap_scene_k14 17,sink_window 33,15,-0.1675,-0.2278,-0.1072,14
 141-240,matrixgame,gap_scene_k12 17,sink_window 33,15,-0.1773,-0.2278,-0.1268,15

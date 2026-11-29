@@ -3713,6 +3713,8 @@ split there (1+8+16 0.322 vs 0.344; 1+2+22 0.304 vs 0.280), though by less than 
   - LingBot at 17 with 1+2+14 vs `sink_window` 17;
   - a path that never revisits (needs new workloads and `full` references);
   - quality metrics (not fidelity) for the recommended rule.
+- *The blind test is done in [stage 19](#phase-b-stage-19-the-blind-test-of-the-fidelity-models-at-25-out-and-back-scenes-and-loops-matrix-game-b200-2026-11-28):
+  by the pre-set rule `k + log2 B` passes on the out-and-back scenes (it rests on seed 1) and neither model passes on the loops.*
 
 ## Phase B stage 19: the blind test of the fidelity models at 25, out-and-back scenes and loops, Matrix-Game (B200, 2026-11-28)
 
@@ -3808,3 +3810,89 @@ One scoring job after all 12, as in stage 17.
 its own x nudge (17 × 1.5 = 25.5 sat on the new points), so existing PNGs change there. `rq3_fidelity_model.py`: the freeze. New:
 `analysis/rq3_blind25.py` (`figures/rq3_blind25/`, currently `power.csv`). Tests: both experiments, the kept sets of the two cells, kinds and positions, the freeze,
 the reading / verdict rules, the power.
+
+**Ran.**
+- Out-and-back: jobs 23594494-501 ran 18:57-21:07, 30-34 min each (70 runs). Loops: jobs 23594502-05, 20:42-21:09, 12-13 min each (40 runs).
+- In all 5.17 B200-h for the runs, 5.29 with scoring. Each shard ran `tests/test_kv_swap_matrixgame.py` first (2 passed in all 12).
+- Scoring: job 23594506, 6.7 min, 110 runs scored, 0 errors.
+
+All 110 runs are complete (241 / 61 chunks). In every session the traced kept set at every chunk is exactly the simulated one
+(`check_runs.py --trace-policy`, both tags: 20 loop sessions, 35 out-and-back sessions; 0 chunks differ). `check_runs.py --pair` reproduces the
+`fidelity_pairs` row of the contrast in every set. The rebuilt CSVs of all 7 sets only gain rows (no existing row changed), and `prospective.csv`
+is unchanged (sha256 `ce17c5c0…`, also what `rq3_blind25.py` checked when it scored).
+
+**Results** (`rq3_blind25/`; contrast = 1+2+22 - 1+8+16, LPIPS to `full`).
+
+| set | seeds | observed contrast, 95% CI | 1+2+22 closer | contains: cov (-0.017 / -0.006) | k (-0.064 / -0.046) | `interp` (-0.046 / -0.027) | reading |
+|---|---|---|---|---|---|---|---|
+| **oab15** (decides) | 0+1 | **-0.079 [-0.116, -0.042]** | 14/15 | no | **yes** | yes | **k** |
+| oab15 | 0 | -0.054 [-0.091, -0.016] | 11/15 | yes, by 0.001 | yes | yes | both |
+| oab15 | 1 | -0.104 [-0.146, -0.062] | 14/15 | no | yes | no | k |
+| **loops** (decides) | 0 | **-0.022 [-0.035, -0.011]** | 16/20 | no | no | yes | **neither** |
+| oab20 (reported) | 0 | -0.046 [-0.077, -0.016] | 14/20 | yes | yes | yes | both |
+
+(Seed 1 alone is not in `contrast.csv`; it is the `fidelity_pairs` row of `rq3_retention_oab15_s1`. The old 5 alone: -0.024, 3/5, [-0.094, +0.045].)
+
+| level, LPIPS | 1+2+22 obs | 1+8+16 obs | RMSE over 2 cells: cov | k | `interp` |
+|---|---|---|---|---|---|
+| oab15, seed 0 (the rule) | 0.259 | 0.312 | 0.033 | 0.027 | **0.004** |
+| oab15, seeds 0+1 | 0.263 | 0.342 | 0.033 | **0.012** | 0.022 |
+| loops, seed 0 (the rule) | 0.126 | 0.149 | 0.026 | 0.038 | 0.017 |
+| oab20, seed 0 (reported) | 0.248 | 0.295 | 0.044 | 0.041 | 0.016 |
+
+All rule levels are within 0.04, so as expected **the levels don't separate the models**; only `oab20` misses 0.04. On the loops every model overpredicts
+every cell (by 0.015-0.048).
+
+Verdicts (`verdict.csv`, rule fixed before submitting):
+- **oab15: k + log2 B passes** (reading k; level 0.027 ≤ 0.04). The seed-0 reading is "both", so the pre-set "seeds disagree" case (seed 0 alone naming the other single model) doesn't apply.
+- **loops: neither**. The contrast is outside both models' predictions and inside `interp`'s.
+
+Other rows (`fidelity_pairs.csv`; chunks 141-240 oab15, seed 0; 45-60 loops):
+
+| | oab15 | loops |
+|---|---|---|
+| 1+2+22 - 1+8+16, 18-end (seed 0) | -0.052 [-0.075, -0.029], 13/15 | -0.010 [-0.016, -0.004], 15/20 |
+| 1+2+22 at 25 - `sink_window` 33 | -0.281, 15/15 | -0.056, 18/20 |
+| 1+2+22 at 25 - 1+2+30 at 33 (`check_runs.py --pair`) | +0.072 [+0.051, +0.094], 0/15 | +0.054 [+0.042, +0.066], 0/20 |
+| 1+8+16 at 25 - 1+8+24 at 33 | +0.081 [+0.052, +0.110], 0/15 | +0.070 [+0.055, +0.086], 1/20 |
+| 1+2+14 at 17 - 1+2+22 at 25 | +0.113 [+0.070, +0.157], 1/15 | not run at 17 |
+
+By segment (oab15, seeds 0+1; chunks 1-40 / 41-140 / 141-240): the contrast is -0.004 / -0.078 / -0.079; the two splits are nearly the same for the first 40
+chunks. By lap (loops): 0.000 / -0.003 / -0.019. S2's tolerance, max(0.03, half the CI) (reported): oab15, two seeds (0.037), k and `interp` in (0.015, 0.033), cov out (0.062); oab15, seed 0 (0.038), all three in (0.036 / 0.010 / 0.007); loops (0.03), all three in (0.017 / 0.024 / 0.005).
+
+Cost, out-and-back / loops: KV 15.71 GiB (peak 27.2 / 27.0 GiB), median chunk 611-616 ms / 610-616 ms, the same for both splits (1+2+30 and
+`sink_window` at 33: 20.55 GiB).
+
+**Decision.** By the rule, log2 cov + B is ruled out on the out-and-back contrast, and k + B passes there; on the loops no model passes.
+- The rule's "what follows" names two branches. The first (k + B on the return, log2 cov + B on the loops) required the loops to read `cov`;
+  they read "neither". The second (nothing separates) is for "neither" or "both" on out-and-back, which isn't what we got. **The rule did not cover this
+  combination, so I pick the cautious reading, not the first branch:** k + B is the leading description of the out-and-back levels at 25,
+  and on the loops no model is claimed. Guesses for the next stage: k + B for out-and-back (range = its two-seed RMSE, about 0.01-0.03) and `interp` for the loops.
+- **The k pass is weaker than the CI makes it look.** Post hoc, not part of the rule:
+  - **The seed moves the contrast by more than scene noise.** Seed 1 minus seed 0 is -0.051 (SD 0.058 over scenes, t -3.4; seed 1 more negative in 11 of 15): the level of 1+8+16 rises
+    by 0.060 and that of 1+2+22 by 0.009. The seed is shared by all scenes, so the t interval over scenes leaves the seed variance out and is too narrow.
+    Two seeds can't estimate that variance. A rough combination of the two errors (scene SE 0.017, between-seed SE 0.025) puts the cov prediction about 2 SE away,
+    not the 3.6 that the interval says. `interp` (-0.046) is 1.9 SE away by the scene interval alone and can't be told from k either.
+  - **The "k" reading depends on seed 1.** Seed 0 alone reads "both", with the cov prediction inside by 0.001, and the result would have been "not told apart" without
+    the extra 30 runs. The seed-1 runs were added before any run, so this is not a choice after seeing the result, but a third seed could change it.
+  - Leaving out one scene at a time, all 15 two-seed readings stay k (cov never inside); only 169 would push `interp` out.
+- The frozen predictions were fitted on seed 0 only, so a seed-1 shift in level is part of the prediction error.
+
+**Prediction check (mine, before the runs).**
+- Out-and-back contrast -0.045 (range -0.075 to -0.02) and the reading "both": **wrong**, -0.079 with reading k, and just outside the range. Right at seed 0 (-0.054), wrong for the seed effect.
+- Loops contrast -0.027 (-0.045 to -0.010), "neither": **right** (-0.022, neither).
+- Levels 0.26 / 0.31 and 0.14 / 0.17, within 0.04 of both models: **right** (0.259 / 0.312; 0.126 / 0.149, the loops' 1+8+16 is 0.048 from k, inside only as the two-cell RMSE).
+- Seed-1 contrast within 0.03 of seed 0: **wrong** (0.051).
+
+**What it means / next.**
+- **On the out-and-back return, log2 coverage + log2 budget does worse than k + B at 25** (as on stage 18's test cells), by the pre-set rule; with the seed effect counted the evidence against it is about 2 SE. The spread-slot law k + B fits the 25 cells to RMSE 0.012-0.027
+  in level and gets the sign and rough size of the contrast. Interpolating the 17 and 33 cells is better at seed 0 (level RMSE 0.004 vs 0.027), worse at two seeds (0.022 vs 0.012).
+- **On the loops only the interpolation's contrast is inside the CI.** Both models miss. A log2 cov + B miss there is new: stage 18 recommended it for the loops.
+- The recommendation of stages 13-17 is unchanged: sink + 2 recent chunks + smallest-gap spread. 1+2+22 at 25 is closer than 1+8+16 on both sets (14/15; 16/20) and
+  than `sink_window` at 33 (15/15, 18/20) at 24% less KV.
+- Caveats: Matrix-Game only; fidelity to the same-seed `full` session; the 5 old out-and-back scenes aren't in the decision set (there the contrast is only -0.024); the seed effect above; two cells per set.
+- Next candidates:
+  - **more seeds on the 15 scenes at 25**: 30 runs (~2 B200-h) a seed, plus 15 `full` references for each seed from 2 up. The seed effect on the contrast can't be sized from two, and k and `interp` differ by only 0.017;
+  - LingBot at 17 with 1+2+14 vs `sink_window` 17;
+  - a path that never revisits (needs new workloads and `full` references);
+  - quality metrics (not fidelity) for the recommended rule.

@@ -11,7 +11,9 @@ chunks,model,kind,policy,budget,scenes,lpips_mean,ci_lo,ci_hi,q25,q75,onset_medi
 18-240,matrixgame,gap_scene_k12,coverage-k12-per_sceneTrue-sink1-spreadgap-window4,17.0000,5,0.2679,0.1152,0.4206,0.2087,0.2648,21.0000,5,,0.8141
 18-240,matrixgame,gap_scene_k14,coverage-k14-per_sceneTrue-sink1-spreadgap-window2,17.0000,5,0.2658,0.1332,0.3983,0.2102,0.2838,19.0000,5,,0.8076
 18-240,matrixgame,gap_scene_k15,coverage-k15-per_sceneTrue-sink1-spreadgap-window1,17.0000,5,0.2985,0.1446,0.4524,0.2299,0.3445,20.0000,5,,0.9070
+18-240,matrixgame,gap_scene_k16,coverage-k16-per_sceneTrue-sink1-spreadgap-window8,25.0000,5,0.2014,0.1439,0.2589,0.1713,0.2060,31.0000,5,,0.6121
 18-240,matrixgame,gap_scene_k2,coverage-k2-per_sceneTrue-sink1-spreadgap-window6,9.0000,5,0.4896,0.3267,0.6526,0.3984,0.6214,10.0000,5,11.3824,1.4880
+18-240,matrixgame,gap_scene_k22,coverage-k22-per_sceneTrue-sink1-spreadgap-window2,25.0000,5,0.1620,0.0805,0.2434,0.1179,0.1940,32.0000,5,,0.4922
 18-240,matrixgame,gap_scene_k24,coverage-k24-per_sceneTrue-sink1-spreadgap-window8,33.0000,5,0.1324,0.0932,0.1715,0.1061,0.1418,45.0000,5,,0.4023
 18-240,matrixgame,gap_scene_k28,coverage-k28-per_sceneTrue-sink1-spreadgap-window4,33.0000,5,0.1046,0.0646,0.1447,0.0838,0.1208,39.0000,5,,0.3180
 18-240,matrixgame,gap_scene_k30,coverage-k30-per_sceneTrue-sink1-spreadgap-window2,33.0000,5,0.1133,0.0611,0.1655,0.0805,0.1405,45.0000,5,,0.3443
@@ -34,7 +36,9 @@ chunks,model,kind,policy,budget,scenes,lpips_mean,ci_lo,ci_hi,q25,q75,onset_medi
 141-240,matrixgame,gap_scene_k12,coverage-k12-per_sceneTrue-sink1-spreadgap-window4,17.0000,5,0.3189,0.2065,0.4313,0.2533,0.3385,21.0000,5,,1.2508
 141-240,matrixgame,gap_scene_k14,coverage-k14-per_sceneTrue-sink1-spreadgap-window2,17.0000,5,0.3157,0.2249,0.4065,0.2791,0.3538,19.0000,5,,1.2380
 141-240,matrixgame,gap_scene_k15,coverage-k15-per_sceneTrue-sink1-spreadgap-window1,17.0000,5,0.3657,0.2252,0.5062,0.2979,0.4562,20.0000,5,,1.4342
+141-240,matrixgame,gap_scene_k16,coverage-k16-per_sceneTrue-sink1-spreadgap-window8,25.0000,5,0.2416,0.2327,0.2504,0.2422,0.2456,31.0000,5,,0.9474
 141-240,matrixgame,gap_scene_k2,coverage-k2-per_sceneTrue-sink1-spreadgap-window6,9.0000,5,0.4720,0.3656,0.5785,0.4227,0.5253,10.0000,5,9.9586,1.8513
+141-240,matrixgame,gap_scene_k22,coverage-k22-per_sceneTrue-sink1-spreadgap-window2,25.0000,5,0.2171,0.1455,0.2887,0.1629,0.2716,32.0000,5,,0.8515
 141-240,matrixgame,gap_scene_k24,coverage-k24-per_sceneTrue-sink1-spreadgap-window8,33.0000,5,0.1724,0.1562,0.1887,0.1684,0.1781,45.0000,5,,0.6763
 141-240,matrixgame,gap_scene_k28,coverage-k28-per_sceneTrue-sink1-spreadgap-window4,33.0000,5,0.1436,0.1192,0.1679,0.1305,0.1472,39.0000,5,,0.5631
 141-240,matrixgame,gap_scene_k30,coverage-k30-per_sceneTrue-sink1-spreadgap-window2,33.0000,5,0.1645,0.1098,0.2191,0.1271,0.1995,45.0000,5,,0.6451

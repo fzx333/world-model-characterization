@@ -1,0 +1,25 @@
+set,seeds,cell,model,source,pred,obs,obs_sd,err,rmse_2cells,ok
+oab15,0,1+2+22,log2 cov + log2 B,committed,0.3044,0.2588,0.0673,-0.0456,0.0329,True
+oab15,0,1+8+16,log2 cov + log2 B,committed,0.3215,0.3124,0.1110,-0.0091,0.0329,True
+oab15,0,1+2+22,k + log2 B,committed,0.2800,0.2588,0.0673,-0.0212,0.0268,True
+oab15,0,1+8+16,k + log2 B,committed,0.3438,0.3124,0.1110,-0.0314,0.0268,True
+oab15,0,1+2+22,interp,added,0.2642,0.2588,0.0673,-0.0054,0.0040,True
+oab15,0,1+8+16,interp,added,0.3106,0.3124,0.1110,0.0018,0.0040,True
+oab15,0+1,1+2+22,log2 cov + log2 B,committed,0.3044,0.2633,0.0656,-0.0411,0.0325,True
+oab15,0+1,1+8+16,log2 cov + log2 B,committed,0.3215,0.3423,0.1069,0.0208,0.0325,True
+oab15,0+1,1+2+22,k + log2 B,committed,0.2800,0.2633,0.0656,-0.0167,0.0118,True
+oab15,0+1,1+8+16,k + log2 B,committed,0.3438,0.3423,0.1069,-0.0015,0.0118,True
+oab15,0+1,1+2+22,interp,added,0.2642,0.2633,0.0656,-0.0009,0.0224,True
+oab15,0+1,1+8+16,interp,added,0.3106,0.3423,0.1069,0.0317,0.0224,True
+loops,0,1+2+22,log2 cov + log2 B,committed,0.1593,0.1264,0.0802,-0.0329,0.0260,True
+loops,0,1+8+16,log2 cov + log2 B,committed,0.1652,0.1488,0.0817,-0.0164,0.0260,True
+loops,0,1+2+22,k + log2 B,added,0.1500,0.1264,0.0802,-0.0236,0.0375,True
+loops,0,1+8+16,k + log2 B,added,0.1963,0.1488,0.0817,-0.0475,0.0375,True
+loops,0,1+2+22,interp,added,0.1410,0.1264,0.0802,-0.0146,0.0173,True
+loops,0,1+8+16,interp,added,0.1684,0.1488,0.0817,-0.0196,0.0173,True
+oab20,0,1+2+22,log2 cov + log2 B,committed,0.3044,0.2484,0.0662,-0.0560,0.0439,False
+oab20,0,1+8+16,log2 cov + log2 B,committed,0.3215,0.2947,0.1004,-0.0268,0.0439,False
+oab20,0,1+2+22,k + log2 B,committed,0.2800,0.2484,0.0662,-0.0316,0.0413,False
+oab20,0,1+8+16,k + log2 B,committed,0.3438,0.2947,0.1004,-0.0491,0.0413,False
+oab20,0,1+2+22,interp,added,0.2642,0.2484,0.0662,-0.0158,0.0158,True
+oab20,0,1+8+16,interp,added,0.3106,0.2947,0.1004,-0.0159,0.0158,True
