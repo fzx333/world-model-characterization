@@ -127,3 +127,35 @@ def test_rq3_retention_oab_experiment():
     base = [s for s in specs if s.seed == 0 and s.policy["name"] in ("native", "sink_window", "full")]
     assert {s.workload_name for s in base} == new and len(base) == 7 * 15
     assert {s.policy_tag for s in base} == {s.policy_tag for s in sweep}
+
+
+def test_rq3_lingbot17_experiment():
+    # RQ3 stage 20: LingBot at 17, one seed of its own per scene (a seed is one noise tensor, shared by the scenes)
+    specs = expand_experiment(CONFIG_ROOT / "experiments" / "rq3_lingbot17.yaml")
+    assert len(specs) == 3 * 40 + 20 + 3 and len({s.run_id for s in specs}) == len(specs)
+    assert all(not {"seeds", "workloads", "max_chunks"} & set(s.policy) for s in specs)    # none is a policy parameter
+    own = [s for s in specs if s.seed != 0]
+    tags = {"full", "sink_window-sink1-window16", "coverage-k14-per_sceneTrue-sink1-spreadgap-window2"}
+    for tag in tags:
+        g = filter_specs(own, [f"policy={tag}"])
+        assert len(g) == 40 and sorted(s.seed for s in g) == list(range(1, 41))    # all seeds different
+    by_scene = {}
+    for s in own:
+        by_scene.setdefault(s.workload_name, set()).add(s.seed)
+    assert all(len(v) == 1 for v in by_scene.values())
+    assert all(s.options["max_chunks"] == 38 for s in own)
+    seed0 = [s for s in specs if s.seed == 0]
+    full_length = [s for s in seed0 if "max_chunks" not in s.options]
+    assert len(full_length) == 20 and {s.policy_tag for s in full_length} == {"coverage-k14-per_sceneTrue-sink1-spreadgap-window2"}
+    assert {(s.policy_tag, s.workload_name) for s in seed0 if s not in full_length} == {
+        ("sink_window-sink1-window16", "rq2_loop_5"), ("sink_window-sink1-window16", "rq2_loop_72"), ("full", "rq2_loop_5")}
+
+
+def test_seeds_may_map_workloads_to_seeds(tmp_path):
+    exp = tmp_path / "e.yaml"
+    exp.write_text("name: e\nmodels: [lingbot]\nworkloads: [rq2_loop_5, rq2_loop_72]\npolicies:\n"
+                   "  - {name: full, max_chunks: 3, seeds: {rq2_loop_5: [4, 5]}}\n  - {name: full}\n")
+    specs = expand_experiment(exp)
+    assert [(s.workload_name, s.seed, s.options) for s in specs] == [
+        ("rq2_loop_5", 4, {"max_chunks": 3}), ("rq2_loop_5", 5, {"max_chunks": 3}),
+        ("rq2_loop_5", 0, {}), ("rq2_loop_72", 0, {})]

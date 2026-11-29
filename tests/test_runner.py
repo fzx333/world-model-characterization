@@ -85,6 +85,14 @@ def test_complete_run(spec):
     assert is_complete(out)
 
 
+def test_max_chunks_stops_the_session_early(spec):
+    out = runner.run_one(dataclasses.replace(spec, options={"max_chunks": 3}), FakeAdapter())
+    assert [r["chunk_idx"] for r in read_trace(out / "trace.jsonl")] == [0, 1, 2]
+    assert _status(out) == {"status": "complete", "chunks_completed": 3, "max_chunks": 3} and is_complete(out)
+    out = runner.run_one(dataclasses.replace(spec, seed=1, options={"max_chunks": 99}), FakeAdapter())
+    assert _status(out) == {"status": "complete", "chunks_completed": N_CHUNKS}
+
+
 def test_oom_is_recorded_and_run_is_done(spec):
     oom = RuntimeError("CUDA out of memory. Tried to allocate 3.46 GiB\nmore detail")
     out = runner.run_one(spec, FakeAdapter(fail_at=3, error=oom))

@@ -1,0 +1,48 @@
+# RQ3 phase B stage 20: does the Matrix-Game rule carry to LingBot at budget 17? (docs/results/rq3.md, stage 20)
+#   coverage 1+2+14 spread gap per_scene (sink + 2 recent chunks + smallest-gap spread)  vs  sink_window 1+16
+# Outcome: LPIPS to the LingBot `full` session of the same workload and seed, chunks 18-37 (17 past chunks is the first
+# eviction, at chunk 18; `full` OOMs at 38 on a B200, so 37 is the last chunk with a true full-history reference).
+# Seeds: a seed fixes one noise tensor, the same in every scene of a set (every scene is 4524 tokens per chunk), so with a
+# shared seed the seed effect is shared by all scenes and a CI over scenes omits it (stage 19). Here every scene has a seed
+# of its own (1-20 the loops, 21-40 the out-and-back scenes), so scenes are independent in the noise too and the CI over
+# scenes covers seeds. Each needs its own `full`; runs stop after chunk 37 (`max_chunks: 38`; noise and path unchanged).
+#   own:    full, sink_window 1+16, coverage 1+2+14: all 40 scenes, own seed, first 38 chunks (120 runs)
+#   seed 0: coverage 1+2+14 on the 20 loops, all 61 chunks (20 runs): full / sink_window 1+16 / 1+32 of rq2_sweep reused;
+#           reported (the shared seed against the own seeds), and chunks 45-60 against 1+32
+#   regression (3 runs): sink_window 1+16 (2 loops) and full (1 loop), seed 0, first 38 chunks = rq2_sweep's, byte for byte
+# Scored: `evaluate.py runs/rq3_lingbot17 --scorers fidelity --ref-policy lingbot=full` with `--ref-root` runs/rq3_lingbot17
+# (own seeds), then runs/rq2_sweep (seed 0), runs/rq2_sweep with the default reference (1+32, seed 0 at 45-60), and
+# runs/rq2_sweep `--ref-seed 0` for the own-seed `full` (seed spread).
+name: rq3_lingbot17
+models: [lingbot]
+workloads: [rq2_loop_5, rq2_loop_53, rq2_loop_73, rq2_loop_78, rq2_loop_88,
+            rq2_loop_12, rq2_loop_48, rq2_loop_54, rq2_loop_85, rq2_loop_89,
+            rq2_loop_51, rq2_loop_55, rq2_loop_87, rq2_loop_91, rq2_loop_33,
+            rq2_loop_36, rq2_loop_86, rq2_loop_102, rq2_loop_72, rq2_loop_179,
+            rq2_oab_83, rq2_oab_103, rq2_oab_141, rq2_oab_151, rq2_oab_168,
+            rq3_oab_70, rq3_oab_71, rq3_oab_97, rq3_oab_99, rq3_oab_101,
+            rq3_oab_146, rq3_oab_149, rq3_oab_158, rq3_oab_160, rq3_oab_165,
+            rq3_oab_169, rq3_oab_171, rq3_oab_175, rq3_oab_176, rq3_oab_178]
+policies:
+  - {name: full, max_chunks: 38, seeds: &own {rq2_loop_5: [1], rq2_loop_53: [2], rq2_loop_73: [3], rq2_loop_78: [4],
+                                        rq2_loop_88: [5], rq2_loop_12: [6], rq2_loop_48: [7], rq2_loop_54: [8],
+                                        rq2_loop_85: [9], rq2_loop_89: [10], rq2_loop_51: [11], rq2_loop_55: [12],
+                                        rq2_loop_87: [13], rq2_loop_91: [14], rq2_loop_33: [15], rq2_loop_36: [16],
+                                        rq2_loop_86: [17], rq2_loop_102: [18], rq2_loop_72: [19], rq2_loop_179: [20],
+                                        rq2_oab_83: [21], rq2_oab_103: [22], rq2_oab_141: [23], rq2_oab_151: [24],
+                                        rq2_oab_168: [25], rq3_oab_70: [26], rq3_oab_71: [27], rq3_oab_97: [28],
+                                        rq3_oab_99: [29], rq3_oab_101: [30], rq3_oab_146: [31], rq3_oab_149: [32],
+                                        rq3_oab_158: [33], rq3_oab_160: [34], rq3_oab_165: [35], rq3_oab_169: [36],
+                                        rq3_oab_171: [37], rq3_oab_175: [38], rq3_oab_176: [39], rq3_oab_178: [40]}}
+  - {name: sink_window, sink: 1, window: 16, max_chunks: 38, seeds: *own}
+  - {name: coverage, sink: 1, window: 2, k: 14, spread: gap, per_scene: true, max_chunks: 38, seeds: *own}
+  # seed 0 on the loops, whole sessions
+  - {name: coverage, sink: 1, window: 2, k: 14, spread: gap, per_scene: true, seeds: [0],
+     workloads: [rq2_loop_5, rq2_loop_53, rq2_loop_73, rq2_loop_78, rq2_loop_88,
+                 rq2_loop_12, rq2_loop_48, rq2_loop_54, rq2_loop_85, rq2_loop_89,
+                 rq2_loop_51, rq2_loop_55, rq2_loop_87, rq2_loop_91, rq2_loop_33,
+                 rq2_loop_36, rq2_loop_86, rq2_loop_102, rq2_loop_72, rq2_loop_179]}
+  # regression against rq2_sweep (code and env since 2026-10-25, and max_chunks)
+  - {name: sink_window, sink: 1, window: 16, max_chunks: 38, seeds: [0], workloads: [rq2_loop_5, rq2_loop_72]}
+  - {name: full, max_chunks: 38, seeds: [0], workloads: [rq2_loop_5]}
+modes: [clean]

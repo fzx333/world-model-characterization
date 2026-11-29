@@ -168,7 +168,7 @@ SAME_POSE_MIN_GAP = 16    # slot table without laps: long-gap revisits only (RQ2
 # Student t 0.975 quantiles by degrees of freedom (no scipy in the analysis env); normal beyond 30
 T975 = dict(enumerate([np.nan, 12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228, 2.201, 2.179,
                        2.160, 2.145, 2.131, 2.120, 2.110, 2.101, 2.093, 2.086, 2.080, 2.074, 2.069, 2.064, 2.060,
-                       2.056, 2.052, 2.048, 2.045, 2.042]))
+                       2.056, 2.052, 2.048, 2.045, 2.042])) | {39: 2.023}    # 39: stage 20's 40 sessions
 
 
 def _abs(p) -> Path:

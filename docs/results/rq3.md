@@ -3896,3 +3896,90 @@ Cost, out-and-back / loops: KV 15.71 GiB (peak 27.2 / 27.0 GiB), median chunk 61
   - LingBot at 17 with 1+2+14 vs `sink_window` 17;
   - a path that never revisits (needs new workloads and `full` references);
   - quality metrics (not fidelity) for the recommended rule.
+
+## Phase B stage 20: does the spread rule carry to LingBot? 1+2+14 vs `sink_window` 17 (B200, 2026-11-28)
+
+**Question.** On Matrix-Game at 17, sink + 2 recent chunks + smallest-gap spread (`coverage gap` per scene 1+2+14) is closer to the full
+history than `sink_window` 1+16 on both path shapes (stages 13-17). Is that a property of the rule or of Matrix-Game? Same arms, same budget, LingBot.
+
+**What exists (checked 2026-11-28).**
+
+| | sessions in `rq2_sweep`, LingBot, seed 0 | chunks | s/run (wall, loops) |
+|---|---|---|---|
+| `full` / `native` | 20 loops, 5 out-and-back (`rq2_oab`) | OOM at 38 or 39 (38 on all 5 out-and-back) | 260 |
+| `sink_window` 1+2 / 1+4 / 1+8 / 1+16 / 1+32 | same 25 scenes | 61 / 241 | 308 for 1+16 (165 of it the first 38 chunks), 424 for 1+32 |
+| `coverage` (any) | none | | |
+| any seed other than 0 | none (also none of `full`) | | |
+| 15 `rq3_oab` scenes | none | | |
+
+- LingBot has no `full` past chunk 37: 17 past chunks first evict at chunk 18, so the exact-reference window is **18-37** (20 chunks). Every other
+  phase B figure takes the 1+32 session as LingBot's reference, and it evicts from chunk 34 on: at 45-60 it isn't full history and shares the `sink_window`
+  arm's recent chunks, so it favours `sink_window`. New: the 150 other LingBot runs of `rq2_sweep` scored against `full` (job 23607236; only adds `eval.json`
+  entries).
+- Levels, 18-37, seed 0, LPIPS to `full`: `sink_window` 3 / 5 / 9 / 17 / 33 = 0.625 / 0.604 / 0.580 / 0.400 / 0.024 on the 20 loops (0.588 / 0.567 / 0.529 /
+  0.373 / 0.023 on the 5 out-and-back scenes). There is room at 17. LPIPS to `full` is 0 until the first eviction in every budget and scene.
+- All 40 scenes have 4524 tokens per chunk, so a seed fixes one noise tensor, identical in every scene of a set. That is why a seed is shared
+  by all scenes.
+- Seed effect, Matrix-Game: stage 19's shift was -0.051 on 1+2+22 - 1+8+16 at 141-240. Post hoc, over the 14 other seed-0 / seed-1 contrasts
+  of the 15 new scenes (budget 9 splits and 25, three windows): |shift| 0.000-0.020, 13 within one SE. So the shared effect was large there and
+  once; the design below doesn't need to know its size.
+
+**Seeds: one per scene.** With a shared seed, a CI over scenes omits the seed effect. Sharing costs power too if I add seeds to the same scenes
+(each seed needs new `full` references for all 20 scenes). Instead **every scene gets its own seed** (seeds 1-20 the loops, 21-40 the out-and-back
+scenes): the noise then differs between scenes, so the CI over the (scene, seed) sessions covers the seed draw. It costs one extra `full` per
+session. Seeds are fixed here; no seed is re-drawn. Two new config features (no model code): a policy entry's `seeds` may map workload -> seeds,
+and `max_chunks: 38` stops a run after 38 chunks (noise and path stay those of the whole session; `tests/test_runner.py`).
+
+**Scenes: 40.** The 20 loops and the 20 out-and-back scenes (5 `rq2_oab` + 15 `rq3_oab`): no out-and-back scene of LingBot has a cost reason to be left
+out with `max_chunks` (about 190 s a run instead of 1210 s). The first 38 chunks are one swing out and back for the out-and-back scenes (out 20, back 20) and
+the first lap and most of the second for the loops.
+
+**Power** (`rq3_lingbot17/power.csv`). P(`shown`) for a true contrast, session SD = LingBot's own `sw17 - sw9` contrast (0.067, pessimistic: a bigger contrast) and
+Matrix-Game's 1+4+12 - `sink_window` 17 in the same window (0.031). Seed SD 0.036 = stage 19's shift / sqrt 2:
+
+| design | seed SD | effect 0 (should be 0.05) | -0.02 | -0.03 | -0.05 |
+|---|---|---|---|---|---|
+| shared seed 0, 20 loops (existing references) | 0.036 | **0.43** / 0.70 | 0.39 / 0.56 | 0.49 / 0.67 | 0.69 / 0.83 |
+| own seeds, 20 scenes | 0.036 | 0.05 | 0.20 / 0.43 | 0.39 / 0.76 | 0.79 / 0.99 |
+| **own seeds, 40 scenes** | 0.036 | 0.05 | 0.36 / 0.74 | **0.68 / 0.97** | **0.98 / 1.00** |
+| own seeds, 40 scenes | 0 | 0.05 | 0.45 / 0.98 | 0.79 / 1.00 | 1.00 / 1.00 |
+
+(Pairs: session SD 0.067 / 0.031.) The available scenes with the shared seed are not enough: the false-positive rate is 0.43-0.70 if the seed effect is as large as
+stage 19's. 40 own-seed sessions detect -0.05 with 0.98+ and -0.03 with 0.68-0.97; below 0.02 they can't decide.
+
+**Runs** (LingBot, `runs/rq3_lingbot17`, `configs/experiments/rq3_lingbot17.yaml`, clean, 143):
+- **own** (120): `full`, `sink_window` 1+16, `coverage` 1+2+14 gap per scene, on all 40 scenes with their seed, chunks 0-37.
+- **seed 0** (20): `coverage` 1+2+14 on the 20 loops, all 61 chunks, against rq2_sweep's seed-0 `full` / `sink_window` 1+16 / 1+32. Reported: is the seed-0
+  answer the own-seed one, and the late window (45-60) against 1+32, which favours `sink_window`.
+- **regression** (3): `sink_window` 1+16 (2 loops) and `full` (1 loop), seed 0, `max_chunks: 38`: must match rq2_sweep's frames exactly (code, env and
+  `max_chunks` since 2026-10-25).
+- Each shard first runs `tests/test_lingbot_evict.py`: LingBot has only ever evicted the oldest chunk, so the scattered kept sets of `coverage` are new
+  on its cache (K/V must stay byte-identical over 61 chunks).
+- Estimated 9.5 B200-h: 120 runs x ~200 s + `full` / 1+16 resets, 20 x 308 s, 8 model loads. About twice stage 19's, from the own-seed `full` references.
+
+**Outcome.** LPIPS of the chunk's last frame to the `full` session of the same scene and seed, mean over **chunks 18-37** per session. Contrast: 1+2+14 - `sink_window` 17.
+Scored with `evaluate.py --scorers fidelity --ref-policy lingbot=full`: own seeds with `--ref-root runs/rq3_lingbot17`, seed 0 with
+`--ref-root runs/rq2_sweep`. Analysis: `analysis/rq3_lingbot17.py` (`figures/rq3_lingbot17/`), which doesn't touch the older figure sets.
+
+**Decision rule (fixed before submitting).** Over the **40 own-seed sessions**, t 95% CI (df 39):
+- CI excludes 0: **shown** (its sign); else CI inside ±0.03: **equivalent**; else |mean| ≥ 0.02 and ≥ 80% of sessions on the mean's side: **same direction, not shown**;
+  else **no difference shown**.
+- **Verdict:**
+  - shown < 0: **the rule carries** to LingBot at 17;
+  - shown > 0: **recency beats the rule** on LingBot;
+  - equivalent: **no gain at 17**;
+  - otherwise: **not told apart**;
+  - the seed-0 loops shown in the other direction than the own-seed ones: **seeds disagree**, no verdict.
+- **Gates:** LPIPS to `full` is 0 at chunks ≤ 17 for both arms in every session, and the regression reproduces rq2_sweep exactly. If either fails, no verdict.
+- **Reported, not part of the rule:** loops and out-and-back separately (20 each); 18-27 / 28-37; the seed-0 loops and the loops' two-session mean; own minus seed 0 over
+  the loops (the shared-seed effect) and the noise / scene split; seed spread (own-seed `full` vs seed-0 `full`, loops); the `sink_window` budget that 1+2+14 equals;
+  45-60 against 1+32; cost. A `shown` smaller than 0.02 is written as such, not as a practical gain.
+- Two multiplicity notes: one decision row, so no correction; the two halves (loops, out-and-back) are read as reported rows. If one half is
+  shown < 0 and the other shown > 0, the verdict gets "path-dependent" added.
+
+**Prediction (mine, before the runs).** The kept set changes less than at 17 on Matrix-Game: with ≤ 37 past chunks, both hold about half; `dist_to_kept_mean` over
+18-37 is 0.35 (1+2+14) vs 1.31 (`sink_window` 17). Attention mass kept, chunks 18-33 on the loops (phase A, computed from the policy alone; LingBot at 1+32 context):
+0.742 (1+2+14) vs 0.772 (`sink_window` 17); Matrix-Game 0.711 vs 0.752, where the spread still won, so mass says nothing about the sign. On Matrix-Game at 18-37 the
+contrast was -0.081 (1+4+12) and -0.088 (1+1+15), 20/20, at a level of 0.253 for `sink_window` 17. LingBot's is 0.400, it looks more chaotic, and it leans on the previous
+chunk far more (4.9x uniform against 2.3x), so I expect a **smaller effect: -0.03 (-0.08 to +0.02)**, "shown < 0" with about 55%, "no difference / same
+direction" 30%, "shown > 0" 15%. Session SD 0.04-0.06. No strong view on loops vs out-and-back. Own minus seed 0 over the loops within ±0.02. At 45-60 against 1+32: -0.02 to +0.03, favouring `sink_window`.

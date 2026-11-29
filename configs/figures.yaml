@@ -130,6 +130,13 @@ figures:
       oab_runs: runs/rq3_retention_oab
       baseline_runs: runs/rq2_sweep
 
+  - name: rq3_lingbot17
+    script: rq3_lingbot17        # phase B stage 20: LingBot at 17, spread rule vs sink_window, one seed per scene; pre-run: power.csv only
+    runs: runs/rq3_lingbot17
+    out: figures/rq3_lingbot17
+    options:                     # not fingerprinted: --force after rescoring it
+      baseline_runs: runs/rq2_sweep
+
   - name: cam_bias
     script: camera_bias          # turn gain by direction, original vs mirrored image
     runs: runs/cam_bias

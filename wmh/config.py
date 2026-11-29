@@ -135,27 +135,36 @@ def expand_experiment(path: str | Path) -> list[RunSpec]:
     workloads = [resolve("workloads", w) for w in exp["workloads"]]
     # A policy entry may carry `workloads: [..]` to run on only those of the experiment's workloads
     # (e.g. a regression check on 2 scenes), and `seeds: [..]` to run with those seeds instead of the
-    # experiment's (e.g. a different-seed reference). Neither is a policy parameter: both are left out of the tag.
+    # experiment's (e.g. a different-seed reference). `seeds` may also map workload -> seeds (RQ3 stage 20: one seed of
+    # its own per scene; workloads not in the map don't run). `max_chunks: n` stops those runs after n chunks of the
+    # session (same noise and path as the whole session; `RunSpec.options`). None of the three is a policy parameter:
+    # they are left out of the tag.
     policies = []
     for entry in exp["policies"]:
         cfg = resolve("policies", entry)
         only = cfg.pop("workloads", None)
         seeds = cfg.pop("seeds", exp.get("seeds", [0]))
+        max_chunks = cfg.pop("max_chunks", None)
         if only is not None:
             unknown = set(only) - {w["name"] for w in workloads}
             assert not unknown, f"policy {cfg['name']}: workloads {sorted(unknown)} not in the experiment"
-        policies += [(p, only, seeds) for p in expand_sweep(cfg)]
+        if isinstance(seeds, dict):
+            unknown = set(seeds) - {w["name"] for w in workloads}
+            assert not unknown, f"policy {cfg['name']}: seeds of workloads {sorted(unknown)} not in the experiment"
+        policies += [(p, only, seeds, max_chunks) for p in expand_sweep(cfg)]
 
     specs = []
-    for model, workload, (policy, only, seeds) in itertools.product(models, workloads, policies):
+    for model, workload, (policy, only, seeds, max_chunks) in itertools.product(models, workloads, policies):
         # A model without an external cache hook (e.g. HY-World) only runs its native policy.
         if policy["name"] not in model.get("supported_policies", [policy["name"]]):
             continue
         if only is not None and workload["name"] not in only:
             continue
-        for seed, mode in itertools.product(seeds, exp.get("modes", ["clean"])):
+        options = {**exp.get("options", {}), **({"max_chunks": max_chunks} if max_chunks else {})}
+        own = seeds.get(workload["name"], []) if isinstance(seeds, dict) else seeds
+        for seed, mode in itertools.product(own, exp.get("modes", ["clean"])):
             specs.append(RunSpec(exp["name"], model, workload, policy, seed, mode,
-                                 exp.get("output_root", "runs"), exp.get("options", {})))
+                                 exp.get("output_root", "runs"), options))
     return specs
 
 

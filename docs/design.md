@@ -59,6 +59,9 @@ can take `readmit: true` (in the config, kept in the tag): evicted chunks go to 
 chunks, and `apply_policy` restores the offloaded ones it keeps, at their original positions and in session order.
 Policies: `native`, `full`, `sink_window`, `ctx_sources` (HY-World context ablation), `view_overlap`, `coverage` (RQ3 phase B) (done); `attn_topk` (stub, dropped).
 
+A policy entry may also carry `workloads`, `seeds` (a list, or a workload -> seeds map: one seed per scene) and `max_chunks` (stop after n
+chunks of the session, same noise and path); none is a policy parameter.
+
 **Runner loop** (`wmh/core/runner.py`), per chunk:
 read cache (+ offloaded, with `readmit`) → `policy.select` → reset peak memory → [timed: `apply_policy`
 (as phase `kv_swap` with `readmit`, also in clean runs) + `step`]
@@ -384,12 +387,13 @@ Results so far (all three models, B200):
 
 In progress:
 - H100 (CS cluster): upstream demo + parity test queued as of 2026-10-21, not yet run there.
+- RQ3 phase B stage 20, LingBot at 17: 1+2+14 (spread) vs `sink_window` 17, LPIPS to `full` (chunks 18-37), 40 scenes each with a seed of its own (143 runs,
+  decision rule fixed) ([rq3](results/rq3.md#phase-b-stage-20-does-the-spread-rule-carry-to-lingbot-1214-vs-sink_window-17-b200-2026-11-28))
 
 TODO (stubs raise `NotImplementedError`):
 - RQ3 phase B, next ([candidates](results/rq3.md#phase-b-stage-19-the-blind-test-of-the-fidelity-models-at-25-out-and-back-scenes-and-loops-matrix-game-b200-2026-11-28)):
   ~~a second seed at 9~~ (stage 16; a 3rd / 4th seed would size only 1+2+6 vs 1+4+4); ~~the window at 33~~ (stage 17); ~~a fidelity
-  model over every phase B cell~~ (stage 18); ~~the blind test of its predictions, 1+2+22 vs 1+8+16 at 25~~ (stage 19; more seeds there would size the seed effect); a path that never revisits (needs new `full` references); per-scene draws at budget 9 readmit (the stage 8 R3 baseline at 9 is still shared schedules); LingBot only at
-  budget 17. Pre-/post-run tools: `scripts/rq3/`
+  model over every phase B cell~~ (stage 18); ~~the blind test of its predictions, 1+2+22 vs 1+8+16 at 25~~ (stage 19; more seeds there would size the seed effect); a path that never revisits (needs new `full` references); per-scene draws at budget 9 readmit (the stage 8 R3 baseline at 9 is still shared schedules). Pre-/post-run tools: `scripts/rq3/`
 - Third-person (orbit) camera paths for WBench cases
 - `eval/wbench_metrics.py` (WBench needs SAM2 / MegaSAM / Depth-Anything weights and a VLM API
   key for some metrics; decide which consistency metrics we need before wiring them)

@@ -56,14 +56,19 @@ def run_one(spec: RunSpec, adapter: ModelAdapter, force: bool = False) -> Path:
     hooks = _make_hooks(adapter, timer, spec.options) if instrumented else None
     revisit_chunks = workload.revisit_chunks()
     frames_total = 0
-    status = {"status": "complete", "chunks_completed": workload.num_chunks}
+    # `max_chunks` (experiment entry): run only the first n chunks of the session. reset() still sees the whole
+    # workload, so the noise and the camera path are those of the full-length session.
+    n_chunks = min(spec.options.get("max_chunks") or workload.num_chunks, workload.num_chunks)
+    status = {"status": "complete", "chunks_completed": n_chunks}
+    if n_chunks < workload.num_chunks:
+        status["max_chunks"] = n_chunks
 
     if hooks:
         hooks.install()
     try:
         with TraceWriter(out / "trace.jsonl", spec.run_id) as tw, \
              VideoWriter(out / "video.mp4", fps=spec.model.get("fps", 16)) as vw:
-            for i, actions in enumerate(workload.chunk_actions):
+            for i, actions in enumerate(workload.chunk_actions[:n_chunks]):
                 cached = adapter.cached_chunks()
                 cands = sorted(cached + adapter.offloaded_chunks(), key=lambda c: c.idx) if readmit else cached
                 keep = policy.select(cands, i) if evict else [c.idx for c in cached]
