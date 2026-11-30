@@ -1,0 +1,24 @@
+data,window,contrast,sessions,mean,sd
+"LingBot, 40 own-seed sessions, against full",18-37,1+2+14 - sink_window 1+16,40,-0.0781,0.0772
+"LingBot, 40 own-seed sessions, against full",18-37,1+8+8 - 1+2+14,40,0.0127,0.0643
+"LingBot, 40 own-seed sessions, against full",18-37,1+4+12 - 1+2+14,40,-0.0093,0.0672
+"LingBot, 40 own-seed sessions, against full",18-37,1+8+8 - 1+4+12,40,0.0220,0.0523
+"LingBot, 40 own-seed sessions, against full",28-37,1+2+14 - sink_window 1+16,40,-0.0936,0.1070
+"LingBot, 40 own-seed sessions, against full",28-37,1+8+8 - 1+2+14,40,0.0099,0.0873
+"LingBot, 40 own-seed sessions, against full",28-37,1+4+12 - 1+2+14,40,-0.0115,0.0823
+"LingBot, 40 own-seed sessions, against full",28-37,1+8+8 - 1+4+12,40,0.0213,0.0642
+"Matrix-Game, loops, seed 0",18-37,1+8+8 - 1+4+12,20,0.0102,0.0217
+"Matrix-Game, loops, seed 0",38-60,1+8+8 - 1+4+12,20,0.0507,0.0557
+"Matrix-Game, out-and-back, seed 0",18-37,1+2+14 - sink_window 1+16,20,-0.0881,0.0381
+"Matrix-Game, out-and-back, seed 0",18-37,1+8+8 - 1+2+14,20,0.0208,0.0291
+"Matrix-Game, out-and-back, seed 0",18-37,1+12+4 - 1+2+14,20,0.0476,0.0286
+"Matrix-Game, out-and-back, seed 0",18-37,1+4+12 - 1+2+14,20,0.0059,0.0299
+"Matrix-Game, out-and-back, seed 0",18-37,1+8+8 - 1+4+12,20,0.0150,0.0299
+"Matrix-Game, out-and-back, seed 0",18-37,1+12+4 - sink_window 1+16,20,-0.0404,0.0311
+"Matrix-Game, out-and-back, seed 0",38-60,1+2+14 - sink_window 1+16,20,-0.3039,0.0928
+"Matrix-Game, out-and-back, seed 0",38-60,1+8+8 - 1+2+14,20,0.0912,0.0536
+"Matrix-Game, out-and-back, seed 0",38-60,1+12+4 - 1+2+14,20,0.2129,0.0763
+"Matrix-Game, out-and-back, seed 0",38-60,1+4+12 - 1+2+14,20,0.0123,0.0265
+"Matrix-Game, out-and-back, seed 0",38-60,1+8+8 - 1+4+12,20,0.0790,0.0527
+"Matrix-Game, out-and-back, seed 0",38-60,1+12+4 - sink_window 1+16,20,-0.0911,0.0328
+"LingBot, loops, seed 0, against 1+32 (not full history)",38-60,1+2+14 - sink_window 1+16,20,-0.0420,0.0728

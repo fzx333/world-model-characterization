@@ -1,0 +1,18 @@
+{
+  "fingerprint": "c2b131d94dbbd4572d6bfd16d49ac694514f7282ca3a5ef56e67baf23d22d73a",
+  "built_at": "2026-11-30T20:31:17+00:00",
+  "git_commit": "5f5a4b8",
+  "script": "rq3_lingbot61",
+  "runs": [
+    "lingbot/rq2_loop_72/full/clean-seed19"
+  ],
+  "files": [
+    "kept.csv",
+    "scatter.csv",
+    "mde.csv",
+    "power.csv",
+    "session.csv",
+    "checks.csv",
+    "cost.csv"
+  ]
+}

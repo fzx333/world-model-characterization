@@ -1,0 +1,9 @@
+session_sd_from,session_sd,sessions,ci_half_width,mde80_one_row,mde80_holm_first,mde90_one_row,max_mean_still_equivalent
+"LingBot, 18-37, split pairs (stage 21)",0.0650,40,0.0208,0.0295,0.0344,0.0342,0.0092
+"LingBot, 18-37, split pairs (stage 21)",0.0650,20,0.0304,0.0428,0.0505,0.0493,0.0000
+"LingBot, 28-37, split pairs",0.0870,40,0.0278,0.0395,0.0461,0.0457,0.0022
+"LingBot, 28-37, split pairs",0.0870,20,0.0407,0.0573,0.0676,0.0660,0.0000
+"LingBot, 28-37, 1+2+14 - sink_window",0.1070,40,0.0342,0.0486,0.0567,0.0562,0.0000
+"LingBot, 28-37, 1+2+14 - sink_window",0.1070,20,0.0501,0.0704,0.0831,0.0812,0.0000
+0.065 x Matrix-Game's growth 18-37 to 38-60 (x1.9),0.1200,40,0.0384,0.0545,0.0636,0.0630,0.0000
+0.065 x Matrix-Game's growth 18-37 to 38-60 (x1.9),0.1200,20,0.0562,0.0790,0.0932,0.0910,0.0000

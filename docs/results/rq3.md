@@ -4199,3 +4199,104 @@ layer would hide most of the copies, but doesn't change what can be run, so the 
 2. `rq3_lingbot_stream_gate`: rq2_loop_72, seed 19, G = 4 (34 of 38 chunks streamed) = stage 20's `full` keyframes byte for byte, chunks 0-37.
 3. `rq3_lingbot_full61`: the same session to 61 chunks, G = 28: no OOM, time, memory; chunks 0-37 byte-identical again.
 4. `rq3_lingbot_full61_g12`: the same with G = 12: all 61 keyframes byte-identical to step 3's. There is no reference for 38-60, but the output mustn't depend on where the K/V lives.
+
+**Ran.** Job 23689903 (2026-11-30 14:46-15:29, 43 min, B200 udc-ba11-7, commit 5f5a4b8, clean tree, `--mem=256G`). An earlier job, 23688979, stopped at step 1 before the model loaded: `test_lingbot_stream.py` compared the
+stride of the size-1 batch dimension, which is the buffer's capacity and differs whenever a buffer has room to spare (the all-GPU cache's does after an eviction); the contents were equal. The test now compares the flattened
+tensors, which is what the kernel gets. No cache code changed between the two jobs.
+
+**Gate: all pass** (`figures/rq3_lingbot61/checks.csv`).
+
+| step | result |
+|---|---|
+| 1. unit tests, kernel at 38-61 chunks | 10 passed (incl. the older eviction tests) |
+| 2. G = 4, 38 chunks, against stage 20's `full` | **38 of 38 keyframe files byte-identical** |
+| 3. G = 28, 61 chunks | complete, no OOM; chunks 0-37 against stage 20's `full`: 38 of 38 byte-identical |
+| 4. G = 12, 61 chunks, against step 3 | **61 of 61 byte-identical** |
+
+So `full` is exact through chunk 37 by comparison, and from 38 on by construction plus steps 1 and 4: there is no all-GPU run to compare with there. Step 4 can't see an error both splits share, e.g. one in the
+kernel at long key lengths; step 1's kernel test covers that one (needles on both sides of the 2^31-byte point, a random context against the explicit softmax, 0.02 tolerance).
+A keyframe is a chunk's last frame as PNG, so latents weren't compared; a difference in them would have to leave 61 frames unchanged.
+
+**Time and memory** (`session.csv`; rq2_loop_72, seed 19).
+
+| | G = 28 | G = 12 | stage 20, all on the GPU |
+|---|---|---|---|
+| chunks | 61 | 61 | 38 (OOM at 38) |
+| sum of chunk times, s | **704** (0-37: 237; 38-60: 467) | 948 | 218 |
+| s/chunk at 27 / 37 / 60 | 7.1 / 13.7 / **26.4** | 13.8 / 19.3 / 31.8 | 7.2 / 11.5 / - |
+| GPU peak / reserved, GiB | **146.0** / 161.3 | 90.8 / 96.2 | 175.0 / 177.4 |
+| host K/V / process RSS, GiB | **113.9** / 126.9 | 169.1 / 182.2 | - |
+
+- The estimate held: 26.4 s at chunk 60 (27), 11.7 min a session (11-12). A host chunk costs 0.335 s a chunk (5 forwards; 51 GiB/s), against 0.38 assumed. The rest is attention, on the trend of the all-GPU run. Page-locking
+  costs 1.0 s per slot, 33 s, once per process, inside the first session's chunk times.
+- `--mem=256G` is enough for G = 28 (RSS 127 GiB; SLURM's MaxRSS of 251 GiB includes page cache: the 128G jobs also sat at their limit). `full` at G = 28 fits beside 8-GPU sharing: 2 TB a node, 250 GB a GPU.
+- Not used for FPS or latency claims: this is a reference.
+
+### Plan for the 61-chunk sweep (not run)
+
+**Question.** Does the spread rule's gain over `sink_window` 17 (-0.078 at 18-37) persist at 38-60, where the kept sets really differ in coverage, and does coverage decide between the splits there?
+
+**What differs at 38-60** (`kept.csv`; the 40 own seeds, simulated; means over chunks, scene range):
+
+| arm | `dist_to_kept_mean` 18-37 | 38-60 | farthest past chunk, 38-60 | contiguous recent chunks | kept chunks shared with 1+2+14 |
+|---|---|---|---|---|---|
+| 1+2+14 | 0.353 | 0.765 (0.746-0.786) | 2.0 | 2.3 | 17 |
+| 1+4+12 | 0.357 | 0.817 (0.799-0.836) | 2.2 | 4.2 | 7.3 |
+| 1+8+8 | 0.377 | 1.001 (0.980-1.019) | 2.9 | 8.2 | 7.4 |
+| 1+12+4 | 0.468 | 1.519 (1.470-1.583) | 4.7 | 12.1 | 7.1 |
+| `sink_window` 1+16 | 1.309 | 5.578 | 16.3 | 16 | 7.2 |
+
+39-40 of the 40 sessions have their own kept set at chunk 60 in every split. Coverage now separates the splits, but **1+4+12 is within 7% of 1+2+14**, so running it tests almost nothing; 1+12+4 is at twice its distance.
+
+**What size to expect** (`scatter.csv`). Matrix-Game, same window, 20 out-and-back scenes: against 1+2+14, 1+4+12 is +0.012, 1+8+8 +0.091, 1+12+4 +0.213, `sink_window` +0.304, i.e. 4 / 30 / 70 / 100% of the rule's gain (18-37: 7 / 24 / 54 / 100%).
+LingBot's gain was 0.094 over 28-37. Scaling by those shares at a late gain of 0.07-0.09 gives **1+4+12 +0.003, 1+8+8 +0.02-0.03, 1+12+4 +0.05-0.06**.
+- LingBot has less room than Matrix-Game. At chunk 37 the arms are at 0.44 (1+2+14) and 0.53 (`sink_window`), still rising, and two seeds of `full` are 0.59 apart (18-37). But the distance isn't capped there: against
+  1+32, `sink_window` 3 reads 0.667 over 38-60, where `sink_window` 17 reads 0.577 and 1+2+14 0.535 (seed 0; that reference evicts). The gain may shrink rather than grow as it does on Matrix-Game.
+
+**Power at 40 sessions** (`mde.csv`, `power.csv`; smallest effect detected with 80%, one row / Holm's first step over 3 rows; P(shown) at Holm's last and first step):
+
+| session SD from | SD | CI half-width | smallest effect | +0.02 | +0.03 | +0.05 | +0.06 |
+|---|---|---|---|---|---|---|---|
+| stage 21, split pairs, 18-37 | 0.065 | 0.021 | 0.030 / 0.034 | 0.48 / 0.31 | 0.81 / 0.67 | 1.00 / 0.99 | 1.00 / 1.00 |
+| **LingBot split pairs, 28-37 (nearest window)** | 0.087 | 0.028 | 0.040 / 0.046 | 0.30 / 0.16 | 0.57 / 0.39 | 0.94 / 0.87 | 0.99 / 0.96 |
+| 1+2+14 - `sink_window`, 28-37 | 0.107 | 0.034 | 0.049 / 0.057 | 0.21 / 0.11 | 0.41 / 0.25 | 0.82 / 0.68 | 0.93 / 0.85 |
+| 0.065 x Matrix-Game's growth to 38-60 (1.9x) | 0.120 | 0.038 | 0.055 / 0.064 | 0.18 / 0.09 | 0.34 / 0.20 | 0.73 / 0.56 | 0.87 / 0.74 |
+
+The stage 21 SD (0.065) is **optimistic for 38-60**: it is 0.087 already over 28-37. So the gain over `sink_window` (0.07-0.09 at SD 0.107: 0.96-1.00) and 1+12+4 (0.05-0.06 at 0.087: 0.87-0.99) can be decided; **1+8+8 (0.02-0.03) is about a coin flip at best (0.16-0.57)** and 1+4+12 not at all.
+`equivalent` (±0.03) is out of reach: it needs |mean| ≤ 0.002 at SD 0.087.
+
+**Cost** (`cost.csv`; measured: `full` 704 s of chunks, an arm at 17 282 s, +40 s a run outside the chunks, 8 loads and tests). Rerunning is from chunk 0: the sessions' K/V isn't saved.
+
+| | runs | B200-h |
+|---|---|---|
+| `full`, 40 sessions | 40 | 8.3 |
+| each arm (`sink_window` 17, 1+2+14, 1+4+12, 1+8+8, 1+12+4), 40 sessions | 40 | 3.6 |
+| P1: `full` + `sink_window`, 1+2+14, 1+4+12, 1+8+8 (as first asked) | 200 | 22.9 |
+| **P2 (proposed): `full` + `sink_window`, 1+2+14, 1+8+8, 1+12+4** | 200 | **22.9** |
+| P3: all five arms | 240 | 26.5 |
+| P4: `full` + `sink_window`, 1+2+14 | 120 | 15.8 |
+
+8 shards of about 3 h each with `--mem=256G`, plus ~10 min of scoring. P2 costs what P1 does and swaps the arm that can't be told apart for the one that can. P4 answers only the first question; the splits could be added later
+(the references stay). Seed-0 arms at 61 chunks already exist for `sink_window` 3-33 and 1+2+14 (20 loops), but without a seed-0 61-chunk `full` (4.1 B200-h more); a shared seed would also bring back the stage 19-20 seed problem. Not proposed.
+
+**Runs (P2).** One new experiment (`rq3_lingbot61`), stage 20's 40 scenes and own seeds, `max_chunks: 61` (the loops are 61 chunks, the out-and-back scenes 241: noise and path are those of the whole session), model `host_kv: {gpu_chunks: 28}` for all runs; the arms hold 18 chunks and
+never leave the all-GPU path. Stage 20/21 runs and CSVs stay as they are.
+
+**Outcome.** LPIPS of the chunk's last frame to the same-seed `full`, mean over chunks **38-60** per session (23 chunks), t 95% CI over the 40 sessions.
+
+**Proposed decision rule** (to be fixed before submitting). Three decision rows, Holm over the three: **D1 = 1+2+14 - `sink_window` 17**, **D2 = 1+12+4 - 1+2+14**, **D3 = 1+8+8 - 1+2+14**. Reading per row as in stage 21
+(Holm p < 0.05: `shown`, its sign; else CI inside ±0.03: `equivalent`; else |mean| ≥ 0.02 and ≥ 80% on its side: `same direction, not shown`; else `no difference shown`).
+- **Verdict on the rule:** D1 shown < 0: **the gain persists past chunk 37**; shown > 0: **recency wins late**; equivalent: **no gain late**; otherwise **not told apart**.
+- **Verdict on coverage** (only from D2, D3): any shown < 0: **more recent context helps**, named; else D2 shown > 0 and D3 shown > 0: **coverage matters, already at 8**; D2 only: **coverage matters between 8 and 12**;
+  D3 only: **inconsistent** (the smaller contrast shown alone), no coverage claim; both equivalent: **the window doesn't matter (2-12)**; otherwise **not told apart**.
+- A row shown in opposite directions on loops and out-and-back adds "path-dependent". A `shown` below 0.02 is written as such, not as a practical gain. `no room` is added to any non-shown D2 / D3 if 1+2+14 is at ≥ 0.9 of the cross-seed
+  distance (below), because then nothing could have been seen.
+- **Gates** (any failure: no verdict): all 200 runs complete, no OOM; chunks 0-37 of `full`, `sink_window`, 1+2+14 and 1+8+8 **byte-identical to stage 20/21's keyframes** (160 sessions, so the streamed reference is re-checked in all 40); rq2_loop_72's `full` = `rq3_lingbot_full61`'s 61 keyframes;
+  LPIPS to `full` 0 at chunks ≤ 17 in every arm; traced kept sets = simulated; `test_lingbot_stream.py` and `test_lingbot_evict.py` (extended to 1+12+4) pass at the start of each shard.
+- **Reported, not part of the rule:** 38-48 / 49-60; loops and out-and-back; the growth of D1 from 18-37 to 38-60 in the same sessions (stage 20: -0.078); 1+12+4 and 1+8+8 - `sink_window`; 1+12+4 - 1+8+8; D2 / D1 and D3 / D1
+  as shares; cross-seed distance at 38-60 (the 20 loops' seed-0 61-chunk 1+2+14 and 1+32 runs against the own-seed `full`, existing runs; a floor for it, since those truncate); cost.
+
+**Prediction (mine, before the runs).** D1 -0.07 (-0.11 to -0.03), shown < 0 85%: the gain persists but doesn't grow as on Matrix-Game. D2 +0.04 (0 to +0.08), shown > 0 55%. D3 +0.015 (-0.02 to +0.05), shown 15%. Coverage verdict: "between 8 and 12" 40%, "not told apart" 45%,
+"already at 8" 10%. Session SDs 0.07-0.10. `sink_window` level 0.57, 1+2+14 0.50.
+
+Caveats that stay: one budget; fidelity to the same-seed session, not quality; chunks 38-60 are 3-5 times the cache at most (Matrix-Game's return leg at 141-240 is far longer); commanded cameras.

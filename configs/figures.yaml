@@ -144,6 +144,11 @@ figures:
     options:                     # not fingerprinted: --force after rescoring it
       ref_runs: runs/rq3_lingbot17
 
+  - name: rq3_lingbot61
+    script: rq3_lingbot61        # phase B stage 22: the host-streamed 61-chunk `full` session, and the 61-chunk sweep's plan (CSVs only)
+    runs: runs/rq3_lingbot_full61   # the gate / twin runs and the older roots aren't fingerprinted: --force after they change
+    out: figures/rq3_lingbot61
+
   - name: cam_bias
     script: camera_bias          # turn gain by direction, original vs mirrored image
     runs: runs/cam_bias

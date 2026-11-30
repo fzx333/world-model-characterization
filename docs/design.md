@@ -111,6 +111,7 @@ negative for non-chunk keys (HY-World text = -1). Trace: `extra.attn_mass{phase:
 | `DONE` marker; `run.py` skips finished runs | Resubmitting a preempted SLURM array is safe and idempotent. |
 | LingBot: pin v1 `lingbot-world` (Fast, 14B), not v2 | It is the model the proposal names; v2's code is nearly identical. v2 (sink 6 + window 18 native cache, or the 1.3B model with ~5x smaller KV) can be added later as another model config. |
 | LingBot adapter owns the self-attention KV cache | Upstream preallocates K/V for the whole session, which makes `kv_bytes` flat and evicting chunks impossible. The adapter swaps in a contiguous per-layer buffer of retained chunks (grown exactly one chunk at a time, timed as `kv_alloc`; compacted on eviction). Keys are cached post-RoPE, so kept chunks keep their positions. Without eviction it attends to exactly upstream's tokens, so parity is bit-exact. |
+| LingBot `host_kv`: first G chunks on the GPU, the rest in host memory, one staging buffer | Opt-in, for a `full` reference longer than GPU memory (RQ3 stage 22). Each layer's whole context is assembled in session order in a staging buffer shared by all layers, then passed to the same kernel call, so nothing changes but where the bytes wait; splitting the attention over two calls would not be exact. No prefetch (0.33 s per host chunk per chunk). Policies whose budget is below G never leave the all-GPU path; evicting streamed chunks is refused. |
 | LingBot: conditioning built in `reset()`, decode streamed in `step()` | Mirrors upstream, which encodes `y` (image + zero frames) and draws all noise before the loop. Encoding runs 4 frames at a time, so long sessions never hold F pixel frames. Each chunk is decoded right away using the causal VAE's feature cache. T5 runs once and goes back to the CPU. |
 | Matrix-Game: the adapter owns all three per-frame caches | Besides self-attention, each action block (0-14) caches mouse K/V ([880, frames, 16, 64], ~1/3 of self-attn bytes) and keyboard K/V. All three are frame-indexed with the same 6-frame window, so a budget that only evicted self-attention would misstate memory and leave the model seeing a different history per pathway. They are one chunk-granular cache, grown and compacted in lockstep (619 MiB/chunk). The action module runs upstream code on dicts pointing into our buffers (no copied code); self-attention uses our forward, like LingBot. |
 | Re-admission: copy on first eviction into a registered host pool | A committed chunk's K/V never changes, so it is copied to host once, the first time it is evicted, and later evictions just drop it. Host slots are plain pageable memory page-locked with `cudaHostRegister`, one per session chunk (61 x 619 MiB = 37 GiB), registered once per process before the first chunk: torch's pinned allocator rounds each block up to a power of two (619 MiB -> 1 GiB). Restored chunks go back into their session-order slot, so the GPU layout depends only on the kept set, and the GPU cache never holds more than `keep`. Copies are synchronous on the compute stream (no prefetch), so `kv_swap` is the unhidden cost. |
@@ -146,6 +147,7 @@ negative for non-chunk keys (HY-World text = -1). Trace: `extra.attn_mass{phase:
   RoPE also caps sessions at 1024 latent frames (341 chunks).
 - **Pre-OOM chunks are allocator effects.** Chunk time jumps in the last few chunks before an OOM
   as reserved memory nears capacity (`kv_alloc` too); don't read that as attention cost.
+- **`host_kv` runs are references, not timings.** Their chunk time includes PCIe copies and (first session of a process) page-locking; `kv_bytes` is the GPU part only (`extra.host_kv_bytes` is the rest).
 - **Don't mix H100 and B200 timings** in one figure; `meta.json` records the GPU.
 - **Commanded camera ≠ generated camera.** LingBot doesn't follow camera commands exactly, so
   nominal-pose revisit pairs often show different views. Compare policies against `full`, not 0,
@@ -392,13 +394,18 @@ Results so far (all three models, B200):
   -0.009 [-0.031, +0.012] (40 sessions detect ~0.03); all three splits beat `sink_window` 17 by 0.065-0.087, so by the CIs a window of 2-8 matters less than half as much as 1+2+14's gain from spreading. 1+2+14 stays, by default. Reported only: 1+8+8 - 1+4+12
   +0.022, p 0.011 unadjusted ([rq3](results/rq3.md#phase-b-stage-21-the-window--k-split-on-lingbot-at-17-1412-and-188-vs-1214-b200-2026-11-29), `figures/rq3_lingbot17_split/`)
 
+- RQ3 phase B stage 22, LingBot `full` past chunk 37 (K/V in host memory, streamed per layer; opt-in model config `host_kv: {gpu_chunks: G}`): **exact** (38 of 38 keyframes byte-identical to the all-GPU `full`, streaming from chunk 4; 61 of 61 between G = 12 and 28) and no OOM at 61
+  chunks: 704 s, 26.4 s at chunk 60, 146 GiB peak, 114 GiB host (G = 28). 61-chunk sweep planned, not run: 22.9 B200-h, with 1+12+4 proposed in place of 1+4+12 (7% apart from 1+2+14 in coverage); 40 sessions detect ~0.04-0.05 at 38-60
+  ([rq3](results/rq3.md#phase-b-stage-22-a-lingbot-full-reference-past-chunk-37-kv-streamed-from-host-memory-b200-2026-11-30), `figures/rq3_lingbot61/`)
+
 In progress:
+- RQ3 phase B stage 22: the 61-chunk LingBot sweep waits for a go-ahead ([plan](results/rq3.md#plan-for-the-61-chunk-sweep-not-run)).
 - H100 (CS cluster): upstream demo + parity test queued as of 2026-10-21, not yet run there.
 
 TODO (stubs raise `NotImplementedError`):
 - RQ3 phase B, next ([candidates](results/rq3.md#phase-b-stage-21-the-window--k-split-on-lingbot-at-17-1412-and-188-vs-1214-b200-2026-11-29)):
   ~~a second seed at 9~~ (stage 16; a 3rd / 4th seed would size only 1+2+6 vs 1+4+4); ~~the window at 33~~ (stage 17); ~~a fidelity
-  model over every phase B cell~~ (stage 18); ~~the blind test of its predictions, 1+2+22 vs 1+8+16 at 25~~ (stage 19; more seeds there would size the seed effect); a path that never revisits (needs new `full` references); per-scene draws at budget 9 readmit (the stage 8 R3 baseline at 9 is still shared schedules); ~~LingBot at budget 17~~ (stage 20); a LingBot `full` reference past chunk 37 (K/V streamed from host); ~~the window / k split on LingBot~~ (stage 21; optional 1+12+4 there). Pre-/post-run tools: `scripts/rq3/`
+  model over every phase B cell~~ (stage 18); ~~the blind test of its predictions, 1+2+22 vs 1+8+16 at 25~~ (stage 19; more seeds there would size the seed effect); a path that never revisits (needs new `full` references); per-scene draws at budget 9 readmit (the stage 8 R3 baseline at 9 is still shared schedules); ~~LingBot at budget 17~~ (stage 20); ~~a LingBot `full` reference past chunk 37~~ (stage 22; its sweep is planned); ~~the window / k split on LingBot~~ (stage 21; optional 1+12+4 there). Pre-/post-run tools: `scripts/rq3/`
 - Third-person (orbit) camera paths for WBench cases
 - `eval/wbench_metrics.py` (WBench needs SAM2 / MegaSAM / Depth-Anything weights and a VLM API
   key for some metrics; decide which consistency metrics we need before wiring them)

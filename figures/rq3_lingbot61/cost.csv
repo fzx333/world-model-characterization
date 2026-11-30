@@ -1,0 +1,11 @@
+what,runs,s_of_chunks_per_run,b200_h
+"full, 40 sessions, 61 chunks",40,704.4165,8.2713
+"sink_window 1+16, 40 sessions, 61 chunks",40,281.7590,3.5751
+"1+2+14, 40 sessions, 61 chunks",40,281.7590,3.5751
+"1+8+8, 40 sessions, 61 chunks",40,281.7590,3.5751
+"1+4+12, 40 sessions, 61 chunks",40,281.7590,3.5751
+"1+12+4, 40 sessions, 61 chunks",40,281.7590,3.5751
+"P1 (asked): full, sink_window, 1+2+14, 1+4+12, 1+8+8",200,,22.9273
+"P2 (proposed): full, sink_window, 1+2+14, 1+8+8, 1+12+4",200,,22.9273
+P3: all five arms and full,240,,26.5024
+"P4: full, sink_window, 1+2+14",120,,15.7771

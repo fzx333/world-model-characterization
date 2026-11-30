@@ -1,0 +1,4 @@
+check,session,chunks,files,identical
+gate (4 GPU chunks) = stage 20's all-GPU full,lingbot/rq2_loop_72/full/clean-seed19,0-37,38,38
+28 GPU chunks = stage 20's all-GPU full,lingbot/rq2_loop_72/full/clean-seed19,0-37,38,38
+12 GPU chunks = 28 GPU chunks,lingbot/rq2_loop_72/full/clean-seed19,0-60,61,61
