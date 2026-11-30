@@ -388,16 +388,17 @@ Results so far (all three models, B200):
   seed (the CI covers the seed draw). **The rule carries**: -0.078 [-0.103, -0.053], 36/40 (loops -0.086, 19/20; out-and-back -0.070, 17/20; shared seed 0 -0.092), the same size as Matrix-Game in that
   window; no shared-seed effect shown (+0.006 [-0.035, +0.046]). `full` OOMs at 38, so nothing past chunk 37 has an exact reference
   ([rq3](results/rq3.md#phase-b-stage-20-does-the-spread-rule-carry-to-lingbot-1214-vs-sink_window-17-b200-2026-11-28), `figures/rq3_lingbot17/`)
+- RQ3 phase B stage 21, LingBot at 17, the window / k split on stage 20's 40 sessions (82 runs, 4.8 B200-h): **not told apart** by the pre-set rule: 1+8+8 - 1+2+14 +0.013 [-0.008, +0.033], 1+4+12 - 1+2+14
+  -0.009 [-0.031, +0.012] (40 sessions detect ~0.03); all three splits beat `sink_window` 17 by 0.065-0.087, so by the CIs a window of 2-8 matters less than half as much as 1+2+14's gain from spreading. 1+2+14 stays, by default. Reported only: 1+8+8 - 1+4+12
+  +0.022, p 0.011 unadjusted ([rq3](results/rq3.md#phase-b-stage-21-the-window--k-split-on-lingbot-at-17-1412-and-188-vs-1214-b200-2026-11-29), `figures/rq3_lingbot17_split/`)
 
 In progress:
-- RQ3 phase B stage 21, LingBot at 17, the window / k split (1+4+12 / 1+8+8 vs 1+2+14 on stage 20's 40 sessions, 82 runs): rule fixed, runs submitted
-  2026-11-29 ([rq3](results/rq3.md#phase-b-stage-21-the-window--k-split-on-lingbot-at-17-1412-and-188-vs-1214-b200-2026-11-29))
 - H100 (CS cluster): upstream demo + parity test queued as of 2026-10-21, not yet run there.
 
 TODO (stubs raise `NotImplementedError`):
-- RQ3 phase B, next ([candidates](results/rq3.md#phase-b-stage-20-does-the-spread-rule-carry-to-lingbot-1214-vs-sink_window-17-b200-2026-11-28)):
+- RQ3 phase B, next ([candidates](results/rq3.md#phase-b-stage-21-the-window--k-split-on-lingbot-at-17-1412-and-188-vs-1214-b200-2026-11-29)):
   ~~a second seed at 9~~ (stage 16; a 3rd / 4th seed would size only 1+2+6 vs 1+4+4); ~~the window at 33~~ (stage 17); ~~a fidelity
-  model over every phase B cell~~ (stage 18); ~~the blind test of its predictions, 1+2+22 vs 1+8+16 at 25~~ (stage 19; more seeds there would size the seed effect); a path that never revisits (needs new `full` references); per-scene draws at budget 9 readmit (the stage 8 R3 baseline at 9 is still shared schedules); ~~LingBot at budget 17~~ (stage 20); a LingBot `full` reference past chunk 37 (K/V streamed from host); the window / k split on LingBot. Pre-/post-run tools: `scripts/rq3/`
+  model over every phase B cell~~ (stage 18); ~~the blind test of its predictions, 1+2+22 vs 1+8+16 at 25~~ (stage 19; more seeds there would size the seed effect); a path that never revisits (needs new `full` references); per-scene draws at budget 9 readmit (the stage 8 R3 baseline at 9 is still shared schedules); ~~LingBot at budget 17~~ (stage 20); a LingBot `full` reference past chunk 37 (K/V streamed from host); ~~the window / k split on LingBot~~ (stage 21; optional 1+12+4 there). Pre-/post-run tools: `scripts/rq3/`
 - Third-person (orbit) camera paths for WBench cases
 - `eval/wbench_metrics.py` (WBench needs SAM2 / MegaSAM / Depth-Anything weights and a VLM API
   key for some metrics; decide which consistency metrics we need before wiring them)

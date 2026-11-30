@@ -1,0 +1,14 @@
+check,n,n_expected,value,limit,ok
+"max LPIPS to full, chunks <= 17, 1+2+14",720,720,0.0000,0.0000,True
+"max LPIPS to full, chunks <= 17, 1+4+12",720,720,0.0000,0.0000,True
+"max LPIPS to full, chunks <= 17, 1+8+8",720,720,0.0000,0.0000,True
+"max LPIPS to full, chunks <= 17, sink_window 1+16",720,720,0.0000,0.0000,True
+sessions with all four arms,40,40,0.0000,0.0000,True
+"chunks whose traced kept set differs from the simulation, 1+4+12",40,40,0.0000,0.0000,True
+"chunks whose traced kept set differs from the simulation, 1+8+8",40,40,0.0000,0.0000,True
+"chunks whose traced kept set differs from the simulation, 1+2+14",40,40,0.0000,0.0000,True
+"chunks whose traced kept set differs from the simulation, sink_window 1+16",40,40,0.0000,0.0000,True
+"chunks whose traced kept set differs from the simulation, repeated 1+2+14",2,2,0.0000,0.0000,True
+"max |LPIPS - stage 20's|, repeated 1+2+14",76,76,0.0000,0.0000,True
+"keyframe files that differ from stage 20's, repeated 1+2+14",76,76,0.0000,0.0000,True
+"max |session mean - stage 20's scene_values.csv|, both old arms",40,40,0.0000,0.0001,True

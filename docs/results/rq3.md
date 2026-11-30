@@ -4109,3 +4109,68 @@ would bound the effect to about ±0.03-0.04. More sessions need new `full` refer
 - Verdict: "not told apart" 50%, "the 2-chunk window holds" 30%, "more recent context helps" 12%, "doesn't matter" 8%.
 - Both splits are shown closer than `sink_window` 17: 1+4+12 -0.073, 1+8+8 -0.058.
 - D1 larger in 28-37 (+0.03) than in 18-27 (+0.01), as the sets diverge. No view on loops vs out-and-back.
+
+**Ran.** Jobs 23631629-36 (8 shards, 2026-11-30 09:53-10:53, 35-39 min each, after a night in the queue), 82 runs, all complete; scoring 23631637 (2.6 min). 4.8 B200-h with scoring (estimate 4.7 + 3 min). Every
+shard passed `tests/test_lingbot_evict.py` first (2 passed in all 8, now with the kept sets of the two new splits). Every run is at the pre-run commit (453d938), clean tree, B200.
+
+**Gates: all pass** (`checks.csv`).
+- LPIPS to `full` is 0 at chunks ≤ 17 in all four arms, 40 sessions each.
+- The traced kept set is the simulated one at every chunk: 40 sessions of each of the four arms and the 2 repeats, 0 chunks differ.
+- The 2 repeats of 1+2+14 reproduce stage 20's runs: 76 of 76 keyframe files byte-identical, LPIPS equal. So the arms of the two stages are comparable.
+- 40 sessions with all four arms, and the old arms' session means equal stage 20's `scene_values.csv`. Stage 20's figure set is untouched.
+- D1, D2 and 1+8+8 - 1+4+12 recomputed straight from `eval.json`, outside the analysis code: +0.0127, -0.0093, +0.0220, the same.
+
+**Results** (`figures/rq3_lingbot17_split/`; LPIPS to `full`, chunks 18-37, t 95% CI, 40 own-seed sessions).
+
+| arm | 1+2+14 | 1+4+12 | 1+8+8 | `sink_window` 1+16 |
+|---|---|---|---|---|
+| 40 sessions | 0.295 | 0.286 | 0.308 | 0.374 |
+| loops / out-and-back | 0.318 / 0.273 | 0.304 / 0.268 | 0.334 / 0.283 | 0.404 / 0.343 |
+
+| row | contrast | first closer | SD | p (Holm) | reading |
+|---|---|---|---|---|---|
+| **D1: 1+8+8 - 1+2+14** (decides) | **+0.013 [-0.008, +0.033]** | 19/40 | 0.064 | 0.22 (0.44) | no difference shown |
+| **D2: 1+4+12 - 1+2+14** (decides) | **-0.009 [-0.031, +0.012]** | 21/40 | 0.067 | 0.39 (0.44) | no difference shown |
+| 1+8+8 - 1+4+12 | +0.022 [+0.005, +0.039] | 13/40 | 0.052 | 0.011 unadjusted | shown > 0, reported only |
+| curvature | -0.016 [-0.032, +0.001] | 23/40 | 0.051 | 0.06 unadjusted | no difference shown |
+| 1+4+12 - `sink_window` 17 | -0.087 [-0.111, -0.063] | 36/40 | 0.075 | < 0.001 | shown < 0 |
+| 1+8+8 - `sink_window` 17 | -0.065 [-0.087, -0.044] | 35/40 | 0.068 | < 0.001 | shown < 0 |
+| 1+2+14 - `sink_window` 17 (stage 20) | -0.078 [-0.103, -0.053] | 36/40 | 0.077 | < 0.001 | shown < 0 |
+
+| D1 / D2 | loops | out-and-back | 18-27 | 28-37 |
+|---|---|---|---|---|
+| 1+8+8 - 1+2+14 | +0.016 [-0.018, +0.050] | +0.010 [-0.017, +0.036] | +0.016 [-0.001, +0.032] | +0.010 [-0.018, +0.038] |
+| 1+4+12 - 1+2+14 | -0.014 [-0.052, +0.024] | -0.005 [-0.029, +0.020] | -0.007 [-0.027, +0.012] | -0.012 [-0.038, +0.015] |
+
+**Decision: not told apart** (`verdict.csv`). Neither row is shown and neither is equivalent (D2's lower end is -0.0308, just outside ±0.03; D1's upper end +0.033). Loops and out-and-back agree in sign, nothing is shown
+in either, so no "path-dependent". As written before the runs, the recommendation stays 1+2+14 by default, not by evidence, and "not told apart" isn't "no difference".
+
+- **What the 95% CIs do bound.** A window of 8 in place of 2 makes LingBot at most 0.008 closer and at most 0.033 farther; a window of 4 at most 0.031 closer and 0.012 farther. 1+2+14's gain over `sink_window` is 0.078 (0.065-0.087 over the
+  three splits), so **the window's effect between 2 and 8 is less than half (≤ 43%) of 1+2+14's gain from keeping old chunks at all**. Raising the contiguous recent run from 3.6 to 8.8 chunks gains at most 0.008, even though LingBot leans on the previous chunk.
+- **1+8+8 is farther than 1+4+12** (+0.022, 27/40 farther). This is a reported row: unadjusted p 0.011 (x3 for the three split pairs, post hoc: 0.034), so I don't count it as a finding. It has the sign and size of Matrix-Game's
+  (+0.015 out-and-back, +0.010 loops, 18-37). Leaving out any one session its CI's lower end stays above 0 (+0.003). Its SD is the smallest (0.052): 1+4+12 and 1+8+8 are the closest pair over sessions (r 0.85 against 0.75 for each with
+  1+2+14), so it is the easiest contrast to show, not the largest effect one expects.
+- **Order of the arms**, not shown: 1+4+12 < 1+2+14 < 1+8+8 < `sink_window`. On Matrix-Game at 18-37 (20 out-and-back scenes) 1+2+14 < 1+4+12 < 1+8+8 < `sink_window`; the two models differ only in which of 2 and 4 comes first, a difference of 0.006-0.009 in both.
+- **Shape over time.** D1 rises to +0.03 at chunk 22 and falls to about +0.01 from chunk 27; D2 dips to -0.03 at 27 and is back near -0.01 by 33. No trend in the second half.
+- **A few sessions carry the means** (post hoc): loop 36 (+0.21, +0.18), out-and-back 97 (+0.20, +0.11) and loop 78 (+0.15, D1) are farther with the wider windows, loops 53 and 102 (D2 -0.19, -0.18) closer. The D1 median is +0.005. Loop 36 and
+  out-and-back 97 are among the sessions where 1+2+14 gained most over `sink_window` at stage 20 (-0.24, -0.17), as regression to the mean would give. D1 and D2 correlate at 0.68 (they share the 1+2+14 arm).
+- **Power, after the fact.** The SDs (0.064, 0.067) are what the LingBot-noise proxy said (0.068), so the half-widths (0.021, 0.022) are the planned ones. The observed D1 would need about 200 sessions for 80% power and D2 about 400; another 40 would narrow the CIs
+  to ±0.015 for ~10 B200-h (three splits and a `full`), so they wouldn't settle it. Not worth running for this question.
+- **Cost** (`cost.csv`): identical for all four arms: KV 62.1 GiB, peak 106.4-106.5 GiB, 5.11-5.13 s median chunk time. The split is free to choose.
+
+**Prediction check (mine, before the runs).**
+- D1 +0.02 (-0.02 to +0.05): **in range**, +0.013. D2 +0.005 (-0.02 to +0.03): **in range, wrong sign**, -0.009 (not shown either way).
+- Session SD 0.055-0.070: **right** (0.064, 0.067).
+- Verdict "not told apart" 50%: **right**.
+- Splits against `sink_window` 17, -0.073 / -0.058: **right** on both readings, -0.087 and -0.065.
+- D1 larger in 28-37 than in 18-27: **wrong** (+0.010 against +0.016).
+
+**What it means / next.**
+- **RQ3 at 17, LingBot:** what pays is spreading 8-14 slots over history. How many recent chunks sit beside them (2, 4 or 8) is within the noise of 40 sessions. The rule "sink + a few recent chunks + smallest-gap spread" doesn't
+  depend on a LingBot-specific window; 2 and 4 are both safe picks, and 8 is the one the data lean against.
+- Caveats: chunks 18-37 with ≤ 37 past chunks, so coverage is almost equal by construction and the split can't cost what it costs on Matrix-Game at 45-60 or 141-240 (there 1+8+8 gives up coverage); one budget; fidelity to the
+  same-seed full session, not quality.
+- Next candidates:
+  - **a LingBot full-history reference past chunk 37** (stage 20's first candidate, K/V streamed from host memory): the only way to a window where the splits differ in coverage, which is where Matrix-Game's split effect is;
+  - 1+12+4 on these sessions (40 runs, ~2.3 B200-h, references exist): coverage 0.47, between the splits and `sink_window`, where the curve must start to rise;
+  - LingBot at 9, or quality metrics for the recommended rule on both models.
