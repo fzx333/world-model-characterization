@@ -1,0 +1,7 @@
+# RQ3 phase B stage 22: one 61-chunk LingBot `full` session, the first 28 chunks on the GPU and the rest streamed from host
+# memory (107-114 GiB: --mem=256G). Time, memory, no OOM; chunks 0-37 must match runs/rq3_lingbot17 byte for byte.
+name: rq3_lingbot_full61
+models: [{name: lingbot, host_kv: {gpu_chunks: 28}}]
+workloads: [rq2_loop_72]
+policies: [{name: full, max_chunks: 61, seeds: [19]}]
+modes: [clean]

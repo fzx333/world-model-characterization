@@ -1,0 +1,8 @@
+# RQ3 phase B stage 22, cross-check: the session of rq3_lingbot_full61.yaml with 12 chunks on the GPU instead of 28 (169 GiB of
+# host memory). Past chunk 37 there is nothing exact to compare with, but the result must not depend on where the K/V lives:
+# all 61 keyframes must be byte-identical to that run's.
+name: rq3_lingbot_full61_g12
+models: [{name: lingbot, host_kv: {gpu_chunks: 12}}]
+workloads: [rq2_loop_72]
+policies: [{name: full, max_chunks: 61, seeds: [19]}]
+modes: [clean]

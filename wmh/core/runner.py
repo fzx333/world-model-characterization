@@ -110,6 +110,7 @@ def run_one(spec: RunSpec, adapter: ModelAdapter, force: bool = False) -> Path:
                 if readmit:
                     resident = {c.idx for c in cached}
                     extra["readmitted"] = [j for j in keep if j not in resident]   # restored from host
+                if readmit or adapter.host_kv_bytes():   # the latter: LingBot `host_kv` (stage 22)
                     extra["host_kv_bytes"] = adapter.host_kv_bytes()
                     extra["host_rss_bytes"] = memory.host_rss_bytes()
                 if result.ctx is not None:   # context chosen inside step() (retrieval)

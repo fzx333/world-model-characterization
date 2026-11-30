@@ -4174,3 +4174,28 @@ in either, so no "path-dependent". As written before the runs, the recommendatio
   - **a LingBot full-history reference past chunk 37** (stage 20's first candidate, K/V streamed from host memory): the only way to a window where the splits differ in coverage, which is where Matrix-Game's split effect is;
   - 1+12+4 on these sessions (40 runs, ~2.3 B200-h, references exist): coverage 0.47, between the splits and `sink_window`, where the curve must start to rise;
   - LingBot at 9, or quality metrics for the recommended rule on both models.
+
+## Phase B stage 22: a LingBot `full` reference past chunk 37, K/V streamed from host memory (B200, 2026-11-30)
+
+**Question.** Stages 20-21 stop at chunk 37, the last chunk `full` fits on a B200 (131 GiB KV, 175 GiB peak), where at most 37 past chunks make every 17-slot split cover history almost
+equally. Can `full` run 61 chunks (210 GiB of KV) and stay exact, at an affordable time?
+
+**Design** (`wmh/adapters/lingbot.py`, opt-in: model config `host_kv: {gpu_chunks: G}`; without it the adapter builds the same `_KVCache` as before).
+- The first G cached chunks stay in the existing per-layer GPU buffers. From the G-th on, a chunk's K/V goes to page-locked host memory (`cudaHostRegister`, one 3.45 GiB slot per chunk,
+  registered when first needed, kept for the process).
+- In every forward (4 denoising + 1 cache update), each layer's whole context is assembled in one staging buffer shared by all layers, in session order: GPU chunks, host chunks, in-flight chunk. The kernel gets
+  one contiguous K and V with the bytes, order and positions one GPU buffer would hold (keys are cached after RoPE). Nothing is approximated, evicted or split across calls.
+- Copies are on the compute stream, so they are ordered with the kernels; no prefetch. Evicting is refused once a chunk is in host memory; a policy whose budget is below G never leaves the old path.
+- Trace: `kv_bytes` is the GPU part (incl. staging), `extra.host_kv_bytes` / `host_rss_bytes` the host part.
+- `G = 28`: from chunk 30 on the all-GPU `full` is slowed by the allocator near capacity (8.0 s at chunk 30, 12.2 s at 37, where the linear trend says 7.9 and 9.5), so a few more streamed chunks cost less than they save.
+
+**Estimate before committing to it.** Median `full` chunk time over stage 20's sessions, chunks 10-32: 1.47 + 0.217 c seconds, so 14.5 s at chunk 60. Streaming: 5 forwards x 3.45 GiB per host chunk at ~45 GiB/s
+(Matrix-Game's `kv_swap`) = 0.38 s per host chunk, 12 s at chunk 60. **About 27 s at chunk 60 and 11-12 min per 61-chunk session** (191 s for the 38-chunk one), 7-8 B200-h for 40 sessions. Prefetching the next
+layer would hide most of the copies, but doesn't change what can be run, so the simplest exact version. B200 nodes have 2 TB and 8 GPUs (250 GB a GPU): 114 GiB of host K/V fits with `--mem=256G`.
+
+**Gate, in this order** (each step only if the one before passes):
+1. `tests/test_lingbot_stream.py`: the streamed context is byte-identical to the all-GPU one, chunk by chunk over 61 chunks and G = 1, 4, 28, 60, 100; the attention kernel is right at 38, 46, 47 and 61 chunks of
+   LingBot's real shape (from 46.4 chunks one layer's K exceeds 2^31 bytes, which the comparison with the 38-chunk `full` can't cover).
+2. `rq3_lingbot_stream_gate`: rq2_loop_72, seed 19, G = 4 (34 of 38 chunks streamed) = stage 20's `full` keyframes byte for byte, chunks 0-37.
+3. `rq3_lingbot_full61`: the same session to 61 chunks, G = 28: no OOM, time, memory; chunks 0-37 byte-identical again.
+4. `rq3_lingbot_full61_g12`: the same with G = 12: all 61 keyframes byte-identical to step 3's. There is no reference for 38-60, but the output mustn't depend on where the K/V lives.

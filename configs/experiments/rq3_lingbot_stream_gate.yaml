@@ -1,0 +1,8 @@
+# RQ3 phase B stage 22, gate: LingBot `full` with K/V streamed from host memory from chunk 4 on (docs/results/rq3.md, stage 22).
+# Same session as stage 20's own-seed `full` (runs/rq3_lingbot17, rq2_loop_72 seed 19), first 38 chunks: every keyframe must be
+# byte-identical (`scripts/rq3/compare_keyframes.py`). 34 of its chunks are streamed (117 GiB of host memory): --mem=256G.
+name: rq3_lingbot_stream_gate
+models: [{name: lingbot, host_kv: {gpu_chunks: 4}}]
+workloads: [rq2_loop_72]
+policies: [{name: full, max_chunks: 38, seeds: [19]}]
+modes: [clean]

@@ -16,6 +16,8 @@ Two things differ from upstream, both without changing the math:
   (`kv_alloc` phase) and `apply_policy` compacts it. Keys are cached *after* RoPE,
   so kept chunks retain their original positions. Without eviction the attended
   K/V equal upstream's token for token.
+  Opt-in (model config `host_kv: {gpu_chunks: G}`, RQ3 stage 22): chunks from the G-th cached one on are kept in
+  host memory and streamed back per layer (`_StreamedKVCache`), so `full` outlives GPU memory, still exactly.
 - VAE. The conditioning latents are encoded 4 frames at a time and each chunk is
   decoded as soon as it is generated, carrying the causal VAE's feature cache
   across chunks instead of encoding/decoding the whole video at once.
@@ -23,7 +25,9 @@ Two things differ from upstream, both without changing the math:
 
 from __future__ import annotations
 
+import logging
 import sys
+import time
 import types
 from dataclasses import dataclass
 from pathlib import Path
@@ -51,6 +55,8 @@ from wan.utils.cam_utils import (  # noqa: E402
     get_plucker_embeddings,
     interpolate_camera_poses,
 )
+
+log = logging.getLogger(__name__)
 
 CHUNK_LATENTS = 3          # upstream chunk_size: latent frames per chunk
 REF_H, REF_W = 480, 832    # resolution intrinsics are given at (upstream convention)
@@ -103,6 +109,10 @@ class _KVCache:
                     new[:, :layer.used] = old[:, :layer.used]
                 setattr(layer, name, new)
 
+    def used(self) -> int:
+        """Tokens cached per layer (without the in-flight chunk)."""
+        return self.layers[0].used
+
     def commit(self, idx: int) -> None:
         """The cache-update forward has written chunk `idx`'s clean K/V; keep it."""
         start = self.layers[0].used
@@ -132,6 +142,117 @@ class _KVCache:
 
     def allocated_bytes(self) -> int:
         return tensor_bytes(t for layer in self.layers for t in (layer.k, layer.v) if t is not None)
+
+
+class _HostPool:
+    """Host slots of one chunk's K/V (all layers), page-locked with cudaHostRegister (torch's pinned allocator rounds
+    each block up to a power of two). Slots are added as sessions need them, in the timed chunk of the first session
+    that does, and kept for the process: a later session reuses them."""
+
+    def __init__(self, shape: tuple, dtype):
+        self.shape, self.dtype = shape, dtype
+        self.slots: list[torch.Tensor] = []
+        self.register_s = 0.0
+
+    def slot(self, i: int):
+        while len(self.slots) <= i:
+            t0 = time.perf_counter()
+            t = torch.empty(self.shape, dtype=self.dtype)
+            err = torch.cuda.cudart().cudaHostRegister(t.data_ptr(), t.numel() * t.element_size(), 0)
+            if int(err) != 0:
+                raise RuntimeError(f"cudaHostRegister failed ({err}) for slot {len(self.slots)}")
+            self.slots.append(t)
+            self.register_s += time.perf_counter() - t0
+            log.info("host K/V pool: %d slots, %.1f GiB registered (%.1f s so far)", len(self.slots),
+                     tensor_bytes(self.slots) / 2**30, self.register_s)
+        return self.slots[i]
+
+    def close(self) -> None:
+        for t in self.slots:
+            torch.cuda.cudart().cudaHostUnregister(t.data_ptr())
+        self.slots = []
+
+
+class _StreamedLayerKV(_LayerKV):
+    """`_LayerKV` whose session continues in host memory. While the in-flight chunk is a GPU one this is `_LayerKV`
+    unchanged. Otherwise the layer's whole context is assembled in the shared staging buffers, in session order: GPU
+    chunks, host chunks, in-flight chunk. Same bytes in the same order as one GPU buffer would hold, so the kernel
+    call is the same. All copies are on the compute stream, so they are ordered with the kernels and with each other."""
+
+    def __init__(self, cache: "_StreamedKVCache", layer: int):
+        super().__init__()
+        self.cache, self.layer = cache, layer
+
+    def write(self, k, v):
+        c = self.cache
+        if c.pending_slot is None:
+            return super().write(k, v)
+        out = []
+        for i, (resident, new) in enumerate(((self.k, k), (self.v, v))):
+            buf, pos = c.staging[i], self.used
+            buf[:, :pos] = resident[:, :pos]
+            for slot in c.host:
+                n = slot.shape[2]
+                buf[0, pos:pos + n].copy_(slot[self.layer, i], non_blocking=True)
+                pos += n
+            end = pos + new.shape[1]
+            buf[:, pos:end] = new
+            # As in the GPU buffer, every forward overwrites the in-flight chunk; the cache-update one is last.
+            c.pending_slot[self.layer, i].copy_(buf[0, pos:end], non_blocking=True)
+            out.append(buf[:, :end])
+        return tuple(out)
+
+
+class _StreamedKVCache(_KVCache):
+    """`_KVCache` whose first `gpu_chunks` cached chunks are on the GPU and the rest in host memory, streamed per layer
+    (RQ3 stage 22: a `full` reference longer than GPU memory). Nothing is evicted or approximated: the cache attends to
+    every chunk. Evicting is the base class's while everything is on the GPU (a policy whose budget is below
+    `gpu_chunks` never leaves that path) and refused once a chunk is in host memory."""
+
+    STAGING_STEP = 16    # staging capacity grows in steps of this many chunks
+
+    def __init__(self, num_layers, num_heads, head_dim, dtype, device, gpu_chunks: int, pool: _HostPool):
+        super().__init__(num_layers, num_heads, head_dim, dtype, device)
+        assert gpu_chunks >= 1
+        self.layers = [_StreamedLayerKV(self, i) for i in range(num_layers)]
+        self.gpu_chunks, self.pool = gpu_chunks, pool
+        self.host: list[torch.Tensor] = []           # slots of the host chunks, in session order
+        self.pending_slot: torch.Tensor | None = None   # slot of the in-flight chunk, if it goes to the host
+        self.staging: list[torch.Tensor] = []        # [k, v] of one layer, shared by all layers
+
+    def used(self) -> int:
+        return super().used() + sum(s.shape[2] for s in self.host)
+
+    def reserve(self, ntok: int) -> None:
+        if len(self.chunks) < self.gpu_chunks:
+            return super().reserve(ntok)
+        self._pending = ntok
+        self.pending_slot = self.pool.slot(len(self.host))
+        assert self.pending_slot.shape[2] == ntok
+        need = self.used() + ntok
+        if not self.staging or self.staging[0].shape[1] < need:
+            step = self.STAGING_STEP * ntok
+            self.staging = []    # rebuilt by every write(): nothing to copy over
+            self.staging = [torch.empty(1, -(-need // step) * step, *self.shape_tail, dtype=self.dtype,
+                                        device=self.device) for _ in range(2)]
+
+    def commit(self, idx: int) -> None:
+        if self.pending_slot is None:
+            return super().commit(idx)
+        self.chunks.append(_Chunk(idx, self.used(), self._pending))
+        self.host.append(self.pending_slot)
+        self.pending_slot, self._pending = None, 0
+
+    def evict(self, keep: set[int]) -> None:
+        if self.host and not {c.idx for c in self.chunks} <= keep:
+            raise NotImplementedError("host_kv: can't evict once chunks are in host memory (raise gpu_chunks)")
+        super().evict(keep)
+
+    def allocated_bytes(self) -> int:
+        return super().allocated_bytes() + tensor_bytes(self.staging)
+
+    def host_bytes(self) -> int:
+        return tensor_bytes(self.host)
 
 
 def _self_attn_forward(self, x, seq_lens, grid_sizes, freqs, kv_cache=None, current_start=0,
@@ -173,6 +294,7 @@ class LingBotAdapter(ModelAdapter):
             attn.forward = types.MethodType(_self_attn_forward, attn)
             attn._wmh_attention = attention
         self._kv = None
+        self._host_pool: _HostPool | None = None   # `host_kv` only
 
     # ---- session setup (mirrors the pre-loop part of WanI2VFast.generate) ----
 
@@ -212,12 +334,25 @@ class LingBotAdapter(ModelAdapter):
 
         m = self.model
         head_dim = m.dim // m.num_heads
-        self._kv = _KVCache(m.num_layers, m.num_heads, head_dim, pipe.pipe_dtype, dev)
+        self._kv = self._new_kv_cache(m.num_layers, m.num_heads, head_dim, pipe.pipe_dtype, dev)
         self._cross_kv = pipe._initialize_crossattn_cache(
             num_layers=m.num_layers, shape=[1, cfg.text_len, m.num_heads, head_dim],
             dtype=pipe.pipe_dtype, device=dev)
         self._cross_init = False
         self._chunk_idx = 0
+
+    def _new_kv_cache(self, num_layers, num_heads, head_dim, dtype, device) -> _KVCache:
+        """`_KVCache`, or with `host_kv: {gpu_chunks: G}` in the model config the host-streaming one."""
+        opt = self.cfg.get("host_kv")
+        if not opt:
+            return _KVCache(num_layers, num_heads, head_dim, dtype, device)
+        shape = (num_layers, 2, CHUNK_LATENTS * self._frame_seqlen, num_heads, head_dim)
+        if self._host_pool is not None and self._host_pool.shape != shape:
+            self._host_pool.close()
+            self._host_pool = None
+        if self._host_pool is None:
+            self._host_pool = _HostPool(shape, dtype)
+        return _StreamedKVCache(num_layers, num_heads, head_dim, dtype, device, opt["gpu_chunks"], self._host_pool)
 
     def _encode_prompt(self, prompt: str):
         """T5 runs on the GPU once per session, then goes back to the CPU so it is not
@@ -367,8 +502,12 @@ class LingBotAdapter(ModelAdapter):
         self._kv.evict(set(keep))
 
     def kv_cache_bytes(self) -> int:
-        """Allocated self-attention K/V (the text cross-attention cache is constant and excluded)."""
+        """Allocated self-attention K/V on the GPU, incl. `host_kv`'s staging buffers (the text cross-attention cache
+        is constant and excluded)."""
         return self._kv.allocated_bytes() if self._kv else 0
+
+    def host_kv_bytes(self) -> int:
+        return self._kv.host_bytes() if isinstance(self._kv, _StreamedKVCache) else 0
 
     def attention_modules(self) -> list:
         return [block.self_attn for block in self.model.blocks]
@@ -377,7 +516,7 @@ class LingBotAdapter(ModelAdapter):
         """Retained chunks in buffer order, then the chunk being generated (denoise and
         cache_update attend to the same keys)."""
         spans = [(c.idx, c.start, c.start + c.ntok) for c in self._kv.chunks]
-        used = self._kv.layers[0].used
+        used = self._kv.used()
         return spans + [(self._chunk_idx, used, used + self._kv._pending)]
 
     def phases(self) -> list[str]:
@@ -389,5 +528,9 @@ class LingBotAdapter(ModelAdapter):
 
     def close(self) -> None:
         self._release()
+        if self._host_pool is not None:
+            torch.cuda.synchronize()
+            self._host_pool.close()
+            self._host_pool = None
         self.pipe = self.model = None
         torch.cuda.empty_cache()
