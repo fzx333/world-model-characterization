@@ -165,6 +165,21 @@ def test_rq3_lingbot17_split_experiment():
     assert len({s.workload_name[:8] for s in rep}) == 2        # a loop and an out-and-back scene
 
 
+def test_rq3_lingbot61_experiment():
+    # RQ3 stage 23: stage 20's scenes and seeds, 61 chunks, `full` streamed from host memory (its arms stay below gpu_chunks)
+    specs = expand_experiment(CONFIG_ROOT / "experiments" / "rq3_lingbot61.yaml")
+    own20 = {(s.workload_name, s.seed) for s in filter_specs(expand_experiment(CONFIG_ROOT / "experiments" / "rq3_lingbot17.yaml"),
+                                                             ["policy=full"]) if s.seed != 0}
+    assert len(specs) == 200 and all(s.options == {"max_chunks": 61} and s.model["host_kv"] == {"gpu_chunks": 28} for s in specs)
+    tags = {s.policy_tag for s in specs}
+    assert len(tags) == 5 and {"full", "sink_window-sink1-window16"} <= tags
+    for tag in tags:
+        g = filter_specs(specs, [f"policy={tag}"])
+        assert {(s.workload_name, s.seed) for s in g} == own20 and len(g) == 40
+    for i in range(8):     # every shard has as many of the slow `full` runs
+        assert sum(s.policy_tag == "full" for s in specs[i::8]) == 5
+
+
 def test_seeds_may_map_workloads_to_seeds(tmp_path):
     exp = tmp_path / "e.yaml"
     exp.write_text("name: e\nmodels: [lingbot]\nworkloads: [rq2_loop_5, rq2_loop_72]\npolicies:\n"

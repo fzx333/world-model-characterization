@@ -395,11 +395,11 @@ Results so far (all three models, B200):
   +0.022, p 0.011 unadjusted ([rq3](results/rq3.md#phase-b-stage-21-the-window--k-split-on-lingbot-at-17-1412-and-188-vs-1214-b200-2026-11-29), `figures/rq3_lingbot17_split/`)
 
 - RQ3 phase B stage 22, LingBot `full` past chunk 37 (K/V in host memory, streamed per layer; opt-in model config `host_kv: {gpu_chunks: G}`): **exact** (38 of 38 keyframes byte-identical to the all-GPU `full`, streaming from chunk 4; 61 of 61 between G = 12 and 28) and no OOM at 61
-  chunks: 704 s, 26.4 s at chunk 60, 146 GiB peak, 114 GiB host (G = 28). 61-chunk sweep planned, not run: 22.9 B200-h, with 1+12+4 proposed in place of 1+4+12 (7% apart from 1+2+14 in coverage); 40 sessions detect ~0.04-0.05 at 38-60
+  chunks: 704 s, 26.4 s at chunk 60, 146 GiB peak, 114 GiB host (G = 28). 61-chunk sweep planned (stage 23): 22.9 B200-h, with 1+12+4 proposed in place of 1+4+12 (7% apart from 1+2+14 in coverage); 40 sessions detect ~0.04-0.05 at 38-60
   ([rq3](results/rq3.md#phase-b-stage-22-a-lingbot-full-reference-past-chunk-37-kv-streamed-from-host-memory-b200-2026-11-30), `figures/rq3_lingbot61/`)
 
 In progress:
-- RQ3 phase B stage 22: the 61-chunk LingBot sweep waits for a go-ahead ([plan](results/rq3.md#plan-for-the-61-chunk-sweep-not-run)).
+- RQ3 phase B stage 23: the 61-chunk LingBot sweep (200 runs, ~23 B200-h; rule fixed before submitting), submitted 2026-11-30 ([rq3](results/rq3.md#phase-b-stage-23-lingbot-at-17-past-chunk-37-1214--188--1124-vs-sink_window-17-b200-2026-11-30)).
 - H100 (CS cluster): upstream demo + parity test queued as of 2026-10-21, not yet run there.
 
 TODO (stubs raise `NotImplementedError`):

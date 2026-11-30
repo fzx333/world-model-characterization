@@ -1,0 +1,36 @@
+# RQ3 phase B stage 23: the spread rule and the window / k split on LingBot at 17 past chunk 37 (docs/results/rq3.md, stage 23)
+#   sink_window 1+16, coverage 1+2+14 / 1+8+8 / 1+12+4 spread gap per_scene, against the 61-chunk `full` of the same seed
+# Stage 20's 40 scenes and own seeds (the map below must equal rq3_lingbot17.yaml's; tests/test_config.py), first 61 chunks of
+# each session (the loops are 61 chunks, the out-and-back scenes 241; noise and path are those of the whole session). Outcome:
+# LPIPS to `full`, chunks 38-60. `full` streams its K/V from host memory from chunk 28 on (stage 22; ~114 GiB, --mem=256G);
+# the arms hold 18 chunks and stay on the all-GPU path. Chunks 0-37 of full / sink_window / 1+2+14 / 1+8+8 must reproduce
+# runs/rq3_lingbot17 and rq3_lingbot17_split byte for byte. 1+12+4 replaces 1+4+12 (coverage within 7% of 1+2+14's).
+# Scored: `evaluate.py runs/rq3_lingbot61 --scorers fidelity --ref-policy lingbot=full --ref-root runs/rq3_lingbot61`; cross-seed
+# distance: the same with `--ref-seed 0` against runs/rq3_lingbot17's 1+2+14 and runs/rq2_sweep's 1+32 (loops, 61 chunks).
+name: rq3_lingbot61
+models: [{name: lingbot, host_kv: {gpu_chunks: 28}}]
+workloads: [rq2_loop_5, rq2_loop_53, rq2_loop_73, rq2_loop_78, rq2_loop_88,
+            rq2_loop_12, rq2_loop_48, rq2_loop_54, rq2_loop_85, rq2_loop_89,
+            rq2_loop_51, rq2_loop_55, rq2_loop_87, rq2_loop_91, rq2_loop_33,
+            rq2_loop_36, rq2_loop_86, rq2_loop_102, rq2_loop_72, rq2_loop_179,
+            rq2_oab_83, rq2_oab_103, rq2_oab_141, rq2_oab_151, rq2_oab_168,
+            rq3_oab_70, rq3_oab_71, rq3_oab_97, rq3_oab_99, rq3_oab_101,
+            rq3_oab_146, rq3_oab_149, rq3_oab_158, rq3_oab_160, rq3_oab_165,
+            rq3_oab_169, rq3_oab_171, rq3_oab_175, rq3_oab_176, rq3_oab_178]
+policies:
+  - {name: full, max_chunks: 61,
+     seeds: &own {rq2_loop_5: [1], rq2_loop_53: [2], rq2_loop_73: [3], rq2_loop_78: [4],
+                  rq2_loop_88: [5], rq2_loop_12: [6], rq2_loop_48: [7], rq2_loop_54: [8],
+                  rq2_loop_85: [9], rq2_loop_89: [10], rq2_loop_51: [11], rq2_loop_55: [12],
+                  rq2_loop_87: [13], rq2_loop_91: [14], rq2_loop_33: [15], rq2_loop_36: [16],
+                  rq2_loop_86: [17], rq2_loop_102: [18], rq2_loop_72: [19], rq2_loop_179: [20],
+                  rq2_oab_83: [21], rq2_oab_103: [22], rq2_oab_141: [23], rq2_oab_151: [24],
+                  rq2_oab_168: [25], rq3_oab_70: [26], rq3_oab_71: [27], rq3_oab_97: [28],
+                  rq3_oab_99: [29], rq3_oab_101: [30], rq3_oab_146: [31], rq3_oab_149: [32],
+                  rq3_oab_158: [33], rq3_oab_160: [34], rq3_oab_165: [35], rq3_oab_169: [36],
+                  rq3_oab_171: [37], rq3_oab_175: [38], rq3_oab_176: [39], rq3_oab_178: [40]}}
+  - {name: sink_window, sink: 1, window: 16, max_chunks: 61, seeds: *own}
+  - {name: coverage, sink: 1, window: 2, k: 14, spread: gap, per_scene: true, max_chunks: 61, seeds: *own}
+  - {name: coverage, sink: 1, window: 8, k: 8, spread: gap, per_scene: true, max_chunks: 61, seeds: *own}
+  - {name: coverage, sink: 1, window: 12, k: 4, spread: gap, per_scene: true, max_chunks: 61, seeds: *own}
+modes: [clean]

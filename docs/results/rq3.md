@@ -4300,3 +4300,17 @@ never leave the all-GPU path. Stage 20/21 runs and CSVs stay as they are.
 "already at 8" 10%. Session SDs 0.07-0.10. `sink_window` level 0.57, 1+2+14 0.50.
 
 Caveats that stay: one budget; fidelity to the same-seed session, not quality; chunks 38-60 are 2.2-3.5 times the 17-chunk cache (Matrix-Game's return leg at 141-240 is far longer); commanded cameras.
+
+## Phase B stage 23: LingBot at 17 past chunk 37, 1+2+14 / 1+8+8 / 1+12+4 vs `sink_window` 17 (B200, 2026-11-30)
+
+The sweep planned in [stage 22](#plan-for-the-61-chunk-sweep-not-run), plan P2 and its decision rule, agreed before submitting. Question, expected sizes, power, cost, gates and predictions are there; this section fixes what runs and
+the few things that were left open.
+
+**Runs** (200, clean; `configs/experiments/rq3_lingbot61.yaml`, `runs/rq3_lingbot61`): `full` (K/V streamed from chunk 28 on), `sink_window` 1+16, 1+2+14, 1+8+8, 1+12+4, each on stage 20's 40 scenes with their own seeds, first 61 chunks. 8 shards,
+5 `full` runs each, `--mem=256G`, ~3 h; estimate 22.9 B200-h + scoring. Each shard first runs `tests/test_lingbot_stream.py` and `tests/test_lingbot_evict.py` (now with 1+12+4's kept sets). Stage 20-22 runs, CSVs and figure sets stay as they are.
+
+**Outcome and rule: as in stage 22's plan** (LPIPS to the same-seed 61-chunk `full`, mean over chunks 38-60, 40 sessions; D1 = 1+2+14 - `sink_window` 17, D2 = 1+12+4 - 1+2+14, D3 = 1+8+8 - 1+2+14; Holm over three; two verdicts). Implemented in
+`analysis/rq3_lingbot61_sweep.py`, tested in `tests/test_rq3_lingbot61_sweep.py`, both committed before submitting.
+- **`no room`, made definite:** the cross-seed distance is the own-seed `full` of the 20 loops against the seed-0 1+2+14 (`rq3_lingbot17`) and the seed-0 1+32 (`rq2_sweep`) sessions of the same loops, chunks 38-60; the smaller of the two is used. If the
+  loops' 1+2+14 level is ≥ 0.9 of it and D2 or D3 isn't shown, the coverage verdict gets `(no room)`. They truncate, so it is a stand-in; scored inside `rq3_lingbot61`, no older run's `eval.json` changes.
+- **Gates** (`checks.csv`): stage 22's list, plus: `full` attends to every past chunk at every chunk; the arms never have K/V in host memory.

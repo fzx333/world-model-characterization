@@ -149,6 +149,11 @@ figures:
     runs: runs/rq3_lingbot_full61   # the gate / twin runs and the older roots aren't fingerprinted: --force after they change
     out: figures/rq3_lingbot61
 
+  - name: rq3_lingbot61_sweep
+    script: rq3_lingbot61_sweep  # phase B stage 23: LingBot at 17 over chunks 38-60, against the 61-chunk `full`; nothing before scoring
+    runs: runs/rq3_lingbot61     # stage 20/21 runs (byte-identity gate) aren't fingerprinted
+    out: figures/rq3_lingbot61_sweep
+
   - name: cam_bias
     script: camera_bias          # turn gain by direction, original vs mirrored image
     runs: runs/cam_bias
