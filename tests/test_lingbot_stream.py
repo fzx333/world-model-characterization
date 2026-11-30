@@ -44,7 +44,9 @@ def _step(caches, idx, g, forwards=5):
             kv = [torch.randn(1, NTOK, HEADS, DIM, generator=g, device="cuda").bfloat16() for _ in range(2)]
             for a, b in zip(*(layer.write(*kv) for layer in layers)):
                 assert a.shape == b.shape and torch.equal(a, b)
-                assert a.is_contiguous() == b.is_contiguous() and a.stride() == b.stride()
+                # What the kernel gets: upstream flattens the size-1 batch dim, whose stride is the buffers' capacity (they differ).
+                a, b = a.flatten(0, 1), b.flatten(0, 1)
+                assert a.is_contiguous() and b.is_contiguous() and a.stride() == b.stride()
     for c in caches:
         c.commit(idx)
 
