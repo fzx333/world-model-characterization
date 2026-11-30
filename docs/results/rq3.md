@@ -4229,7 +4229,7 @@ A keyframe is a chunk's last frame as PNG, so latents weren't compared; a differ
 
 - The estimate held: 26.4 s at chunk 60 (27), 11.7 min a session (11-12). A host chunk costs 0.335 s a chunk (5 forwards; 51 GiB/s), against 0.38 assumed. The rest is attention, on the trend of the all-GPU run. Page-locking
   costs 1.0 s per slot, 33 s, once per process, inside the first session's chunk times.
-- `--mem=256G` is enough for G = 28 (RSS 127 GiB; SLURM's MaxRSS of 251 GiB includes page cache: the 128G jobs also sat at their limit). `full` at G = 28 fits beside 8-GPU sharing: 2 TB a node, 250 GB a GPU.
+- `--mem=256G` is enough for G = 28 (RSS 127 GiB; SLURM's MaxRSS of 251 GiB is probably page cache from the checkpoint, not measured: the 128G jobs also sat at their limit). `full` at G = 28 fits beside 8-GPU sharing: 2 TB a node, 250 GB a GPU.
 - Not used for FPS or latency claims: this is a reference.
 
 ### Plan for the 61-chunk sweep (not run)
@@ -4262,7 +4262,7 @@ LingBot's gain was 0.094 over 28-37. Scaling by those shares at a late gain of 0
 | 1+2+14 - `sink_window`, 28-37 | 0.107 | 0.034 | 0.049 / 0.057 | 0.21 / 0.11 | 0.41 / 0.25 | 0.82 / 0.68 | 0.93 / 0.85 |
 | 0.065 x Matrix-Game's growth to 38-60 (1.9x) | 0.120 | 0.038 | 0.055 / 0.064 | 0.18 / 0.09 | 0.34 / 0.20 | 0.73 / 0.56 | 0.87 / 0.74 |
 
-The stage 21 SD (0.065) is **optimistic for 38-60**: it is 0.087 already over 28-37. So the gain over `sink_window` (0.07-0.09 at SD 0.107: 0.96-1.00) and 1+12+4 (0.05-0.06 at 0.087: 0.87-0.99) can be decided; **1+8+8 (0.02-0.03) is about a coin flip at best (0.16-0.57)** and 1+4+12 not at all.
+The stage 21 SD (0.065) is **optimistic for 38-60**: it is 0.087 already over 28-37. So the gain over `sink_window` (0.07-0.09 at SD 0.107: 0.94-1.00) and 1+12+4 (0.05-0.06 at 0.087: 0.87-0.99) can be decided; **1+8+8 (0.02-0.03) is about a coin flip at best (0.16-0.57)** and 1+4+12 not at all.
 `equivalent` (±0.03) is out of reach: it needs |mean| ≤ 0.002 at SD 0.087.
 
 **Cost** (`cost.csv`; measured: `full` 704 s of chunks, an arm at 17 282 s, +40 s a run outside the chunks, 8 loads and tests). Rerunning is from chunk 0: the sessions' K/V isn't saved.
@@ -4299,4 +4299,4 @@ never leave the all-GPU path. Stage 20/21 runs and CSVs stay as they are.
 **Prediction (mine, before the runs).** D1 -0.07 (-0.11 to -0.03), shown < 0 85%: the gain persists but doesn't grow as on Matrix-Game. D2 +0.04 (0 to +0.08), shown > 0 55%. D3 +0.015 (-0.02 to +0.05), shown 15%. Coverage verdict: "between 8 and 12" 40%, "not told apart" 45%,
 "already at 8" 10%. Session SDs 0.07-0.10. `sink_window` level 0.57, 1+2+14 0.50.
 
-Caveats that stay: one budget; fidelity to the same-seed session, not quality; chunks 38-60 are 3-5 times the cache at most (Matrix-Game's return leg at 141-240 is far longer); commanded cameras.
+Caveats that stay: one budget; fidelity to the same-seed session, not quality; chunks 38-60 are 2.2-3.5 times the 17-chunk cache (Matrix-Game's return leg at 141-240 is far longer); commanded cameras.
