@@ -1,0 +1,2 @@
+D1,D2,D3,no_room,gates_ok,rule_verdict,coverage_verdict
+shown < 0,shown > 0,shown > 0,False,True,the gain persists past chunk 37,"coverage matters, already at 8"

@@ -400,15 +400,17 @@ Results so far (all three models, B200):
 - RQ3 phase B stage 22, LingBot `full` past chunk 37 (K/V in host memory, streamed per layer; opt-in model config `host_kv: {gpu_chunks: G}`): **exact** (38 of 38 keyframes byte-identical to the all-GPU `full`, streaming from chunk 4; 61 of 61 between G = 12 and 28) and no OOM at 61
   chunks: 704 s, 26.4 s at chunk 60, 146 GiB peak, 114 GiB host (G = 28). 61-chunk sweep planned (stage 23): 22.9 B200-h, with 1+12+4 proposed in place of 1+4+12 (7% apart from 1+2+14 in coverage); 40 sessions detect ~0.04-0.05 at 38-60
   ([rq3](results/rq3.md#phase-b-stage-22-a-lingbot-full-reference-past-chunk-37-kv-streamed-from-host-memory-b200-2026-11-30), `figures/rq3_lingbot61/`)
+- RQ3 phase B stage 23, LingBot at 17 over chunks 38-60, 40 own-seed sessions against the 61-chunk `full` (200 runs, 24.9 B200-h + 17.2 lost to a leak of mine, fixed): **the gain persists past chunk 37** (1+2+14 - `sink_window` 17 -0.057 [-0.077, -0.037]) and
+  **coverage matters, already at 8** (1+12+4 - 1+2+14 +0.042 [+0.020, +0.063]; 1+8+8 +0.021 [+0.005, +0.036], at the edge). All gates pass, 6141 keyframes byte-identical to stages 20-22. 1+2+14 is the closest split tested
+  ([rq3](results/rq3.md#phase-b-stage-23-lingbot-at-17-past-chunk-37-1214--188--1124-vs-sink_window-17-b200-2026-11-30), `figures/rq3_lingbot61_sweep/`)
 
 In progress:
-- RQ3 phase B stage 23: the 61-chunk LingBot sweep (200 runs, ~23 B200-h; rule fixed before submitting), first submission invalid (a leak in `host_kv`, 108 OOMs), fix being verified ([rq3](results/rq3.md#phase-b-stage-23-lingbot-at-17-past-chunk-37-1214--188--1124-vs-sink_window-17-b200-2026-11-30)).
 - H100 (CS cluster): upstream demo + parity test queued as of 2026-10-21, not yet run there.
 
 TODO (stubs raise `NotImplementedError`):
-- RQ3 phase B, next ([candidates](results/rq3.md#phase-b-stage-21-the-window--k-split-on-lingbot-at-17-1412-and-188-vs-1214-b200-2026-11-29)):
+- RQ3 phase B, next ([candidates](results/rq3.md#phase-b-stage-23-lingbot-at-17-past-chunk-37-1214--188--1124-vs-sink_window-17-b200-2026-11-30)):
   ~~a second seed at 9~~ (stage 16; a 3rd / 4th seed would size only 1+2+6 vs 1+4+4); ~~the window at 33~~ (stage 17); ~~a fidelity
-  model over every phase B cell~~ (stage 18); ~~the blind test of its predictions, 1+2+22 vs 1+8+16 at 25~~ (stage 19; more seeds there would size the seed effect); a path that never revisits (needs new `full` references); per-scene draws at budget 9 readmit (the stage 8 R3 baseline at 9 is still shared schedules); ~~LingBot at budget 17~~ (stage 20); ~~a LingBot `full` reference past chunk 37~~ (stage 22; its sweep is planned); ~~the window / k split on LingBot~~ (stage 21; optional 1+12+4 there). Pre-/post-run tools: `scripts/rq3/`
+  model over every phase B cell~~ (stage 18); ~~the blind test of its predictions, 1+2+22 vs 1+8+16 at 25~~ (stage 19; more seeds there would size the seed effect); a path that never revisits (needs new `full` references); per-scene draws at budget 9 readmit (the stage 8 R3 baseline at 9 is still shared schedules); ~~LingBot at budget 17~~ (stage 20); ~~a LingBot `full` reference past chunk 37~~ (stages 22-23); ~~the window / k split on LingBot~~ (stages 21, 23); LingBot at 9 or 33 (the 61-chunk `full` references exist); quality metrics for the recommended rule. Pre-/post-run tools: `scripts/rq3/`
 - Third-person (orbit) camera paths for WBench cases
 - `eval/wbench_metrics.py` (WBench needs SAM2 / MegaSAM / Depth-Anything weights and a VLM API
   key for some metrics; decide which consistency metrics we need before wiring them)

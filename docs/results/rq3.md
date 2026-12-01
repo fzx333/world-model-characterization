@@ -4327,3 +4327,62 @@ result, so neither the jobs nor the `afterok` dependency failed.
 - The runs are kept in `runs/rq3_lingbot61_leak` (not analysed, not scored against anything that is used). `scripts/run.py --fail-on-oom` stops a shard at its first OOM with exit code 1; the sweep uses it.
 - Rule, arms, sessions and analysis are unchanged. Verification of the fix before rerunning: the 10 runs of rq2_loop_5 and rq2_loop_72 in **one process** (`full` and four arms, twice), byte-identical to stages 20-22, with the same memory
   at chunk 0 in every session.
+
+**The fix, verified** (job 23700817, 1.2 B200-h): the 10 runs of rq2_loop_5 and rq2_loop_72 in one process. All 9 comparisons byte-identical (8 x 38 of 38 keyframes against stages 20-21, `full` of rq2_loop_72 61 of 61 against stage 22); every session starts
+at 42.4 GiB; no OOM. 1+12+4 has no older counterpart. These 10 runs are part of the sweep.
+
+**Ran (second submission).** Jobs 23702612-17, 23702619-20 (8 shards, 2.8-3.1 h each, 2026-11-30 20:58 to 2026-12-01 03:34, `--fail-on-oom`), submitted with `afterok` on the verification; scoring 23702621 (13 min). All 200 runs: 61 chunks, same clean commit (3a0826c), 42.4-42.9 GiB at chunk 0,
+no OOM; the GPU tests passed in all 8 shards. **24.9 B200-h** with verification and scoring (estimate 22.9; the runs' time outside the chunks is ~80 s each, not 40), plus **17.2 lost** in the first submission: 42.1 in total.
+
+**Gates: all 19 pass** (`checks.csv`), read before any outcome.
+- 200 of 200 runs complete; chunks 0-37 of `full`, `sink_window`, 1+2+14 and 1+8+8 byte-identical to stages 20-21 (6080 of 6080 keyframes, 160 sessions); rq2_loop_72's `full` = stage 22's (61 of 61).
+- LPIPS to `full` 0 at chunks ≤ 17 in every arm; traced kept sets = simulated; `full` attends to every past chunk; the arms never have K/V in host memory.
+
+**Results** (`figures/rq3_lingbot61_sweep/`; LPIPS to the same-seed 61-chunk `full`, chunks 38-60, t 95% CI, 40 own-seed sessions).
+
+| arm | 1+2+14 | 1+8+8 | 1+12+4 | `sink_window` 1+16 |
+|---|---|---|---|---|
+| 40 sessions, 38-60 | 0.521 | 0.541 | 0.563 | 0.578 |
+| loops / out-and-back | 0.525 / 0.516 | 0.546 / 0.536 | 0.575 / 0.550 | 0.586 / 0.570 |
+| 18-37, same sessions | 0.295 | 0.308 | 0.329 | 0.374 |
+
+| row | contrast, 38-60 | first closer | SD | p (Holm) | reading |
+|---|---|---|---|---|---|
+| **D1: 1+2+14 - `sink_window` 17** (decides) | **-0.057 [-0.077, -0.037]** | 32/40 | 0.062 | < 0.0001 | shown < 0 |
+| **D2: 1+12+4 - 1+2+14** (decides) | **+0.042 [+0.020, +0.063]** | 9/40 | 0.067 | 0.0003 (0.0006) | shown > 0 |
+| **D3: 1+8+8 - 1+2+14** (decides) | **+0.021 [+0.005, +0.036]** | 10/40 | 0.048 | 0.009 (0.009) | shown > 0 |
+| 1+12+4 - 1+8+8 | +0.021 [+0.006, +0.036] | 13/40 | 0.046 | 0.006 unadjusted | shown > 0, reported only |
+| 1+8+8 - `sink_window` 17 | -0.037 [-0.052, -0.021] | 32/40 | 0.049 | < 0.0001 unadjusted | shown < 0, reported only |
+| 1+12+4 - `sink_window` 17 | -0.016 [-0.027, -0.004] | 26/40 | 0.037 | 0.012 unadjusted | shown < 0, below 0.02, reported only |
+
+| | loops | out-and-back | 38-48 | 49-60 | 18-37 |
+|---|---|---|---|---|---|
+| D1 | -0.061 [-0.092, -0.030] | -0.054 [-0.081, -0.026] | -0.070 [-0.096, -0.044] | -0.046 [-0.062, -0.029] | -0.078 [-0.103, -0.053] |
+| D2 | +0.050 [+0.015, +0.086] | +0.033 [+0.006, +0.060] | +0.046 [+0.021, +0.072] | +0.038 [+0.018, +0.058] | +0.033 [+0.008, +0.058] |
+| D3 | +0.021 [+0.001, +0.042] | +0.020 [-0.005, +0.044] | +0.018 [-0.003, +0.039] | +0.023 [+0.007, +0.039] | +0.013 [-0.008, +0.033] |
+
+**Decision** (`verdict.csv`): **the gain persists past chunk 37**; **coverage matters, already at 8**. No qualifier: loops and out-and-back agree in sign on all three rows; the loops' 1+2+14 is at 0.83-0.84 of the cross-seed distance (0.627-0.629, limit 0.9).
+- **D1 and D2 are solid, D3 is at the edge.** D3's mean (+0.0206, median +0.0196) sits on the 0.02 practical threshold, and out-and-back alone or 38-48 alone doesn't show it. Not planned: without each row's 3 most extreme sessions D1 is -0.047 [-0.064, -0.030],
+  D2 +0.029 [+0.012, +0.046], D3 +0.014 [0.000, +0.028], whose CI just reaches 0 (trimming one side is biased towards 0 by construction). So what stands firmly is the ordering and the 12-chunk window's cost; the 8-chunk window's is small.
+- **Against stage 21**, which couldn't tell the splits apart over 18-37: 1+8+8 goes from +0.013 (not shown) to +0.021 (shown). The change between the windows is itself not tested; D3 is not shown to have grown. So the split that stage 21 couldn't resolve, where
+  coverage is equal by construction, is resolved (narrowly) where history is long.
+- **The share of the rule's gain given up** is 36% at window 8 and 73% at 12. Matrix-Game over 38-60 gave 30% and 70%. The scaled LingBot sizes planned from it were +0.02-0.03 and +0.05-0.06; observed +0.021 and +0.042, because the gain itself is smaller here (0.057, planned 0.07-0.09).
+- **The gain doesn't grow as it does on Matrix-Game.** D1 is -0.078 over 18-37 and -0.057 over 38-60; difference +0.021 [-0.007, +0.048], not shown. It peaks at chunks 26-33 (0.10) and is 0.046 over 49-60.
+  All arms keep drifting from `full` (chunk 60: 0.57-0.61, cross-seed distance 0.63), so there is less room to differ: on the loops `sink_window` is already at 0.93 of it. The shrinking is what a ceiling would look like; it isn't evidence that the rule stops working.
+- **The late contrast isn't just carried over** (not planned): per session the 38-60 contrast correlates at 0.28-0.30 with the same contrast at 28-37, and at equal LPIPS there its expected value is still -0.041 (D1, se 0.013), +0.035 (D2, 0.011), +0.019 (D3, 0.007). Noise in the
+  early contrast biases the slope towards 0 and the intercept away from it, so this is a weak check. The arms differ from chunk 18 on, so a late level always includes the early history; this design can't isolate the late kept sets.
+- **Cost** (`cost.csv`): identical in all four arms: KV 62.1 GiB, peak 106.5 GiB, 5.12-5.14 s median chunk over 38-60. `full`: 677 s of chunks, 146.5 GiB peak, 113.9 GiB host.
+
+**Prediction check (mine, before the runs).**
+- D1 -0.07 (-0.11 to -0.03), shown < 0 at 85%: **right**, -0.057.
+- D2 +0.04 (0 to +0.08), shown > 0 at 55%: **right**, +0.042.
+- D3 +0.015 (-0.02 to +0.05), shown at 15%: **in range, wrong on the reading**: +0.021, shown.
+- Coverage verdict: I gave "already at 8" **10%**, so a miss; "between 8 and 12" had 40%, "not told apart" 45%. The size was right and the SD too pessimistic.
+- Session SDs 0.07-0.10: **wrong, smaller**: 0.062, 0.067, 0.048. The stage 22 table's optimistic row (0.065) was the closest, and 0.048 for D3 is what made it detectable.
+- Levels: `sink_window` 0.57 (observed 0.578) **right**; 1+2+14 0.50 (0.521) close.
+
+**What it means / next.**
+- **RQ3 at 17, LingBot:** the smallest-gap spread rule beats recency past chunk 37 too, and 1+2+14 is the closest to `full` of the splits tested here over 38-60, on both paths, the same order as on Matrix-Game in this window.
+  1+4+12 wasn't run here (7% apart from 1+2+14 in coverage), so 2 against 4 is still open on LingBot.
+- Caveats: one budget; the two models' windows aren't separated from how the k slots are spread (a larger window *is* less coverage at fixed budget); fidelity to the same-seed `full`, not quality; 61 chunks is 3.5 times the cache; commanded cameras; own seed per scene, one seed each.
+- Next candidates: (a) LingBot at 9 or 33 (does the rule hold at another budget; needs no new `full`: the references exist. At 33 the arms run without `host_kv`, whose G = 28 is below the budget; an arm at 17 is ~3.6 B200-h plus overhead, other budgets not measured); (b) quality metrics for the recommended rule on both models; (c) a test of the cuDNN hypothesis behind the near-OOM pitfall.

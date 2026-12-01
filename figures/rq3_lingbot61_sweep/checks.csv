@@ -1,0 +1,20 @@
+check,n,n_expected,value,limit,ok
+"runs complete, 61 chunks",200,200,0.0000,0.0000,True
+"keyframe files differing from rq3_lingbot17's, chunks 0-37, full",1520,1520,0.0000,0.0000,True
+"keyframe files differing from rq3_lingbot17's, chunks 0-37, sink_window 1+16",1520,1520,0.0000,0.0000,True
+"keyframe files differing from rq3_lingbot17's, chunks 0-37, 1+2+14",1520,1520,0.0000,0.0000,True
+"keyframe files differing from rq3_lingbot17_split's, chunks 0-37, 1+8+8",1520,1520,0.0000,0.0000,True
+"keyframe files differing from rq3_lingbot_full61's, full, rq2_loop_72",61,61,0.0000,0.0000,True
+"max LPIPS to full, chunks <= 17, 1+2+14",720,720,0.0000,0.0000,True
+"max LPIPS to full, chunks <= 17, 1+8+8",720,720,0.0000,0.0000,True
+"max LPIPS to full, chunks <= 17, 1+12+4",720,720,0.0000,0.0000,True
+"max LPIPS to full, chunks <= 17, sink_window 1+16",720,720,0.0000,0.0000,True
+sessions with all four arms,40,40,0.0000,0.0000,True
+rows of the decision window,3680,3680,0.0000,0.0000,True
+"chunks whose traced kept set differs from the simulation, 1+2+14",40,40,0.0000,0.0000,True
+"chunks whose traced kept set differs from the simulation, 1+8+8",40,40,0.0000,0.0000,True
+"chunks whose traced kept set differs from the simulation, 1+12+4",40,40,0.0000,0.0000,True
+"chunks whose traced kept set differs from the simulation, sink_window 1+16",40,40,0.0000,0.0000,True
+full: chunks not attending to every past chunk,40,40,0.0000,0.0000,True
+arm chunks with K/V in host memory,9760,9760,0.0000,0.0000,True
+full: chunks >= 28 without host K/V,1320,1320,0.0000,0.0000,True
