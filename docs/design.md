@@ -405,12 +405,14 @@ Results so far (all three models, B200):
   ([rq3](results/rq3.md#phase-b-stage-23-lingbot-at-17-past-chunk-37-1214--188--1124-vs-sink_window-17-b200-2026-11-30), `figures/rq3_lingbot61_sweep/`)
 
 In progress:
+- RQ3 phase B stage 24, LingBot at budget 9 (1+2+6 / 1+4+4 / 1+6+2 vs `sink_window` 1+8, 40 own-seed sessions, 61 chunks, against stage 23's `full`): rule, gates and predictions fixed, sweep not submitted
+  ([rq3](results/rq3.md#phase-b-stage-24-lingbot-at-9-126--144--162-vs-sink_window-18-pre-run-2026-12-01))
 - H100 (CS cluster): upstream demo + parity test queued as of 2026-10-21, not yet run there.
 
 TODO (stubs raise `NotImplementedError`):
 - RQ3 phase B, next ([candidates](results/rq3.md#phase-b-stage-23-lingbot-at-17-past-chunk-37-1214--188--1124-vs-sink_window-17-b200-2026-11-30)):
   ~~a second seed at 9~~ (stage 16; a 3rd / 4th seed would size only 1+2+6 vs 1+4+4); ~~the window at 33~~ (stage 17); ~~a fidelity
-  model over every phase B cell~~ (stage 18); ~~the blind test of its predictions, 1+2+22 vs 1+8+16 at 25~~ (stage 19; more seeds there would size the seed effect); a path that never revisits (needs new `full` references); per-scene draws at budget 9 readmit (the stage 8 R3 baseline at 9 is still shared schedules); ~~LingBot at budget 17~~ (stage 20); ~~a LingBot `full` reference past chunk 37~~ (stages 22-23); ~~the window / k split on LingBot~~ (stages 21, 23); LingBot at 9 or 33 (the 61-chunk `full` references exist); quality metrics for the recommended rule. Pre-/post-run tools: `scripts/rq3/`
+  model over every phase B cell~~ (stage 18); ~~the blind test of its predictions, 1+2+22 vs 1+8+16 at 25~~ (stage 19; more seeds there would size the seed effect); a path that never revisits (needs new `full` references); per-scene draws at budget 9 readmit (the stage 8 R3 baseline at 9 is still shared schedules); ~~LingBot at budget 17~~ (stage 20); ~~a LingBot `full` reference past chunk 37~~ (stages 22-23); ~~the window / k split on LingBot~~ (stages 21, 23); LingBot at 9 (stage 24, in progress) or 33 (the 61-chunk `full` references exist); quality metrics for the recommended rule. Pre-/post-run tools: `scripts/rq3/`
 - Third-person (orbit) camera paths for WBench cases
 - `eval/wbench_metrics.py` (WBench needs SAM2 / MegaSAM / Depth-Anything weights and a VLM API
   key for some metrics; decide which consistency metrics we need before wiring them)

@@ -154,6 +154,11 @@ figures:
     runs: runs/rq3_lingbot61     # stage 20/21 runs (byte-identity gate) aren't fingerprinted
     out: figures/rq3_lingbot61_sweep
 
+  - name: rq3_lingbot9
+    script: rq3_lingbot9         # phase B stage 24: LingBot at 9 against the 61-chunk `full`; pre-run: kept, sd, mde, power only
+    runs: runs/rq3_lingbot9      # the reference runs (rq3_lingbot61, rq3_lingbot17, rq2_sweep) aren't fingerprinted: --force
+    out: figures/rq3_lingbot9
+
   - name: cam_bias
     script: camera_bias          # turn gain by direction, original vs mirrored image
     runs: runs/cam_bias

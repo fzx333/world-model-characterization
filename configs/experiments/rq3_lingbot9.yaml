@@ -1,0 +1,36 @@
+# RQ3 phase B stage 24: the spread rule on LingBot at budget 9 (docs/results/rq3.md, stage 24)
+#   sink_window 1+8, coverage 1+2+6 / 1+4+4 / 1+6+2 spread gap per_scene: 9 past chunks, first eviction before chunk 10
+# Stage 23's 40 scenes and own seeds (the map must equal rq3_lingbot61.yaml's; tests/test_config.py), first 61 chunks. Outcome: LPIPS
+# to the same-seed 61-chunk `full` of runs/rq3_lingbot61 (no new full), windows 10-29 and 38-60. Plain `lingbot` (no host_kv): the
+# arms hold 10 chunks on the GPU. Chunks 0-9 must reproduce runs/rq3_lingbot61's `full` byte for byte.
+#   regression (2 runs): sink_window 1+8, seed 0, rq2_loop_5 / rq2_loop_72, 61 chunks = rq2_sweep's, byte for byte
+# Scored: `evaluate.py runs/rq3_lingbot9 --scorers fidelity --ref-policy lingbot=full --ref-root runs/rq3_lingbot61` (only writes
+# runs/rq3_lingbot9's eval.json).
+name: rq3_lingbot9
+models: [lingbot]
+workloads: [rq2_loop_5, rq2_loop_53, rq2_loop_73, rq2_loop_78, rq2_loop_88,
+            rq2_loop_12, rq2_loop_48, rq2_loop_54, rq2_loop_85, rq2_loop_89,
+            rq2_loop_51, rq2_loop_55, rq2_loop_87, rq2_loop_91, rq2_loop_33,
+            rq2_loop_36, rq2_loop_86, rq2_loop_102, rq2_loop_72, rq2_loop_179,
+            rq2_oab_83, rq2_oab_103, rq2_oab_141, rq2_oab_151, rq2_oab_168,
+            rq3_oab_70, rq3_oab_71, rq3_oab_97, rq3_oab_99, rq3_oab_101,
+            rq3_oab_146, rq3_oab_149, rq3_oab_158, rq3_oab_160, rq3_oab_165,
+            rq3_oab_169, rq3_oab_171, rq3_oab_175, rq3_oab_176, rq3_oab_178]
+policies:
+  - {name: sink_window, sink: 1, window: 8, max_chunks: 61,
+     seeds: &own {rq2_loop_5: [1], rq2_loop_53: [2], rq2_loop_73: [3], rq2_loop_78: [4],
+                  rq2_loop_88: [5], rq2_loop_12: [6], rq2_loop_48: [7], rq2_loop_54: [8],
+                  rq2_loop_85: [9], rq2_loop_89: [10], rq2_loop_51: [11], rq2_loop_55: [12],
+                  rq2_loop_87: [13], rq2_loop_91: [14], rq2_loop_33: [15], rq2_loop_36: [16],
+                  rq2_loop_86: [17], rq2_loop_102: [18], rq2_loop_72: [19], rq2_loop_179: [20],
+                  rq2_oab_83: [21], rq2_oab_103: [22], rq2_oab_141: [23], rq2_oab_151: [24],
+                  rq2_oab_168: [25], rq3_oab_70: [26], rq3_oab_71: [27], rq3_oab_97: [28],
+                  rq3_oab_99: [29], rq3_oab_101: [30], rq3_oab_146: [31], rq3_oab_149: [32],
+                  rq3_oab_158: [33], rq3_oab_160: [34], rq3_oab_165: [35], rq3_oab_169: [36],
+                  rq3_oab_171: [37], rq3_oab_175: [38], rq3_oab_176: [39], rq3_oab_178: [40]}}
+  - {name: coverage, sink: 1, window: 2, k: 6, spread: gap, per_scene: true, max_chunks: 61, seeds: *own}
+  - {name: coverage, sink: 1, window: 4, k: 4, spread: gap, per_scene: true, max_chunks: 61, seeds: *own}
+  - {name: coverage, sink: 1, window: 6, k: 2, spread: gap, per_scene: true, max_chunks: 61, seeds: *own}
+  # regression against rq2_sweep's seed-0 sessions (whole 61 chunks, so it also covers the evicting chunks)
+  - {name: sink_window, sink: 1, window: 8, max_chunks: 61, seeds: {rq2_loop_5: [0], rq2_loop_72: [0]}}
+modes: [clean]

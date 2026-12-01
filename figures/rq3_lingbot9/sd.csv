@@ -1,0 +1,10 @@
+source,window,contrast,sd
+"stage 23, 40 sessions",38-60,1+2+14 - sink_window 1+16,0.0622
+"stage 23, 40 sessions",38-60,1+12+4 - 1+2+14,0.0669
+"stage 23, 40 sessions",38-60,1+8+8 - 1+2+14,0.0476
+"stage 23, 40 sessions",18-37,1+2+14 - sink_window 1+16,0.0772
+"stage 23, 40 sessions",18-37,1+12+4 - 1+2+14,0.0777
+"stage 23, 40 sessions",18-37,1+8+8 - 1+2+14,0.0643
+"rq2_sweep, 25 seed-0 scenes",10-29,sink_window 9 - sink_window 17,0.0501
+"rq2_sweep, 25 seed-0 scenes",10-37,sink_window 9 - sink_window 17,0.0519
+"rq2_sweep, 25 seed-0 scenes",18-37,sink_window 9 - sink_window 17,0.0642

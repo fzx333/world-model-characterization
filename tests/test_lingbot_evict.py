@@ -42,13 +42,17 @@ def _check(cache, data, keep):
 
 
 def test_coverage_kept_sets_survive_evict_and_grow(lb):
-    """The real kept sets of 1+2+14, 1+4+12, 1+8+8, 1+12+4 (and `sink_window` 1+16), chunk by chunk, as the runner applies them."""
+    """The real kept sets of the LingBot arms at 17 (stages 20-23) and 9 (stage 24), chunk by chunk, as the runner applies them."""
     from types import SimpleNamespace
 
     from wmh.policies import build_policy
 
-    splits = [{"name": "coverage", "sink": 1, "window": w, "k": 16 - w, "spread": "gap", "per_scene": True} for w in (2, 4, 8, 12)]
-    for cfg in (*splits, {"name": "sink_window", "sink": 1, "window": 16}):
+    def split(budget, w):
+        return {"name": "coverage", "sink": 1, "window": w, "k": budget - 1 - w, "spread": "gap", "per_scene": True}
+
+    cfgs = [(17, split(17, w)) for w in (2, 4, 8, 12)] + [(17, {"name": "sink_window", "sink": 1, "window": 16})]
+    cfgs += [(9, split(9, w)) for w in (2, 4, 6)] + [(9, {"name": "sink_window", "sink": 1, "window": 8})]
+    for budget, cfg in cfgs:
         g = torch.Generator(device="cuda").manual_seed(0)
         policy = build_policy(cfg)
         policy.reset(SimpleNamespace(name="rq2_loop_5", poses=None), seed=1)
@@ -58,7 +62,7 @@ def test_coverage_kept_sets_survive_evict_and_grow(lb):
             cache.evict(set(keep))
             _check(cache, data, keep)
             _append(cache, data, c, g)
-        assert len(cache.chunks) == 18    # 17 kept + the last chunk
+        assert len(cache.chunks) == budget + 1    # the budget + the last chunk
 
 
 def test_random_kept_sets(lb):
