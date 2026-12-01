@@ -6,7 +6,7 @@ import pytest
 from wmh.config import RunSpec
 from wmh.core import runner
 from wmh.core.adapter import ChunkMeta, ModelAdapter, StepOutput
-from wmh.core.rundir import is_complete
+from wmh.core.rundir import ended_in_oom, is_complete
 from wmh.core.trace import read_trace
 from wmh.policies.base import CachePolicy
 from wmh.workloads.schema import Workload
@@ -101,7 +101,7 @@ def test_oom_is_recorded_and_run_is_done(spec):
     assert st["status"] == "oom" and st["oom_chunk"] == 3 and st["chunks_completed"] == 3
     assert st["kv_bytes_before"] == 300 and st["ctx_chunks_attended"] == 3
     assert st["error"] == "CUDA out of memory. Tried to allocate 3.46 GiB"
-    assert is_complete(out)
+    assert is_complete(out) and ended_in_oom(out)
 
     again = FakeAdapter()
     runner.run_one(spec, again)   # DONE: a resubmitted array task skips it

@@ -29,6 +29,7 @@ import logging
 import sys
 import time
 import types
+import weakref
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -181,7 +182,9 @@ class _StreamedLayerKV(_LayerKV):
 
     def __init__(self, cache: "_StreamedKVCache", layer: int):
         super().__init__()
-        self.cache, self.layer = cache, layer
+        # Weak: the cache owns its layers, and a cycle would keep a finished session's K/V on the GPU until Python's
+        # cyclic GC runs (stage 23's first submission: the next session of the process ran out of memory).
+        self.cache, self.layer = weakref.proxy(cache), layer
 
     def write(self, k, v):
         c = self.cache

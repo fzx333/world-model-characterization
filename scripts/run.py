@@ -15,7 +15,7 @@ import itertools
 import logging
 
 from wmh.config import expand_experiment, filter_specs
-from wmh.core.rundir import is_complete, run_dir
+from wmh.core.rundir import ended_in_oom, is_complete, run_dir
 
 
 def main() -> None:
@@ -29,6 +29,9 @@ def main() -> None:
                          "Matrix-Game, one VAE autotune for the lot; for many short runs)")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--force", action="store_true", help="rerun even if DONE")
+    ap.add_argument("--fail-on-oom", action="store_true",
+                    help="stop with exit code 1 after a run that ended in OOM: for sweeps where no run should (an OOM is otherwise "
+                         "a result). Later sessions of a LingBot process that came near OOM aren't reproducible (RQ3 stage 23)")
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
@@ -57,7 +60,9 @@ def main() -> None:
         adapter.load()
         try:
             for spec in group:
-                run_one(spec, adapter, force=args.force)
+                out = run_one(spec, adapter, force=args.force)
+                if args.fail_on_oom and ended_in_oom(out):
+                    raise SystemExit(f"--fail-on-oom: {spec.run_id} ran out of memory")
         finally:
             adapter.close()
 

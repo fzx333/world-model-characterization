@@ -72,6 +72,30 @@ def test_pool_is_reused_by_the_next_session(lb, pool):
         assert len(pool.slots) == 6
 
 
+@pytest.mark.parametrize("gpu_chunks", [2, 100])
+def test_a_dropped_cache_frees_its_gpu_memory_at_once(lb, pool, gpu_chunks):
+    """`_release()` only drops the reference: K/V must go with it, without waiting for Python's cyclic GC."""
+    import gc
+
+    g = torch.Generator(device="cuda").manual_seed(3)
+    gc.collect()
+    gc.disable()
+    try:
+        before = torch.cuda.memory_allocated()
+        _, cache = _caches(lb, pool, gpu_chunks)
+        for c in range(8):
+            cache.reserve(NTOK)
+            for layer in cache.layers:
+                layer.write(*(torch.randn(1, NTOK, HEADS, DIM, generator=g, device="cuda").bfloat16() for _ in range(2)))
+            cache.commit(c)
+        assert torch.cuda.memory_allocated() > before
+        torch.cuda.synchronize()
+        del cache, layer
+        assert torch.cuda.memory_allocated() == before
+    finally:
+        gc.enable()
+
+
 def test_evicting(lb, pool):
     """A policy whose budget fits on the GPU evicts as ever; evicting streamed chunks is refused."""
     g = torch.Generator(device="cuda").manual_seed(2)

@@ -4314,3 +4314,16 @@ the few things that were left open.
 - **`no room`, made definite:** the cross-seed distance is the own-seed `full` of the 20 loops against the seed-0 1+2+14 (`rq3_lingbot17`) and the seed-0 1+32 (`rq2_sweep`) sessions of the same loops, chunks 38-60; the smaller of the two is used. If the
   loops' 1+2+14 level is ≥ 0.9 of it and D2 or D3 isn't shown, the coverage verdict gets `(no room)`. They truncate, so it is a stand-in; scored inside `rq3_lingbot61`, no older run's `eval.json` changes.
 - **Gates** (`checks.csv`): stage 22's list, plus: `full` attends to every past chunk at every chunk; the arms never have K/V in host memory.
+
+**First submission: invalid, no outcome read** (jobs 23692535-42, 17.0 B200-h, 2026-11-30 15:57-19:16; scoring 23692543). All 8 shards exited 0, but **108 of the 200 runs ended in OOM** (30 of the 40 `full`): the runner records an OOM as a
+result, so neither the jobs nor the `afterok` dependency failed.
+- **Cause 1, a leak in stage 22's code (mine).** `_StreamedLayerKV` held its cache and the cache its layers; that cycle kept a finished session's K/V on the GPU until Python's cyclic GC ran. The second session of every
+  process started at 105 GiB (42 + the first one's K/V) instead of 42. Stage 22's jobs ran one session per process, so its gate couldn't see it, and its results stand. Fixed (weak reference);
+  `tests/test_lingbot_stream.py` now checks that dropping a cache frees its memory with the GC off.
+- **Cause 2, found through the byte-identity gate: a LingBot process that came near OOM no longer reproduces.** In every process the sessions before the first OOM match stages 20-21 byte for byte; from the chunk before that OOM (at most 1 grey level on 0.9% of the pixels, peak 176 of 178 GiB) on,
+  every later session differs from **chunk 0** (2432 of 2774 comparable keyframes of the runs that completed), also after memory was freed. Probably the VAE's convolutions: PyTorch falls back to another cuDNN algorithm when
+  the workspace of its first choice can't be allocated and remembers the choice for the process; a different VAE encoding of the conditioning then changes the session. Not proven. Matrix-Game's decoder noise has the same
+  size. So the 92 runs that completed can't be kept either, and an arm and its `full` would have differed for reasons that aren't the cache.
+- The runs are kept in `runs/rq3_lingbot61_leak` (not analysed, not scored against anything that is used). `scripts/run.py --fail-on-oom` stops a shard at its first OOM with exit code 1; the sweep uses it.
+- Rule, arms, sessions and analysis are unchanged. Verification of the fix before rerunning: the 10 runs of rq2_loop_5 and rq2_loop_72 in **one process** (`full` and four arms, twice), byte-identical to stages 20-22, with the same memory
+  at chunk 0 in every session.

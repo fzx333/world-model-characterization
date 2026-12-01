@@ -147,6 +147,9 @@ negative for non-chunk keys (HY-World text = -1). Trace: `extra.attn_mass{phase:
   RoPE also caps sessions at 1024 latent frames (341 chunks).
 - **Pre-OOM chunks are allocator effects.** Chunk time jumps in the last few chunks before an OOM
   as reserved memory nears capacity (`kv_alloc` too); don't read that as attention cost.
+- **After a near-OOM, a LingBot process no longer reproduces.** Sessions that follow an OOM (or a peak within ~2 GiB of capacity) in the same process differ from chunk 0, even though memory was freed
+  (RQ3 stage 23; probably a cuDNN algorithm fallback in the VAE). One run per process is safe; for sharded sweeps use `run.py --fail-on-oom` and check that sessions reproduce known keyframes. An OOM run is DONE and its job exits 0
+  without that flag, so `afterok` doesn't catch it.
 - **`host_kv` runs are references, not timings.** Their chunk time includes PCIe copies and (first session of a process) page-locking; `kv_bytes` is the GPU part only (`extra.host_kv_bytes` is the rest).
 - **Don't mix H100 and B200 timings** in one figure; `meta.json` records the GPU.
 - **Commanded camera ≠ generated camera.** LingBot doesn't follow camera commands exactly, so
@@ -399,7 +402,7 @@ Results so far (all three models, B200):
   ([rq3](results/rq3.md#phase-b-stage-22-a-lingbot-full-reference-past-chunk-37-kv-streamed-from-host-memory-b200-2026-11-30), `figures/rq3_lingbot61/`)
 
 In progress:
-- RQ3 phase B stage 23: the 61-chunk LingBot sweep (200 runs, ~23 B200-h; rule fixed before submitting), submitted 2026-11-30 ([rq3](results/rq3.md#phase-b-stage-23-lingbot-at-17-past-chunk-37-1214--188--1124-vs-sink_window-17-b200-2026-11-30)).
+- RQ3 phase B stage 23: the 61-chunk LingBot sweep (200 runs, ~23 B200-h; rule fixed before submitting), first submission invalid (a leak in `host_kv`, 108 OOMs), fix being verified ([rq3](results/rq3.md#phase-b-stage-23-lingbot-at-17-past-chunk-37-1214--188--1124-vs-sink_window-17-b200-2026-11-30)).
 - H100 (CS cluster): upstream demo + parity test queued as of 2026-10-21, not yet run there.
 
 TODO (stubs raise `NotImplementedError`):

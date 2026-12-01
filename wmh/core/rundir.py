@@ -29,6 +29,11 @@ def run_dir(spec: RunSpec) -> Path:
     return root / spec.run_id
 
 
+def ended_in_oom(path: Path) -> bool:
+    f = path / "status.json"
+    return f.exists() and json.loads(f.read_text()).get("status") == "oom"
+
+
 def is_complete(path: Path) -> bool:
     return (path / "DONE").exists()
 
