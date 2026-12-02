@@ -4559,12 +4559,13 @@ within ~1 GiB, as in rq2_sweep, which reproduced. Two gates guard the near-OOM p
 rq2_loop_72, 61 chunks, which must equal rq2_sweep's byte for byte. Plain `lingbot` model config. 8 shards (`run.py --shard`, `--fail-on-oom`, `--mem=128G`); each first runs `tests/test_lingbot_evict.py` (now also the 33-budget kept sets). `full` is not run
 again. Stage 20-24 runs, CSVs and figure sets stay as they are (scoring writes only `runs/rq3_lingbot33`'s `eval.json`).
 
-**Cost (estimate; the timing job measures it).** 400 s of chunks + ~80 s outside them per run: 162 x 480 s = 21.6 B200-h, plus 8 loads and tests (0.3 h), scoring (~0.2 h) and the timing job (~0.5 h): **~22.6 B200-h**. 8 shards of 20-21 runs,
-~2.8 h each. Fidelity costs no time: all four arms hold the same bytes. Cheaper variant (not proposed): drop 1+28+4, 122 runs, ~17 B200-h, but D3 would then have no positive control.
+**Cost.** Measured in the timing job (below): an arm at 33 takes **400.0-400.8 s of chunks** per 61-chunk session (rq2_sweep's seed-0 1+32: 399-402 s), 8.32-8.35 s a chunk over 38-60, and ~432 s from start to DONE in a running process.
+The 159 runs left: 159 x 432 s = 19.1 B200-h, plus 8 loads and tests (~3.5 min each, 0.5 h), scoring (~0.2 h) and the timing job (0.41 h): **~20.2 B200-h**. 8 shards of 20-21 runs, ~2.5 h each. Fidelity costs no time: all four arms
+hold the same bytes. Cheaper variant (not proposed): drop 1+28+4, 122 runs, ~15 B200-h, but D3 would then have no positive control.
 
-**Timing job (before the sweep).** rq2_loop_5's `sink_window` 33 (own seed 1 and the seed-0 regression) and 1+2+30 (seed 1), in one process, `--fail-on-oom`, after `test_lingbot_evict.py`. Passes if: no OOM; the seed-0 session 61 of 61 keyframes
-byte-identical to rq2_sweep's; chunks 0-33 of both own-seed arms 34 of 34 byte-identical to `rq3_lingbot61`'s `full`; the three sessions start at the same allocated memory and peak >= 8 GiB below capacity. Its runs are part of the sweep (not scored or looked at
-before it).
+**Timing job** (23788056, 2026-12-02 14:14-14:39, 0.41 B200-h, commit 9ec2f15, clean tree): rq2_loop_5's `sink_window` 33 (own seed 1 and the seed-0 regression) and 1+2+30 (seed 1), in one process, `--fail-on-oom`, after `test_lingbot_evict.py`.
+These 3 runs are part of the sweep (not scored or looked at before it). **All pass:** `test_lingbot_evict.py` 2 passed (with the 33-budget kept sets); the seed-0 `sink_window` 33 session **61 of 61 keyframes byte-identical to rq2_sweep's**; chunks 0-33
+of both own-seed arms **34 of 34 byte-identical to `rq3_lingbot61`'s `full`**; no OOM; all three sessions start at 42.42 GiB allocated and peak at 161.2 GiB (**17.2 GiB headroom**; reserved 173.3-173.9).
 
 **Power** (`figures/rq3_lingbot33/sd.csv`, `mde.csv`, `power.csv`). Session SDs of the earlier own-seed contrasts: D1 0.035-0.077 (stage 24 L 0.035, E 0.047; stage 23 0.062-0.077), splits 0.042-0.067 (stage 21's equal-coverage pairs 0.064-0.067).
 

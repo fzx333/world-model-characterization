@@ -408,7 +408,7 @@ Results so far (all three models, B200):
   ([rq3](results/rq3.md#phase-b-stage-24-lingbot-at-9-126--144--162-vs-sink_window-18-b200-2026-12-01), `figures/rq3_lingbot9/`)
 
 In progress:
-- RQ3 phase B stage 25, LingBot at budget 33 (1+2+30 / 1+16+16 / 1+28+4 vs `sink_window` 1+32, 40 own-seed sessions, 61 chunks, against stage 23's `full`): at 33 only 27 chunks evict, so 1+16+16 has 1+2+30's coverage (1.015x) with an 8x window, which separates window from coverage; rule, gates and predictions fixed, timing job and sweep not submitted
+- RQ3 phase B stage 25, LingBot at budget 33 (1+2+30 / 1+16+16 / 1+28+4 vs `sink_window` 1+32, 40 own-seed sessions, 61 chunks, against stage 23's `full`): at 33 only 27 chunks evict, so 1+16+16 has 1+2+30's coverage (1.015x) with an 8x window, which separates window from coverage; rule, gates and predictions fixed; timing job passes (400 s of chunks an arm, 17 GiB memory headroom, regression and chunks 0-33 byte-identical), cost ~20.2 B200-h
   ([rq3](results/rq3.md#phase-b-stage-25-lingbot-at-33-1230--11616--1284-vs-sink_window-132-b200-pre-run-2026-12-02))
 - H100 (CS cluster): upstream demo + parity test queued as of 2026-10-21, not yet run there.
 
