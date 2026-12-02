@@ -200,6 +200,26 @@ def test_rq3_lingbot9_experiment():
         assert len(specs[i::8]) in (20, 21)
 
 
+def test_rq3_lingbot33_experiment():
+    # RQ3 stage 25: LingBot at 33, stage 23's scenes and seeds, 61 chunks, plain lingbot (no host_kv), plus the sw33 seed-0 regression
+    specs = expand_experiment(CONFIG_ROOT / "experiments" / "rq3_lingbot33.yaml")
+    assert len(specs) == 162 and len({s.run_id for s in specs}) == 162
+    assert all(s.options == {"max_chunks": 61} and "host_kv" not in s.model for s in specs)
+    stage23 = expand_experiment(CONFIG_ROOT / "experiments" / "rq3_lingbot61.yaml")
+    own23 = {(s.workload_name, s.seed) for s in filter_specs(stage23, ["policy=full"])}
+    sw33 = "sink_window-sink1-window32"
+    tags = {s.policy_tag for s in specs}
+    assert tags == {sw33, *(f"coverage-k{32 - w}-per_sceneTrue-sink1-spreadgap-window{w}" for w in (2, 16, 28))}
+    own = [s for s in specs if s.seed != 0]
+    for tag in tags:
+        g = filter_specs(own, [f"policy={tag}"])
+        assert {(s.workload_name, s.seed) for s in g} == own23 and len(g) == 40
+    reg = [s for s in specs if s.seed == 0]
+    assert {(s.policy_tag, s.workload_name) for s in reg} == {(sw33, "rq2_loop_5"), (sw33, "rq2_loop_72")}
+    for i in range(8):     # shards hold about as many runs
+        assert len(specs[i::8]) in (20, 21)
+
+
 def test_seeds_may_map_workloads_to_seeds(tmp_path):
     exp = tmp_path / "e.yaml"
     exp.write_text("name: e\nmodels: [lingbot]\nworkloads: [rq2_loop_5, rq2_loop_72]\npolicies:\n"

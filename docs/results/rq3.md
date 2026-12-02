@@ -4522,3 +4522,85 @@ Reported windows and paths (not part of the rule):
   is in the 20 chunks after the first eviction (0.078); past chunk 38 every arm is near the cross-seed distance and the gain is 0.023.
 - Caveats: one seed per scene; fidelity to the same-seed `full`, not quality; 61 chunks are 6.7 times the cache; commanded cameras; L's cross-seed distance is a truncated stand-in; the windows aren't separated from how the k slots are spread.
 - Next candidates: (a) LingBot at 33 (the references exist; `sink_window` 1+32 already ran 61 chunks on the GPU in rq2_sweep; time a spread arm first); (b) quality metrics for the recommended rule on both models; (c) a test of the cuDNN hypothesis behind the near-OOM pitfall.
+
+## Phase B stage 25: LingBot at 33, 1+2+30 / 1+16+16 / 1+28+4 vs `sink_window` 1+32 (B200, pre-run, 2026-12-02)
+
+Everything from here to **Ran** is written and committed before the sweep is submitted.
+
+**Question.** Does the spread rule beat `sink_window` at 33 (1+32) too, and **does a long recent window cost when coverage is equal?** Stages 23-24 found that a longer window costs a share of the rule's gain that tracks the coverage ratio
+(1.31x: 36-40%, 1.99x: 71-73%), but there a longer window *is* worse coverage at a fixed budget, so the two weren't separated (the caveat of both stages). At 33 within 61 chunks they come apart by construction. Same 40 scenes and own seeds
+as stages 23-24, 61 chunks, scored against `runs/rq3_lingbot61`'s `full` (no new `full`).
+
+**Why 33 separates them.** The first eviction is before chunk 34, so at most 27 chunks are ever evicted. Any split with k >= 16 spread slots can then keep every other past chunk: 1+8+24 and 1+12+20 have exactly 1+2+30's distance to the kept set at every
+chunk, and **1+16+16 is at 1.015x over 38-60 with an 8x longer window** (`kept.csv`). Only beyond window 16 does coverage fall off (1+24+8 1.17x, 1+28+4 1.58x, 1+30+2 2.20x). Matrix-Game's loops (stage 17, the same 61 chunks at 33) gave 1+4+28 ≡ 1+2+30, 1+8+24
++0.007, but **1+16+16 +0.028, 20/20**: 26% of the rule's gain there at equal coverage. On LingBot, stage 21's equal-coverage splits at 17 (18-37) were +0.013 (1+8+8) and -0.009 (1+4+12), not told apart.
+
+**Arms and kept sets** (simulated, `figures/rq3_lingbot33/kept.csv`; own seeds, 40 sessions; coverage = mean over past chunks of the distance to the nearest kept one, ratio to 1+2+30):
+
+| arm | role | coverage 38-60 (ratio) | 34-53 | 48-60 | farthest past chunk 38-60 | contiguous recent | kept chunks shared with 1+2+30 | distinct kept sets at 60 |
+|---|---|---|---|---|---|---|---|---|
+| **1+2+30** | the rule | 0.314 (1) | 0.228 (1) | 0.386 (1) | 1.0 | 4.7 | 33 | 40 of 40 |
+| **1+16+16** | long window, equal coverage | 0.318 (**1.015**) | 0.228 (1.000) | 0.394 (1.021) | 1.2 | 16.9 | 23.6 | 40 |
+| **1+28+4** | long window, worse coverage (positive control) | 0.495 (**1.58**) | 0.306 (1.34) | 0.676 (1.75) | 2.6 | 28.2 | 23.3 | 31 |
+| **`sink_window` 1+32** | recency | 1.571 (**5.01**) | 0.864 (3.80) | 2.262 (5.86) | 8.3 | 32 | 23.3 | 1 |
+
+`sink_window`'s ratio over 38-60 is the one it had at 9 (4.99x). The splits share only 23-24 of 33 kept chunks with 1+2+30, so they are far from copies even where coverage is equal (which every-other chunks are kept differs).
+- **1+28+4, not 1+26+6.** 1+26+6 matches the earlier 1.31x exactly, but the coverage model below puts its cost at ~+0.024, which 40 sessions show only 40-77% of the time (SD 0.065-0.045, Holm over 2). As the positive control that coverage costs at 33,
+  it has to be visible, or an `equivalent` 1+16+16 couldn't be read as "coverage, not the window". 1+28+4 (1.58x) is predicted at ~+0.035 and also tests the coverage model between its fitted points.
+
+**What exists.** `sink_window` 1+32, seed 0, 61 chunks on the 20 loops and 241 on the 5 rq2 out-and-back scenes (rq2_sweep, 2026-10-25): **400 s of chunks per 61-chunk session, 8.37 s a chunk from chunk 34 on, KV 117.4 GiB, peak 161.2 GiB allocated,
+reserved 173-177 GiB** of the B200's 178.3, several sessions per process; phase A's instrumented 1+32 runs reproduced all 20 loops byte for byte in other processes. No spread arm at 33, no own-seed run at 33. After its first eviction `sink_window` 33 leaves
+`full` more slowly than at 9 or 17 (seed 0, 25 scenes, LPIPS at 0-3 chunks after: 0.03 / 0.09 / 0.15 / 0.20 at 33, 0.07 / 0.15 / 0.22 / 0.25 at 17), so over 38-60 it should be well below the cross-seed distance (0.63), unlike at 9.
+
+**Memory.** The arms hold 34 chunks on the GPU: no `host_kv` (its G = 28 is below the budget, and evicting streamed chunks is refused). The allocated peak (161 GiB) is 17 GiB below capacity, far from stage 23's near-OOM (176 of 178); the reserved pool comes
+within ~1 GiB, as in rq2_sweep, which reproduced. Two gates guard the near-OOM pitfall: every run's peak >= 8 GiB below the GPU's memory, and every session starting at <= 43.5 GiB allocated (stages 23-24: 42.4-42.9; a leaked session at 33 would add ~117).
+
+**Runs** (162, clean; `configs/experiments/rq3_lingbot33.yaml`, `runs/rq3_lingbot33`): `sink_window` 1+32, 1+2+30, 1+16+16, 1+28+4, each on stage 23's 40 scenes with their own seeds (160); plus a regression: `sink_window` 1+32 at seed 0, rq2_loop_5 and
+rq2_loop_72, 61 chunks, which must equal rq2_sweep's byte for byte. Plain `lingbot` model config. 8 shards (`run.py --shard`, `--fail-on-oom`, `--mem=128G`); each first runs `tests/test_lingbot_evict.py` (now also the 33-budget kept sets). `full` is not run
+again. Stage 20-24 runs, CSVs and figure sets stay as they are (scoring writes only `runs/rq3_lingbot33`'s `eval.json`).
+
+**Cost (estimate; the timing job measures it).** 400 s of chunks + ~80 s outside them per run: 162 x 480 s = 21.6 B200-h, plus 8 loads and tests (0.3 h), scoring (~0.2 h) and the timing job (~0.5 h): **~22.6 B200-h**. 8 shards of 20-21 runs,
+~2.8 h each. Fidelity costs no time: all four arms hold the same bytes. Cheaper variant (not proposed): drop 1+28+4, 122 runs, ~17 B200-h, but D3 would then have no positive control.
+
+**Timing job (before the sweep).** rq2_loop_5's `sink_window` 33 (own seed 1 and the seed-0 regression) and 1+2+30 (seed 1), in one process, `--fail-on-oom`, after `test_lingbot_evict.py`. Passes if: no OOM; the seed-0 session 61 of 61 keyframes
+byte-identical to rq2_sweep's; chunks 0-33 of both own-seed arms 34 of 34 byte-identical to `rq3_lingbot61`'s `full`; the three sessions start at the same allocated memory and peak >= 8 GiB below capacity. Its runs are part of the sweep (not scored or looked at
+before it).
+
+**Power** (`figures/rq3_lingbot33/sd.csv`, `mde.csv`, `power.csv`). Session SDs of the earlier own-seed contrasts: D1 0.035-0.077 (stage 24 L 0.035, E 0.047; stage 23 0.062-0.077), splits 0.042-0.067 (stage 21's equal-coverage pairs 0.064-0.067).
+
+| session SD | CI half-width | smallest effect at 80%: D1 alone / Holm's first of 2 | largest mean still `equivalent` | P(`equivalent`) if the true effect is 0 / 0.01 |
+|---|---|---|---|---|
+| 0.035 | 0.011 | 0.018 / 0.019 | 0.019 | 0.99 / 0.77 |
+| 0.045 | 0.014 | 0.023 / 0.025 | 0.016 | 0.97 / 0.76 |
+| 0.055 | 0.018 | 0.028 / 0.030 | 0.012 | 0.83 / 0.60 |
+| 0.065 | 0.021 | 0.033 / 0.036 | 0.009 | 0.62 / 0.44 |
+
+So a D1 of -0.05 or more is found at any of these SDs; D2 at +0.035 with 0.78-0.99; and a null D3 reads `equivalent` with 0.62-0.97, depending on the SD. The weak spot: at stage 21's split SD (0.065) a null D3 is `equivalent` only 62% of the time, and a true
++0.01 can't be told from 0. Only exact references bound the sessions (40), so this is the design's limit.
+
+**Coverage model, for the predictions only** (`share.csv`). The share of the rule's gain a split gives up, 1 - exp(-1.2 log2 ratio), fits stages 23-24's four splits (1.31x: 0.37 vs 0.36 / 0.40; 1.99x: 0.70 vs 0.73 / 0.71). It predicts **1+16+16 at 2.5%** and
+**1+28+4 at 55%** of D1. Matrix-Game's 26% for 1+16+16 on the loops is the alternative.
+
+**Decision rule (fixed before submitting).** One decision window, **W = 38-60** (per session the mean LPIPS of the chunk's last frame to the same-seed `full`; the chunk numbers of stage 23's and stage 24's L, 4-26 chunks after the first eviction; chunks
+34-37, where at most 4 chunks are evicted, are left out). Reading per row as stage 21 (Holm-adjusted p < 0.05: `shown`, its sign; else CI inside ±0.03: `equivalent`; else |mean| ≥ 0.02 and ≥ 80% of the sessions on its side: `same direction, not shown`; else
+`no difference shown`).
+- **Rule row** (alone): **D1 = 1+2+30 - `sink_window` 1+32.** Verdict (`rule_verdict`): shown < 0 -> "the spread rule beats sink_window at 33"; shown > 0 -> "recency wins at 33"; equivalent -> "no gain at 33"; else "not told apart".
+- **Split family** (Holm over 2): **D2 = 1+28+4 - 1+2+30** (longer window, coverage 1.58x), **D3 = 1+16+16 - 1+2+30** (longer window, coverage 1.015x). Verdict (`split_verdict`), first match:
+  any shown < 0 -> "a longer recent window helps" (named); D2 shown > 0 and D3 equivalent -> **"coverage, not the window, sets the cost"**; both shown > 0 -> **"a long window costs even at equal coverage"**; D2 shown > 0 otherwise -> "coverage costs; the window
+  at equal coverage not bounded"; D3 shown > 0 alone -> "inconsistent, no claim"; both equivalent -> "neither the window (2-28) nor coverage (to 1.58x) matters at 33"; else "not told apart".
+- `(no room)` on a non-shown verdict if the loops' 1+2+30 level over W is >= 0.9 of the cross-seed distance (stage 23's stand-ins, either). `(path-dependent)`: a decision row shown in opposite directions on the loops and the out-and-back scenes. A `shown`
+  below 0.02 is written as such.
+- **Gates** (`checks.csv`, any failure: no verdict): all 162 runs complete, 61 chunks, no OOM; **chunks 0-33 of each arm's 40 sessions byte-identical to `rq3_lingbot61`'s `full`** (5440 files) and LPIPS 0 at chunks ≤ 33, > 0 at chunk 34 in every arm; traced
+  kept sets = simulated, 160 sessions; `test_lingbot_evict.py` passes in every shard; the 2 seed-0 `sink_window` 33 sessions 122 of 122 keyframes byte-identical to rq2_sweep's; no arm uses host memory; every run's peak >= 8 GiB below the GPU's memory and every
+  session starting at <= 43.5 GiB allocated; all 40 sessions have all four arms in W; stage 20-24 CSVs and figure sets unchanged.
+- **Reported, not part of the rule:** 34-60, 34-53 (the 20 chunks from the first eviction, as E at 9 and 18-37 at 17), 34-47, 48-60, 38-48, 49-60; loops and out-and-back; D2 / D1 and D3 / D1 as shares against the coverage model; 1+28+4 - 1+16+16; each split -
+  `sink_window`; D1 at 9 / 17 / 33 over 38-60 and the first 20 chunks (`budgets.csv`); levels, ceiling, cost.
+
+**Prediction (mine, before the runs).**
+- **D1 -0.065** (-0.10 to -0.03), shown < 0 90%. Over 34-53 about the same as at 9 and 17's first 20 chunks (-0.078), maybe smaller (the arms differ in fewer chunks early). Levels over W: `sink_window` 0.40 (0.33-0.48), 1+2+30 0.34; `(no room)` doesn't apply (< 0.9 of 0.63).
+- **D2 +0.035** (+0.015 to +0.055), shown > 0 70%. **D3 +0.005** (-0.01 to +0.02), shown 15%, `equivalent` 50%.
+- Split verdict: "coverage, not the window" 30%; "coverage costs; window not bounded" 25%; "a long window costs even at equal coverage" 15%; "not told apart" 20%; else 10%.
+- Order over W: 1+2+30 ≈ 1+16+16 < 1+28+4 < `sink_window`. Session SDs 0.045-0.065.
+
+Caveats: 61 chunks are 1.85 times the cache, so only 27 chunks evict (the reason coverage can be held equal, and the limit of what 33 can show: Matrix-Game's return leg at 141-240 was where its splits differed most); one seed per scene; fidelity to
+the same-seed `full`, not quality; commanded cameras; the cross-seed distance over W is a truncated stand-in; "equal coverage" is equal distance to the kept set, not the same chunks (1+16+16 shares 24 of 33 with 1+2+30).
