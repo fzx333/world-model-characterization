@@ -405,7 +405,7 @@ Results so far (all three models, B200):
   ([rq3](results/rq3.md#phase-b-stage-23-lingbot-at-17-past-chunk-37-1214--188--1124-vs-sink_window-17-b200-2026-11-30), `figures/rq3_lingbot61_sweep/`)
 
 In progress:
-- RQ3 phase B stage 24, LingBot at budget 9 (1+2+6 / 1+4+4 / 1+6+2 vs `sink_window` 1+8, 40 own-seed sessions, 61 chunks, against stage 23's `full`): rule, gates and predictions fixed, sweep not submitted
+- RQ3 phase B stage 24, LingBot at budget 9 (1+2+6 / 1+4+4 / 1+6+2 vs `sink_window` 1+8, 40 own-seed sessions, 61 chunks, against stage 23's `full`): rule, gates and predictions fixed; timing job: 206-214 s of chunks a run, gates pass; sweep 13.6 B200-h
   ([rq3](results/rq3.md#phase-b-stage-24-lingbot-at-9-126--144--162-vs-sink_window-18-pre-run-2026-12-01))
 - H100 (CS cluster): upstream demo + parity test queued as of 2026-10-21, not yet run there.
 

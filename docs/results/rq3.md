@@ -4417,8 +4417,13 @@ shared with 1+2+6 in window L, so the arms are far from near-copies.
 (`run.py --shard`, `--fail-on-oom`); each first runs `tests/test_lingbot_evict.py` (now also the 9-budget kept sets). `full` is not run again. Stage 20-23 runs, CSVs and figure sets stay as they are (scoring writes only
 `runs/rq3_lingbot9`'s `eval.json`).
 
-**Cost** (one arm at 9, measured on one scene in a timing job; provisional until then): the seed-0 `sink_window` 9 runs of rq2_sweep took 206 s of chunks (2026-10-25, older code). Using that and 80 s per run outside the chunks
-(stage 23's observed overhead; stage 22 had assumed 40): 162 x 286 s = 12.9 B200-h, plus 8 model loads and tests (0.4 h), ~13.3 B200-h with scoring (~0.2). *Re-estimated from the timing job below.*
+**Cost.** Measured in a timing job before the sweep (below): an arm at 9 takes **206-214 s of chunks** per 61-chunk session (`sink_window` 207.6 s, 1+2+6 214.1 s; the seed-0 `sink_window` 9 runs of rq2_sweep took 205-207 s), 3.5 s
+per chunk over 38-60, KV 34.5 GiB, peak 78.3 GiB. Stage 23's 282 s at 17 doesn't carry over. With 80 s per run outside the chunks (stage 23's: 70-80 s; the timing job's runs took 22-42 s between their start and DONE, plus
+a model load and tests of ~2.5 min a job): 162 x 292 s = 13.1 B200-h, plus 8 loads and tests (0.3 h) and scoring (~0.2): **13.6 B200-h** (11.3 at the measured overhead). 8 shards of 20-21 runs, ~1.7 h each.
+
+**Timing job** (23741767, 2026-12-01 18:32-18:47, 0.25 B200-h, commit 3d2dde3, clean tree): rq2_loop_5's `sink_window` 9 (own seed 1 and the seed-0 regression) and 1+2+6 (seed 1), in one process, `--fail-on-oom`. These 3 runs are part of
+the sweep (not scored or looked at before it). All pass: `test_lingbot_evict.py` 2 passed (with the 9-budget kept sets); the seed-0 `sink_window` 9 session **61 of 61 keyframes byte-identical to rq2_sweep's**; chunks 0-9 of both
+own-seed arms **10 of 10 byte-identical to `rq3_lingbot61`'s `full`**. No OOM.
 
 **Power** (`figures/rq3_lingbot9/power.csv`, `mde.csv`, `sd.csv`). Session SDs from stage 23's contrasts (38-60 and 18-37, own-seed 40 sessions) and one budget-9 contrast that exists (`sink_window` 9 - 17, seed 0, 25 scenes, SD 0.050 over 10-29 and 0.064 over 18-37):
 
