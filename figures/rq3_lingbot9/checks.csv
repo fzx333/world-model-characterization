@@ -1,0 +1,20 @@
+check,n,n_expected,value,limit,ok
+"runs complete, 61 chunks",162,162,0.0000,0.0000,True
+"keyframes of chunks 0-9 differing from rq3_lingbot61's full, 1+2+6",400,400,0.0000,0.0000,True
+"keyframes of chunks 0-9 differing from rq3_lingbot61's full, 1+4+4",400,400,0.0000,0.0000,True
+"keyframes of chunks 0-9 differing from rq3_lingbot61's full, 1+6+2",400,400,0.0000,0.0000,True
+"keyframes of chunks 0-9 differing from rq3_lingbot61's full, sink_window 1+8",400,400,0.0000,0.0000,True
+"max LPIPS to full, chunks <= 9, 1+2+6",400,400,0.0000,0.0000,True
+"max LPIPS to full, chunks <= 9, 1+4+4",400,400,0.0000,0.0000,True
+"max LPIPS to full, chunks <= 9, 1+6+2",400,400,0.0000,0.0000,True
+"max LPIPS to full, chunks <= 9, sink_window 1+8",400,400,0.0000,0.0000,True
+sessions and arms whose chunk 10 still equals full,160,160,0.0000,0.0000,True
+"sessions with all four arms, E",40,40,0.0000,0.0000,True
+"sessions with all four arms, L",40,40,0.0000,0.0000,True
+rows of window L,3680,3680,0.0000,0.0000,True
+"chunks whose traced kept set differs from the simulation, 1+2+6",40,40,0.0000,0.0000,True
+"chunks whose traced kept set differs from the simulation, 1+4+4",40,40,0.0000,0.0000,True
+"chunks whose traced kept set differs from the simulation, 1+6+2",40,40,0.0000,0.0000,True
+"chunks whose traced kept set differs from the simulation, sink_window 1+8",40,40,0.0000,0.0000,True
+arm chunks with K/V in host memory,9882,9882,0.0000,0.0000,True
+"seed-0 regression keyframes differing from rq2_sweep's, 0-60",122,122,0.0000,0.0000,True

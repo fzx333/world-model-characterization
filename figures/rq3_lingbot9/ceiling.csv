@@ -1,0 +1,4 @@
+window,against,cross_seed_lpips,loops_1+2+6_level,level_over_cross_seed
+E,"full, seed 0 vs own seed (20 loops)",0.5741,0.3767,0.6561
+L,"stage 23 1+2+14, seed 0",0.6289,0.5987,0.9519
+L,"1+32, seed 0",0.6270,0.5987,0.9548

@@ -1,0 +1,2 @@
+gates_ok,D1_E,D1_L,rule_verdict,split_verdict_E,split_verdict_L
+True,shown < 0,shown < 0,"the spread rule beats sink_window at 9, early and late","the recent window matters, already at 4 (spread slots help)","the recent window matters, already at 4 (spread slots help)"
