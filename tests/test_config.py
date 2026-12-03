@@ -220,6 +220,28 @@ def test_rq3_lingbot33_experiment():
         assert len(specs[i::8]) in (20, 21)
 
 
+def test_rq3_lingbot33_held_experiments():
+    # RQ3 stage 26: new sessions (stage 23's scenes, seed + 40), their own 61-chunk `full` (host_kv) and four arms at 33 (plain lingbot)
+    full = expand_experiment(CONFIG_ROOT / "experiments" / "rq3_lingbot61_held.yaml")
+    arms = expand_experiment(CONFIG_ROOT / "experiments" / "rq3_lingbot33_held.yaml")
+    stage23 = expand_experiment(CONFIG_ROOT / "experiments" / "rq3_lingbot61.yaml")
+    own23 = {s.workload_name: s.seed for s in filter_specs(stage23, ["policy=full"])}
+    held = {(w, s + 40) for w, s in own23.items()}
+    assert len(full) == 41 and all(s.policy_tag == "full" and s.model["host_kv"] == {"gpu_chunks": 28} for s in full)
+    assert {(s.workload_name, s.seed) for s in full} == held | {("rq2_loop_5", 1)}
+    assert len(arms) == 160 and len({s.run_id for s in arms}) == 160
+    assert all(s.options == {"max_chunks": 61} and "host_kv" not in s.model for s in arms)
+    assert all(s.options == {"max_chunks": 61} for s in full)
+    tags = {s.policy_tag for s in arms}
+    assert tags == {"sink_window-sink1-window32", "coverage-k30-per_sceneTrue-sink1-spreadgap-window2",
+                    "coverage-k16-per_sceneTrue-sink1-spreadgap-window16", "coverage-k30-sink1-spreadgap-window2"}
+    for tag in tags:
+        assert {(s.workload_name, s.seed) for s in filter_specs(arms, [f"policy={tag}"])} == held
+    assert not held & {(w, s) for w, s in own23.items()}          # new sessions
+    for i in range(8):     # shards hold as many runs
+        assert len(arms[i::8]) == 20
+
+
 def test_seeds_may_map_workloads_to_seeds(tmp_path):
     exp = tmp_path / "e.yaml"
     exp.write_text("name: e\nmodels: [lingbot]\nworkloads: [rq2_loop_5, rq2_loop_72]\npolicies:\n"

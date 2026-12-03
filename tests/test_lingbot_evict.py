@@ -42,7 +42,7 @@ def _check(cache, data, keep):
 
 
 def test_coverage_kept_sets_survive_evict_and_grow(lb):
-    """The real kept sets of the LingBot arms at 17 (stages 20-23), 9 (stage 24) and 33 (stage 25), chunk by chunk, as the runner
+    """The real kept sets of the LingBot arms at 17 (stages 20-23), 9 (stage 24) and 33 (stages 25-26), chunk by chunk, as the runner
     applies them."""
     from types import SimpleNamespace
 
@@ -54,6 +54,7 @@ def test_coverage_kept_sets_survive_evict_and_grow(lb):
     cfgs = [(17, split(17, w)) for w in (2, 4, 8, 12)] + [(17, {"name": "sink_window", "sink": 1, "window": 16})]
     cfgs += [(9, split(9, w)) for w in (2, 4, 6)] + [(9, {"name": "sink_window", "sink": 1, "window": 8})]
     cfgs += [(33, split(33, w)) for w in (2, 16, 28)] + [(33, {"name": "sink_window", "sink": 1, "window": 32})]
+    cfgs += [(33, {"name": "coverage", "sink": 1, "window": 2, "k": 30, "spread": "gap"})]       # stage 26: ties drop the oldest
     for budget, cfg in cfgs:
         g = torch.Generator(device="cuda").manual_seed(0)
         policy = build_policy(cfg)

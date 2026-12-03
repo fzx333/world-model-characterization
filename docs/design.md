@@ -412,12 +412,15 @@ Results so far (all three models, B200):
   ([rq3](results/rq3.md#phase-b-stage-25-lingbot-at-33-1230--11616--1284-vs-sink_window-132-b200-2026-12-02), `figures/rq3_lingbot33/`)
 
 In progress:
+- RQ3 phase B stage 26, LingBot at 33 on held-out sessions (new seeds, new 61-chunk `full`s): 1+16+16 (the longest window at no coverage cost) vs 1+2+30 and `sink_window` 33, plus 1+2+30 with ties to the oldest
+  (same coverage, 1+16+16's recent run, no window parameter); two sessions a scene in two batches with a futility look; pre-run plan and rule committed, batch 1 ~29 B200-h
+  ([rq3](results/rq3.md#phase-b-stage-26-the-longest-recent-window-at-no-coverage-cost-lingbot-at-33-on-held-out-sessions-b200-2026-12-02), `figures/rq3_lingbot33_held/`)
 - H100 (CS cluster): upstream demo + parity test queued as of 2026-10-21, not yet run there.
 
 TODO (stubs raise `NotImplementedError`):
 - RQ3 phase B, next ([candidates](results/rq3.md#phase-b-stage-25-lingbot-at-33-1230--11616--1284-vs-sink_window-132-b200-2026-12-02)):
   ~~a second seed at 9~~ (stage 16; a 3rd / 4th seed would size only 1+2+6 vs 1+4+4); ~~the window at 33~~ (stage 17); ~~a fidelity
-  model over every phase B cell~~ (stage 18); ~~the blind test of its predictions, 1+2+22 vs 1+8+16 at 25~~ (stage 19; more seeds there would size the seed effect); a path that never revisits (needs new `full` references); per-scene draws at budget 9 readmit (the stage 8 R3 baseline at 9 is still shared schedules); ~~LingBot at budget 17~~ (stage 20); ~~a LingBot `full` reference past chunk 37~~ (stages 22-23); ~~the window / k split on LingBot~~ (stages 21, 23); ~~LingBot at 9~~ (stage 24); ~~LingBot at 33~~ (stage 25: not told apart; candidate next: the longest window at no coverage cost, 1+16+16 at 33, on new sessions); quality metrics for the recommended rule. Pre-/post-run tools: `scripts/rq3/`
+  model over every phase B cell~~ (stage 18); ~~the blind test of its predictions, 1+2+22 vs 1+8+16 at 25~~ (stage 19; more seeds there would size the seed effect); a path that never revisits (needs new `full` references); per-scene draws at budget 9 readmit (the stage 8 R3 baseline at 9 is still shared schedules); ~~LingBot at budget 17~~ (stage 20); ~~a LingBot `full` reference past chunk 37~~ (stages 22-23); ~~the window / k split on LingBot~~ (stages 21, 23); ~~LingBot at 9~~ (stage 24); ~~LingBot at 33~~ (stage 25: not told apart); the longest window at no coverage cost, 1+16+16 at 33, on new sessions (stage 26, in progress); quality metrics for the recommended rule. Pre-/post-run tools: `scripts/rq3/`
 - Third-person (orbit) camera paths for WBench cases
 - `eval/wbench_metrics.py` (WBench needs SAM2 / MegaSAM / Depth-Anything weights and a VLM API
   key for some metrics; decide which consistency metrics we need before wiring them)

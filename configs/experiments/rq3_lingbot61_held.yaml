@@ -1,0 +1,33 @@
+# RQ3 phase B stage 26: new 61-chunk `full` references for held-out LingBot sessions (docs/results/rq3.md, stage 26)
+# Stage 23's 40 scenes, each with a new seed (its stage 23 seed + 40: batch 1). Batch 2 (seed + 80) is added to every map below
+# only if the stage 26 interim says continue (tests/test_config.py pins the maps). `full` streams its K/V from host memory from
+# chunk 28 on (stage 22: exact; ~114 GiB host, --mem=256G). The arms are in rq3_lingbot33_held.yaml (plain lingbot: at 33 the
+# arms can't use host_kv, whose G = 28 is below the budget).
+#   regression (1 run): `full` rq2_loop_5 seed 1 = rq3_lingbot61's, 61 of 61 keyframes byte for byte
+# Scored (cross-seed ceiling, exact): `evaluate.py runs/rq3_lingbot61_held --scorers fidelity --ref-policy lingbot=full
+# --ref-root runs/rq3_lingbot61 --ref-seed-offset -40` (the same session's scene under its stage 23 seed; writes only this root's eval.json).
+name: rq3_lingbot61_held
+models: [{name: lingbot, host_kv: {gpu_chunks: 28}}]
+workloads: [rq2_loop_5, rq2_loop_53, rq2_loop_73, rq2_loop_78, rq2_loop_88,
+            rq2_loop_12, rq2_loop_48, rq2_loop_54, rq2_loop_85, rq2_loop_89,
+            rq2_loop_51, rq2_loop_55, rq2_loop_87, rq2_loop_91, rq2_loop_33,
+            rq2_loop_36, rq2_loop_86, rq2_loop_102, rq2_loop_72, rq2_loop_179,
+            rq2_oab_83, rq2_oab_103, rq2_oab_141, rq2_oab_151, rq2_oab_168,
+            rq3_oab_70, rq3_oab_71, rq3_oab_97, rq3_oab_99, rq3_oab_101,
+            rq3_oab_146, rq3_oab_149, rq3_oab_158, rq3_oab_160, rq3_oab_165,
+            rq3_oab_169, rq3_oab_171, rq3_oab_175, rq3_oab_176, rq3_oab_178]
+policies:
+  - {name: full, max_chunks: 61,
+     seeds: {rq2_loop_5: [41], rq2_loop_53: [42], rq2_loop_73: [43], rq2_loop_78: [44],
+             rq2_loop_88: [45], rq2_loop_12: [46], rq2_loop_48: [47], rq2_loop_54: [48],
+             rq2_loop_85: [49], rq2_loop_89: [50], rq2_loop_51: [51], rq2_loop_55: [52],
+             rq2_loop_87: [53], rq2_loop_91: [54], rq2_loop_33: [55], rq2_loop_36: [56],
+             rq2_loop_86: [57], rq2_loop_102: [58], rq2_loop_72: [59], rq2_loop_179: [60],
+             rq2_oab_83: [61], rq2_oab_103: [62], rq2_oab_141: [63], rq2_oab_151: [64],
+             rq2_oab_168: [65], rq3_oab_70: [66], rq3_oab_71: [67], rq3_oab_97: [68],
+             rq3_oab_99: [69], rq3_oab_101: [70], rq3_oab_146: [71], rq3_oab_149: [72],
+             rq3_oab_158: [73], rq3_oab_160: [74], rq3_oab_165: [75], rq3_oab_169: [76],
+             rq3_oab_171: [77], rq3_oab_175: [78], rq3_oab_176: [79], rq3_oab_178: [80]}}
+  # regression against stage 23's reference (whole 61 chunks: covers the host-streamed path in today's environment)
+  - {name: full, max_chunks: 61, seeds: {rq2_loop_5: [1]}}
+modes: [clean]

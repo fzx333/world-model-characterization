@@ -107,6 +107,29 @@ def test_fidelity_reference_and_rerun(tmp_path, monkeypatch):
     assert list(json.loads((run / "eval.json").read_text())["fidelity"]) == [key] and calls == [ref]
 
 
+def test_fidelity_ref_seed_offset(tmp_path, monkeypatch):
+    """RQ3 stage 26: the reference is the same scene's session with the run's own seed plus an offset."""
+    import wmh.eval.fidelity as fd
+
+    ref = _fake_run(tmp_path / "rq3_lingbot61", "lingbot", "w", "full", seed=3)
+    run = _fake_run(tmp_path / "rq3_lingbot61_held", "lingbot", "w", "full", seed=43)
+    other = _fake_run(tmp_path / "rq3_lingbot61_held", "lingbot", "w", "full", seed=83)   # its seed - 40 isn't in the root
+
+    class W:
+        revisit_pairs, meta, chunk_actions, poses = [], {}, [], None
+    monkeypatch.setattr(ev, "workload_path", lambda name: name)
+    monkeypatch.setattr(ev.Workload, "load", staticmethod(lambda p: W))
+    calls = []
+    monkeypatch.setattr(fd, "score_run", lambda r, rr: calls.append(rr) or {"lpips": {"0": 0.5}, "psnr": {"0": 20.0}})
+    for d, s in ((run, 43), (other, 83)):
+        (d / "config.yaml").write_text(f"workload: {{name: w}}\nmodel: {{name: lingbot}}\nseed: {s}\n")
+    opts = {"root": tmp_path / "rq3_lingbot61", "policy": {"lingbot": "full"}, "seed": None, "seed_offset": -40}
+    assert ev.score_and_write(run, ["fidelity"], force=False, ref=opts) is True
+    assert ev.score_and_write(other, ["fidelity"], force=False, ref=opts) is False
+    assert calls == [ref]
+    assert list(json.loads((run / "eval.json").read_text())["fidelity"]) == ["rq3_lingbot61/lingbot/w/full/clean-seed3"]
+
+
 def test_fidelity_score_identical_frames(tmp_path):
     import numpy as np
     import pytest

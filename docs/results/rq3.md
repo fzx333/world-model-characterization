@@ -4680,3 +4680,97 @@ Reported windows and paths (not part of the rule):
   post hoc, from simulated kept sets, and doesn't explain the per-session noise.
 - Next candidates: (a) a pre-registered test of that candidate rule (1+16+16 at 33) against 1+2+30 and `sink_window` on new sessions: exact references exist only for these 40, so it needs new `full` runs (~704 s each with `host_kv`, ~8 B200-h for 40, plus ~14 B200-h of arms);
   longer sessions at 33 (more evictions) would cost more again; (b) quality metrics for the recommended rule on both models; (c) a test of the cuDNN hypothesis behind the near-OOM pitfall.
+
+## Phase B stage 26: the longest recent window at no coverage cost, LingBot at 33 on held-out sessions (B200, 2026-12-02)
+
+Everything from here to **Ran** is written and committed before any stage 26 run is submitted.
+
+**Question.** Stage 25 left a candidate rule untested: **keep the longest recent window whose spread slots still reach every other evicted chunk** (1+16+16 at 33 within 61 chunks). There 1+16+16 was the nominally closest arm (1+16+16 - 1+2+30
+-0.023, p 0.053; - `sink_window` 33 -0.045, 33/40), but it was singled out after looking, so those numbers lean in its favour. **On sessions it wasn't picked on, does 1+16+16 beat both 1+2+30 and `sink_window` 33?** And, since stage 25's
+post-hoc reason was that 1+2+30's random tie-breaks evict recent chunks: **is it the window, or only the tie-break?**
+
+**New sessions.** Exact 61-chunk references exist only for stage 23's 40 sessions, so new sessions need new `full` runs. Stage 23's 40 scenes (the only LingBot workloads built), each with a **new seed: its stage 23 seed + 40** (41-80),
+each with its own new 61-chunk `full` (`host_kv` G = 28, as stage 23; `configs/experiments/rq3_lingbot61_held.yaml`). A new seed changes the noise and, through `per_scene`, the tie-break schedules of 1+2+30 and 1+16+16; the scenes stay the
+same, so a scene-level quirk that favoured 1+16+16 in stage 25 would carry over (stage 20: about 40% of a LingBot session's scatter is the scene, noise share 0.59).
+
+**Why 1+16+16** (`figures/rq3_lingbot33_held/kept.csv`, and the same simulation over windows on the new seeds): the coverage ratio to 1+2+30 over 38-60 is 1.000 up to window 8, 1.001 at 12, 1.006 at 14, **1.016 at 16**, 1.032 at 18, 1.06 at 20, 1.10 at 22,
+1.18 at 24. 16 is the last window within ~1.5% (a looser threshold would admit 18 at 3%).
+
+**A fourth arm (added): 1+2+30 with ties to the oldest** (`coverage gap` without `per_scene`: when gaps tie, the oldest goes, as in Matrix-Game stages 6-7). It is the same smallest-gap rule as 1+2+30, so its coverage is 1+2+30's **exactly**
+(1.000), but it evicts every other chunk from the oldest end and never a recent one while an older tie exists: its recent run is **17.0 chunks on average over 38-60**, as 1+16+16's (17.0), against 1+2+30's 4.8. It needs no window parameter.
+If stage 25's post-hoc reason holds, it should do as well as 1+16+16; if a fixed 16-chunk window is what matters, it shouldn't. It's deterministic: one schedule for all scenes. Cost: +4.8 B200-h a batch.
+
+**Arms and kept sets** (simulated, 80 sessions = both batches' seeds; coverage = mean over past chunks of the distance to the nearest kept one, ratio to 1+2+30):
+
+| arm | role | coverage 38-60 (ratio) | recent run 38-60 / 34-47 / 48-60 | kept chunks shared with 1+2+30 / 1+16+16 | distinct kept sets at 60 |
+|---|---|---|---|---|---|
+| **1+16+16** | the candidate | 0.319 (1.016) | 17.0 / 18.8 / 16.4 | 23.4 / 33 | 80 of 80 |
+| **1+2+30** | the rule of stages 20-25 (random ties) | 0.314 (1) | 4.8 / 8.0 / 3.5 | 33 / 23.4 | 80 |
+| **1+2+30 oldest-tie** | same rule, ties to the oldest | 0.314 (1.000) | 17.0 / 25.5 / 12.0 | 23.5 / 25.1 | 1 |
+| **`sink_window` 1+32** | recency | 1.571 (5.01) | 32 | 23.2 / 25.4 | 1 |
+
+The batch-1 seeds alone give the same values to ±0.1 (stage 25's seeds: 1+16+16 1.015, recent run 16.9 vs 4.7).
+
+**Two sessions per scene, in two batches, with a futility look.** One session per scene isn't enough: at stage 25's session SD of H (0.072), 40 sessions find H = -0.02 only 40% of the time and -0.03 73%. Batch 2 adds a second new session per
+scene (seed + 80, 81-120, with its own `full`), and the decision unit becomes the **scene** (the mean of its two sessions), 40 units, so the CI still covers scenes. Batch 2 costs as much as batch 1, so it runs only if batch 1 leaves the question
+open: **after batch 1, stop if both H and T have mean ≥ 0 over W** (neither alternative to 1+2+30 is even nominally closer); otherwise run batch 2. No efficacy stop, so the look spends no α (a binding futility stop can only lower it). Batch 2's
+seeds are added to both configs only when the interim says continue (`tests/test_config.py` pins the batch-1 maps now).
+
+**Power** (`power.csv`, `mde.csv`, `sd.csv`; simulated, 20000 draws). Session SDs from stage 25 over W (40 sessions): D1 0.071, H 0.072, R (1+16+16 - `sink_window`) 0.051; T has no precedent, H's is used. How much of a session's scatter averages
+out over two sessions depends on the noise share: stage 20's D1 at 17 gave 0.59; Matrix-Game's stage 16 gave 0.20-0.33 against `sink_window` and 0.56-1.00 between splits. Shown with the true sign at the final (not stopped), noise share 0.6 / 0.9:
+
+| row | session SD | true -0.01 | -0.015 | -0.02 | -0.03 | 80% at | 40 sessions only: -0.02 / -0.03 | P(stop), true 0 / -0.01 / -0.02 | P(`equivalent`), true 0 / -0.01 |
+|---|---|---|---|---|---|---|---|---|---|
+| H, T | 0.072 | 0.17 / 0.21 | 0.33 / 0.41 | 0.53 / 0.63 | 0.87 / 0.93 | 0.027 / 0.024 | 0.40 / 0.73 | 0.50 / 0.19 / 0.04 (one row; both: ~0.33 at 0) | 0.60 / 0.46 (share 0.6), 0.66 / 0.56 (0.9) |
+| R | 0.051 | 0.30 / 0.37 | 0.58 / 0.68 | 0.82 / 0.90 | 0.99 / 1.00 | 0.019 / 0.017 | 0.68 / 0.95 | - | - |
+| D1 | 0.071 | 0.17 / 0.21 | 0.34 / 0.42 | 0.55 / 0.65 | 0.88 / 0.94 | 0.027 / 0.024 | 0.41 / 0.74 | - | - |
+
+P(`equivalent`) counts a stopped stage read on its 40 sessions. What it means: stage 25's H (-0.023), if true, is found 60-70% of the time; a true H of -0.01 isn't found (≤ 0.21) but reads `equivalent` about half the time, which would itself
+answer the question ("the window at no coverage cost buys less than 0.03"). If stage 25's H was mostly selection, the likely outcome is `equivalent` or "not told apart". A third session per scene would add 0.07-0.14 of power at -0.02 for ~29 B200-h more; not proposed.
+
+**Runs.** Batch 1 (201 runs, clean): `rq3_lingbot61_held` (`full`, `host_kv` G = 28, `--mem=256G`; 40 sessions + 1 regression: `full` rq2_loop_5 seed 1, which must equal `rq3_lingbot61`'s 61 of 61); `rq3_lingbot33_held` (plain `lingbot`: 1+16+16,
+1+2+30, 1+2+30 oldest-tie, `sink_window` 1+32 on the same 40 sessions, 160 runs). `full` and arms run in separate processes (`full` shards: 4 x 10, ~2.2 h each; arm shards: 8 x 20, ~2.4 h each; `--fail-on-oom`), each shard first running
+`tests/test_lingbot_stream.py` (`full`) / `tests/test_lingbot_evict.py` (arms; now with the oldest-tie kept sets at 33). Arms don't need their `full` until scoring. Batch 2, if run: the same with seeds + 80 (200 runs, no regression).
+Stage 20-25 runs, CSVs and figure sets stay as they are (scoring writes only the two new roots' `eval.json`).
+
+**Scoring.** `evaluate.py runs/rq3_lingbot33_held --scorers fidelity --ref-policy lingbot=full --ref-root runs/rq3_lingbot61_held` (same session); and, new, **the exact cross-seed distance**: `evaluate.py runs/rq3_lingbot61_held --scorers
+fidelity --ref-policy lingbot=full --ref-root runs/rq3_lingbot61 --ref-seed-offset -40` (each new `full` against stage 23's `full` of the same scene; `--ref-seed-offset` is new in `scripts/evaluate.py`). Every LingBot stage so far had only a
+truncated stand-in for it (stage 23's 0.627-0.629 over 38-60); this replaces it for the `(no room)` check.
+
+**Cost** (estimate; the timing job below measures it). Stage 23's `full`: 677 s of chunks a session, ~80 s outside them, so ~760 s a run; stage 25's arm at 33: ~432 s start to DONE. Batch 1: 41 x 760 s (8.7 h) + 160 x 432 s (19.2 h) + 13 loads and tests
+(~0.8 h) + scoring (~0.3 h) = **~29 B200-h**. Batch 2: **~29 B200-h** more. Cheaper variants, not proposed: without the oldest-tie arm, 24 h a batch (no T); batch 1 only, 29 h (the 40-session column above).
+
+**Timing job** (before the sweep; its runs are part of the sweep, not scored or looked at beyond the gates): in one job with `--mem=256G`, `test_lingbot_stream.py` and `test_lingbot_evict.py`; one process runs the `full` regression and
+rq2_loop_5's new `full` (seed 41); a second process runs rq2_loop_5's 1+2+30 oldest-tie (seed 41), the arm never run before. Pass: tests pass; regression 61 of 61 byte-identical to `rq3_lingbot61`; the arm's chunks 0-33 byte-identical
+to the new `full`'s; its traced kept sets = simulated; no OOM; every session starts at ≤ 43.5 GiB; the arm's peak ≥ 8 GiB below the GPU's memory.
+
+**Decision rule (fixed before submitting).** One decision window, **W = 38-60** (as stages 23-25; stage 25's shape over time, D3 larger at 34-47 than 48-60, is not used to pick a window). Per session the mean LPIPS of the chunk's last frame
+to the same-seed `full`; per scene the mean of its sessions (final) or its one batch-1 session (if stopped); t CI over the 40 scenes. Reading per row as stage 21 (p < 0.05: `shown`, its sign; else CI inside ±0.03: `equivalent`; else
+|mean| ≥ 0.02 and ≥ 80% of the scenes on its side: `same direction, not shown`; else `no difference shown`). **Each decision row alone** (no family adjustment: each answers its own question; the candidate claim needs two rows, an
+intersection-union test, which needs none):
+- **D1 = 1+2+30 - `sink_window` 1+32** (stage 25's rule row, replicated). `rule_verdict`: shown < 0 -> "the spread rule beats sink_window at 33"; shown > 0 -> "recency wins at 33"; equivalent -> "no gain at 33"; else "not told apart".
+- **H = 1+16+16 - 1+2+30** and **R = 1+16+16 - `sink_window` 1+32**. `window_verdict`, first match: H shown > 0 -> "1+2+30 beats 1+16+16: the long window costs at 33"; R shown > 0 -> "sink_window beats 1+16+16"; **H and R both shown < 0 ->
+  "the longest window at no coverage cost beats 1+2+30 and sink_window at 33"**; H shown < 0 alone -> "1+16+16 beats 1+2+30; against sink_window not shown"; else H's reading ("equivalent to 1+2+30 (within ±0.03)" or "not told apart") with R's
+  ("; 1+16+16 beats sink_window", "; equivalent to sink_window", "; against sink_window not shown").
+- **T = 1+2+30 oldest-tie - 1+2+30**. `tie_verdict`: shown < 0 -> "ties to the oldest beat random ties: 1+2+30's recent evictions cost"; shown > 0 -> "random ties beat ties to the oldest"; equivalent -> "the tie-break doesn't matter at 33
+  (within ±0.03)"; else "not told apart".
+- **Interim** (`interim.csv`): batch 1's H and T over W; both means ≥ 0 -> stop, and the three verdicts are read on batch 1 with "(stopped at 40)"; otherwise "interim: continue to batch 2" and no verdict until batch 2 is scored.
+- `(no room)` on a non-shown reading if the loops' 1+2+30 level over W is ≥ 0.9 of the loops' exact cross-seed distance (`ceiling.csv`). `(path-dependent)`: a decision row shown in opposite directions on the loops and the out-and-back
+  scenes. A `shown` below 0.02 is written as such.
+- **Gates** (`checks.csv`, any failure: no verdict), for the batches run: all `full` runs complete with 61 chunks, no OOM; the regression `full` 61 of 61 keyframes byte-identical to `rq3_lingbot61`'s; `full` attends to every past chunk and
+  has K/V in host memory from chunk 28; every session (`full` and arms) starts at ≤ 43.5 GiB allocated; all arm runs complete with 61 chunks, no OOM; **chunks 0-33 of every arm byte-identical to its session's new `full`** (5440 keyframes a
+  batch), LPIPS 0 at chunks ≤ 33 and > 0 at 34; traced kept sets = simulated; no arm K/V in host memory; every arm's peak ≥ 8 GiB below the GPU's memory; every scene has all four arms in W; `test_lingbot_stream.py` /
+  `test_lingbot_evict.py` pass in every shard (logs); stage 20-25 CSVs and figure sets unchanged (`git status`).
+- **Reported, not part of the rule:** 34-60, 34-53, 34-47, 48-60, 38-48, 49-60; loops and out-and-back; each batch alone; 1+2+30 oldest-tie - 1+16+16 and - `sink_window`; D1, H, R with stage 25's sessions added (`with_stage25`, three
+  sessions a scene; descriptive, since stage 25 suggested H); levels; the exact cross-seed distance; cost.
+
+**Prediction (mine, before the runs).** I expect stage 25's H to shrink on new sessions: it was selected, Matrix-Game went the other way at 33 (1+16+16 +0.028 on the loops, 20/20), and LingBot's equal-coverage splits at 17 were ±0.01.
+- **H -0.010** (-0.030 to +0.010); shown < 0 25%, `equivalent` 40%. **T -0.010** (-0.030 to +0.010), about H's (the two keep the same mean recent run; T's arm has more recent chunks early, fewer late); shown < 0 20%, `equivalent` 40%.
+- **R -0.035** (-0.055 to -0.015), shown < 0 90%. **D1 -0.025** (-0.050 to 0.000), shown < 0 55%.
+- Interim stop 15%. `window_verdict`: "beats 1+2+30 and sink_window" 25%; "equivalent to 1+2+30; beats sink_window" 30%; "not told apart; beats sink_window" 25%; stopped at 40 12%; else 8%. `tie_verdict`: shown < 0 20%, `equivalent` 35%,
+  not told apart 40%, shown > 0 5%. `rule_verdict`: "beats sink_window at 33" 55%, "not told apart" 35%, else 10%.
+- Levels over W: `sink_window` 0.41, 1+2+30 0.385, 1+16+16 and oldest-tie 0.375. Exact cross-seed distance over W (loops) 0.64 (0.61-0.68), a little above the stand-ins; `(no room)` doesn't apply. Session SDs: rows with 1+2+30 0.06-0.075,
+  R 0.05.
+
+Caveats: the scenes are stage 25's (only seeds, tie-breaks and references are new); one budget; 61 chunks are 1.85 times the cache (27 evictions at most); fidelity to the same-seed `full`, not quality; commanded cameras; the oldest-tie arm is
+one schedule for all scenes.

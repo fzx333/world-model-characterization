@@ -164,6 +164,11 @@ figures:
     runs: runs/rq3_lingbot33     # the reference runs (rq3_lingbot61, rq2_sweep) aren't fingerprinted: --force
     out: figures/rq3_lingbot33
 
+  - name: rq3_lingbot33_held
+    script: rq3_lingbot33_held   # phase B stage 26: LingBot at 33 on held-out sessions with new `full`s; pre-run: kept, sd, power, mde only
+    runs: runs/rq3_lingbot33_held   # the `full` root (rq3_lingbot61_held) and stage 23/25 runs aren't fingerprinted: --force
+    out: figures/rq3_lingbot33_held
+
   - name: cam_bias
     script: camera_bias          # turn gain by direction, original vs mirrored image
     runs: runs/cam_bias

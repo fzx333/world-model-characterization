@@ -9,7 +9,7 @@
 Scorers: `revisit` (LPIPS per revisit pair, its phase-matched same-gap control pairs, and frame change between
 consecutive chunk-end frames; GPU helps), `camera` (generated camera rotation
 from the video, rotation-only workloads; CPU), `wbench`, `fidelity` (LPIPS / PSNR per chunk to the same session under a reference
-policy: `--ref-root`, `--ref-policy model=tag`, `--ref-seed`; RQ3 phase B, `wmh/eval/fidelity.py`).
+policy: `--ref-root`, `--ref-policy model=tag`, `--ref-seed` or `--ref-seed-offset`; RQ3 phase B, `wmh/eval/fidelity.py`).
 
 Scores already in eval.json are kept, so a scorer can be added later without recomputing
 the others; --force recomputes only the scorers selected with --scorers.
@@ -33,7 +33,8 @@ RESULT_KEYS = {"revisit": ("revisit_lpips", "revisit_control", "frame_change"), 
 
 
 def evaluate(run: Path, scorers: list[str], done: dict, ref: dict | None = None) -> dict:
-    """`ref` (fidelity): {"root": Path, "policy": {model: policy tag}, "seed": int | None}."""
+    """`ref` (fidelity): {"root": Path, "policy": {model: policy tag}, "seed": int | None, "seed_offset": int | None}; the
+    reference seed is `seed` if given, else the run's own seed plus `seed_offset` (default 0)."""
     cfg = load_yaml(run / "config.yaml")
     workload = Workload.load(workload_path(cfg["workload"]["name"]))
     result = dict(done)
@@ -52,8 +53,11 @@ def evaluate(run: Path, scorers: list[str], done: dict, ref: dict | None = None)
                                          cmd_poses=workload.poses)
     if "fidelity" in scorers and ref:
         from wmh.eval.fidelity import ref_key, reference_run, score_run
+        ref_seed = ref.get("seed")
+        if ref_seed is None and ref.get("seed_offset"):
+            ref_seed = cfg["seed"] + ref["seed_offset"]
         ref_run = reference_run(run, cfg["model"]["name"], cfg["workload"]["name"], cfg["seed"], ref["root"],
-                                ref["policy"], ref.get("seed"))
+                                ref["policy"], ref_seed)
         if ref_run is not None and ref_key(ref_run) not in result.get("fidelity", {}):
             result["fidelity"] = {**result.get("fidelity", {}), ref_key(ref_run): score_run(run, ref_run)}
     return result
@@ -86,11 +90,15 @@ def main() -> None:
     ap.add_argument("--ref-policy", action="append", default=[], metavar="MODEL=TAG",
                     help="fidelity: reference policy tag per model (default: wmh.eval.fidelity.REF_POLICY)")
     ap.add_argument("--ref-seed", type=int, default=None, help="fidelity: reference seed (default: the run's own)")
+    ap.add_argument("--ref-seed-offset", type=int, default=None,
+                    help="fidelity: reference seed = the run's own + this (per-scene seeds, e.g. another session of the same scene)")
     ap.add_argument("--include-instrumented", action="store_true",
                     help="also score instrumented runs (e.g. fidelity of a capture replay to its clean twin)")
     args = ap.parse_args()
     from wmh.eval.fidelity import REF_POLICY
-    ref = {"root": args.ref_root, "seed": args.ref_seed,
+    if args.ref_seed is not None and args.ref_seed_offset is not None:
+        ap.error("--ref-seed and --ref-seed-offset are exclusive")
+    ref = {"root": args.ref_root, "seed": args.ref_seed, "seed_offset": args.ref_seed_offset,
            "policy": {**REF_POLICY, **dict(p.split("=", 1) for p in args.ref_policy)}}
 
     # Instrumented runs share outputs with their clean twin; only score clean ones.

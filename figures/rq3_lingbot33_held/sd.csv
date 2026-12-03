@@ -1,0 +1,6 @@
+source,stands_for,sessions,diff_mean,sd,noise_share
+"stage 25, 1+2+30 - sink_window 1+32, 38-60",D1,40,-0.0227,0.0709,
+"stage 25, 1+16+16 - 1+2+30, 38-60",H,40,-0.0228,0.0722,
+"stage 25, 1+16+16 - sink_window 1+32, 38-60",R,40,-0.0454,0.0508,
+"stage 25, 1+28+4 - 1+2+30, 38-60",T (proxy: a split against 1+2+30),40,0.0001,0.0711,
+"stage 20, 1+2+14 - sink_window 1+16, 18-37, own vs seed 0",noise share,20,-0.0864,0.0770,0.5933
