@@ -4683,7 +4683,7 @@ Reported windows and paths (not part of the rule):
 
 ## Phase B stage 26: the longest recent window at no coverage cost, LingBot at 33 on held-out sessions (B200, 2026-12-02)
 
-Everything from here to **Ran** is written and committed before any stage 26 run is submitted.
+Everything from here to **Ran** was written and committed before the sweep was submitted (e7234a8 before any run; the timing job's results and cost in the next commit).
 
 **Question.** Stage 25 left a candidate rule untested: **keep the longest recent window whose spread slots still reach every other evicted chunk** (1+16+16 at 33 within 61 chunks). There 1+16+16 was the nominally closest arm (1+16+16 - 1+2+30
 -0.023, p 0.053; - `sink_window` 33 -0.045, 33/40), but it was singled out after looking, so those numbers lean in its favour. **On sessions it wasn't picked on, does 1+16+16 beat both 1+2+30 and `sink_window` 33?** And, since stage 25's
@@ -4737,12 +4737,17 @@ Stage 20-25 runs, CSVs and figure sets stay as they are (scoring writes only the
 fidelity --ref-policy lingbot=full --ref-root runs/rq3_lingbot61 --ref-seed-offset -40` (each new `full` against stage 23's `full` of the same scene; `--ref-seed-offset` is new in `scripts/evaluate.py`). Every LingBot stage so far had only a
 truncated stand-in for it (stage 23's 0.627-0.629 over 38-60); this replaces it for the `(no room)` check.
 
-**Cost** (estimate; the timing job below measures it). Stage 23's `full`: 677 s of chunks a session, ~80 s outside them, so ~760 s a run; stage 25's arm at 33: ~432 s start to DONE. Batch 1: 41 x 760 s (8.7 h) + 160 x 432 s (19.2 h) + 13 loads and tests
-(~0.8 h) + scoring (~0.3 h) = **~29 B200-h**. Batch 2: **~29 B200-h** more. Cheaper variants, not proposed: without the oldest-tie arm, 24 h a batch (no T); batch 1 only, 29 h (the 40-session column above).
+**Cost.** Measured in the timing job (below): a new `full` takes **730-741 s from start to DONE** (669-699 s of chunks; stage 23: 677), an arm at 33 **436 s** (399.6 s of chunks; stage 25: 400-401). Batch 1, the 198 runs left: 39 x 740 s
+(8.0 h) + 159 x 436 s (19.3 h) + 12 loads and tests (~0.7 h) + scoring (~0.3 h) + the timing job (0.62 h) = **~28.9 B200-h**. Batch 2: **~28.6 B200-h** more. Cheaper variants, not proposed: without the oldest-tie arm, ~24 h a batch (no T); batch 1
+only, ~29 h (the 40-session column above).
 
 **Timing job** (before the sweep; its runs are part of the sweep, not scored or looked at beyond the gates): in one job with `--mem=256G`, `test_lingbot_stream.py` and `test_lingbot_evict.py`; one process runs the `full` regression and
 rq2_loop_5's new `full` (seed 41); a second process runs rq2_loop_5's 1+2+30 oldest-tie (seed 41), the arm never run before. Pass: tests pass; regression 61 of 61 byte-identical to `rq3_lingbot61`; the arm's chunks 0-33 byte-identical
 to the new `full`'s; its traced kept sets = simulated; no OOM; every session starts at ≤ 43.5 GiB; the arm's peak ≥ 8 GiB below the GPU's memory.
+
+**Timing job** (23816565, 2026-12-02 21:48-22:25, 0.62 B200-h, udc-ba11-27, commit e7234a8, clean tree). **All pass:** `test_lingbot_stream.py` and `test_lingbot_evict.py` 12 passed (with the oldest-tie kept sets at 33); the `full` regression **61 of 61 keyframes
+byte-identical to `rq3_lingbot61`'s**; the oldest-tie arm's chunks 0-33 **34 of 34 byte-identical to the new `full`'s** (seed 41); its traced kept sets = simulated, 61 of 61; no OOM. Memory: every session starts at 42.42 GiB; `full` peaks
+at 146.0 GiB (32.3 GiB headroom) with 113.9 GiB of host K/V and attends to every past chunk, with host K/V from chunk 28; the arm peaks at 161.2 GiB (**17.2 GiB headroom**; reserved 173.3) with no host K/V. These 3 runs are part of the sweep.
 
 **Decision rule (fixed before submitting).** One decision window, **W = 38-60** (as stages 23-25; stage 25's shape over time, D3 larger at 34-47 than 48-60, is not used to pick a window). Per session the mean LPIPS of the chunk's last frame
 to the same-seed `full`; per scene the mean of its sessions (final) or its one batch-1 session (if stopped); t CI over the 40 scenes. Reading per row as stage 21 (p < 0.05: `shown`, its sign; else CI inside ±0.03: `equivalent`; else

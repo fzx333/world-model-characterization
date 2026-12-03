@@ -413,7 +413,7 @@ Results so far (all three models, B200):
 
 In progress:
 - RQ3 phase B stage 26, LingBot at 33 on held-out sessions (new seeds, new 61-chunk `full`s): 1+16+16 (the longest window at no coverage cost) vs 1+2+30 and `sink_window` 33, plus 1+2+30 with ties to the oldest
-  (same coverage, 1+16+16's recent run, no window parameter); two sessions a scene in two batches with a futility look; pre-run plan and rule committed, batch 1 ~29 B200-h
+  (same coverage, 1+16+16's recent run, no window parameter); two sessions a scene in two batches with a futility look; plan and rule committed, timing job gates pass (`full` 740 s a run, arm 436 s), batch 1 (~29 B200-h) submitted
   ([rq3](results/rq3.md#phase-b-stage-26-the-longest-recent-window-at-no-coverage-cost-lingbot-at-33-on-held-out-sessions-b200-2026-12-02), `figures/rq3_lingbot33_held/`)
 - H100 (CS cluster): upstream demo + parity test queued as of 2026-10-21, not yet run there.
 
