@@ -1,0 +1,7 @@
+budget,window,chunks,contrast,diff_mean,ci_lo,ci_hi
+9,38-60,L,1+2+6 - sink_window 1+8,-0.0227,-0.0340,-0.0114
+9,first 20 after eviction,E,1+2+6 - sink_window 1+8,-0.0780,-0.0929,-0.0630
+17,38-60,38-60,1+2+14 - sink_window 1+16,-0.0573,-0.0772,-0.0374
+17,first 20 after eviction,18-37,1+2+14 - sink_window 1+16,-0.0781,-0.1028,-0.0534
+33,38-60,38-60,1+2+30 - sink_window 1+32,-0.0227,-0.0453,0.0000
+33,first 20 after eviction,34-53,1+2+30 - sink_window 1+32,-0.0166,-0.0366,0.0034

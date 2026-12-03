@@ -406,16 +406,18 @@ Results so far (all three models, B200):
 - RQ3 phase B stage 24, LingBot at 9, 40 own-seed sessions against stage 23's 61-chunk `full` (162 runs, 11.8 B200-h): **the spread rule beats `sink_window` 9, early and late** (1+2+6 - `sink_window` -0.078 [-0.093, -0.063] over chunks 10-29,
   -0.023 [-0.034, -0.011] over 38-60, near the cross-seed ceiling) and **the recent window matters, already at 4** (1+4+4 - 1+2+6 +0.031 early, +0.013 late; 1+6+2 +0.056 / +0.017). All 19 gates pass. 1+2+6 is the closest split tested
   ([rq3](results/rq3.md#phase-b-stage-24-lingbot-at-9-126--144--162-vs-sink_window-18-b200-2026-12-01), `figures/rq3_lingbot9/`)
+- RQ3 phase B stage 25, LingBot at 33, 40 own-seed sessions against stage 23's 61-chunk `full` (162 runs, 20.6 B200-h): **not told apart** by the pre-set rule: 1+2+30 - `sink_window` 33 -0.023 [-0.045, +0.000] (p 0.050), and the window
+  question **not answered**: the positive control 1+28+4 (coverage 1.58x) is `equivalent` to 1+2+30 (+0.000), and 1+16+16 (equal coverage) -0.023, not shown. All gates pass. Reported only: 1+16+16 is the one arm clearly closer than `sink_window`
+  (-0.045, 33/40); 1+2+30 is the noisy arm (SD 0.071) and, post hoc, evicts recent chunks when gaps tie. The "1+2+k" recommendation doesn't carry to 33 as stated
+  ([rq3](results/rq3.md#phase-b-stage-25-lingbot-at-33-1230--11616--1284-vs-sink_window-132-b200-2026-12-02), `figures/rq3_lingbot33/`)
 
 In progress:
-- RQ3 phase B stage 25, LingBot at budget 33 (1+2+30 / 1+16+16 / 1+28+4 vs `sink_window` 1+32, 40 own-seed sessions, 61 chunks, against stage 23's `full`): at 33 only 27 chunks evict, so 1+16+16 has 1+2+30's coverage (1.015x) with an 8x window, which separates window from coverage; rule, gates and predictions fixed; timing job passes (400 s of chunks an arm, 17 GiB memory headroom, regression and chunks 0-33 byte-identical), cost ~20.2 B200-h
-  ([rq3](results/rq3.md#phase-b-stage-25-lingbot-at-33-1230--11616--1284-vs-sink_window-132-b200-pre-run-2026-12-02))
 - H100 (CS cluster): upstream demo + parity test queued as of 2026-10-21, not yet run there.
 
 TODO (stubs raise `NotImplementedError`):
-- RQ3 phase B, next ([candidates](results/rq3.md#phase-b-stage-23-lingbot-at-17-past-chunk-37-1214--188--1124-vs-sink_window-17-b200-2026-11-30)):
+- RQ3 phase B, next ([candidates](results/rq3.md#phase-b-stage-25-lingbot-at-33-1230--11616--1284-vs-sink_window-132-b200-2026-12-02)):
   ~~a second seed at 9~~ (stage 16; a 3rd / 4th seed would size only 1+2+6 vs 1+4+4); ~~the window at 33~~ (stage 17); ~~a fidelity
-  model over every phase B cell~~ (stage 18); ~~the blind test of its predictions, 1+2+22 vs 1+8+16 at 25~~ (stage 19; more seeds there would size the seed effect); a path that never revisits (needs new `full` references); per-scene draws at budget 9 readmit (the stage 8 R3 baseline at 9 is still shared schedules); ~~LingBot at budget 17~~ (stage 20); ~~a LingBot `full` reference past chunk 37~~ (stages 22-23); ~~the window / k split on LingBot~~ (stages 21, 23); ~~LingBot at 9~~ (stage 24); LingBot at 33 (stage 25, in progress); quality metrics for the recommended rule. Pre-/post-run tools: `scripts/rq3/`
+  model over every phase B cell~~ (stage 18); ~~the blind test of its predictions, 1+2+22 vs 1+8+16 at 25~~ (stage 19; more seeds there would size the seed effect); a path that never revisits (needs new `full` references); per-scene draws at budget 9 readmit (the stage 8 R3 baseline at 9 is still shared schedules); ~~LingBot at budget 17~~ (stage 20); ~~a LingBot `full` reference past chunk 37~~ (stages 22-23); ~~the window / k split on LingBot~~ (stages 21, 23); ~~LingBot at 9~~ (stage 24); ~~LingBot at 33~~ (stage 25: not told apart; candidate next: the longest window at no coverage cost, 1+16+16 at 33, on new sessions); quality metrics for the recommended rule. Pre-/post-run tools: `scripts/rq3/`
 - Third-person (orbit) camera paths for WBench cases
 - `eval/wbench_metrics.py` (WBench needs SAM2 / MegaSAM / Depth-Anything weights and a VLM API
   key for some metrics; decide which consistency metrics we need before wiring them)

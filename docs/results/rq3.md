@@ -4523,9 +4523,9 @@ Reported windows and paths (not part of the rule):
 - Caveats: one seed per scene; fidelity to the same-seed `full`, not quality; 61 chunks are 6.7 times the cache; commanded cameras; L's cross-seed distance is a truncated stand-in; the windows aren't separated from how the k slots are spread.
 - Next candidates: (a) LingBot at 33 (the references exist; `sink_window` 1+32 already ran 61 chunks on the GPU in rq2_sweep; time a spread arm first); (b) quality metrics for the recommended rule on both models; (c) a test of the cuDNN hypothesis behind the near-OOM pitfall.
 
-## Phase B stage 25: LingBot at 33, 1+2+30 / 1+16+16 / 1+28+4 vs `sink_window` 1+32 (B200, pre-run, 2026-12-02)
+## Phase B stage 25: LingBot at 33, 1+2+30 / 1+16+16 / 1+28+4 vs `sink_window` 1+32 (B200, 2026-12-02)
 
-Everything from here to **Ran** is written and committed before the sweep is submitted.
+Everything from here to **Ran** was written and committed before the sweep was submitted (9ec2f15, a8f0703); only the title has changed since.
 
 **Question.** Does the spread rule beat `sink_window` at 33 (1+32) too, and **does a long recent window cost when coverage is equal?** Stages 23-24 found that a longer window costs a share of the rule's gain that tracks the coverage ratio
 (1.31x: 36-40%, 1.99x: 71-73%), but there a longer window *is* worse coverage at a fixed budget, so the two weren't separated (the caveat of both stages). At 33 within 61 chunks they come apart by construction. Same 40 scenes and own seeds
@@ -4605,3 +4605,78 @@ So a D1 of -0.05 or more is found at any of these SDs; D2 at +0.035 with 0.78-0.
 
 Caveats: 61 chunks are 1.85 times the cache, so only 27 chunks evict (the reason coverage can be held equal, and the limit of what 33 can show: Matrix-Game's return leg at 141-240 was where its splits differed most); one seed per scene; fidelity to
 the same-seed `full`, not quality; commanded cameras; the cross-seed distance over W is a truncated stand-in; "equal coverage" is equal distance to the kept set, not the same chunks (1+16+16 shares 24 of 33 with 1+2+30).
+
+**Ran.** Jobs 23790356-63 (8 shards, 2.39-2.53 h each, 2026-12-02 14:40-18:49, `--fail-on-oom`, clean commit a8f0703; the timing job's 3 runs at clean 9ec2f15), scoring 23790364 (9 min, `afterok`). All 8 shards exited 0, no OOM (162 of 162 runs
+`complete` with 61 chunks); `test_lingbot_evict.py` passed (2 passed) in all 8. 160 runs scored against `rq3_lingbot61`'s `full`; the 2 seed-0 regression runs have no reference there and are checked against rq2_sweep by keyframe. **20.6 B200-h** with the
+timing job and scoring (estimate 20.2).
+
+**Gates: all pass**, read before any outcome: the 20 rows of `checks.csv`, plus `test_lingbot_evict.py` in every shard (logs) and `git status` (only new files in `figures/rq3_lingbot33/`; its pre-run CSVs and the stage 20-24 sets unchanged).
+- 162 of 162 runs complete with 61 chunks; **chunks 0-33 of every arm byte-identical to `rq3_lingbot61`'s `full`** (5440 of 5440 keyframes); LPIPS 0 at chunks ≤ 33 and > 0 at chunk 34 in all 160 sessions.
+- Traced kept sets = simulated (4 arms x 40 sessions); no arm chunk with K/V in host memory (9882 checked); the 2 seed-0 `sink_window` 33 sessions 122 of 122 keyframes byte-identical to rq2_sweep's; all 40 sessions have all four arms in W.
+- Memory: every run peaks at 161.7 GiB allocated (16.6 GiB below the GPU's 178.3; reserved up to 177.4, as in rq2_sweep) and every session starts at ≤ 43.5 GiB (no leak).
+
+**Results** (`figures/rq3_lingbot33/`; LPIPS to the same-seed 61-chunk `full`, per session the mean over the window, t 95% CI, 40 own-seed sessions).
+
+| arm | 1+2+30 | 1+16+16 | 1+28+4 | `sink_window` 1+32 |
+|---|---|---|---|---|
+| W (38-60), 40 sessions | 0.390 | 0.367 | 0.390 | 0.412 |
+| W, loops / out-and-back | 0.380 / 0.399 | 0.349 / 0.384 | 0.390 / 0.389 | 0.402 / 0.422 |
+| 34-53, 40 sessions | 0.307 | 0.279 | 0.299 | 0.323 |
+
+| row | window | contrast | first closer | SD | p (Holm) | reading |
+|---|---|---|---|---|---|---|
+| **D1: 1+2+30 - `sink_window` 33** (decides) | W | **-0.023 [-0.045, +0.000]** | 23/40 | 0.071 | 0.050 (alone) | no difference shown |
+| **D2: 1+28+4 - 1+2+30** (decides) | W | **+0.000 [-0.023, +0.023]** | 19/40 | 0.071 | 0.99 (0.99) | equivalent |
+| **D3: 1+16+16 - 1+2+30** (decides) | W | **-0.023 [-0.046, +0.000]** | 28/40 | 0.072 | 0.053 (0.106) | no difference shown |
+| 1+28+4 - 1+16+16 | W | +0.023 [+0.005, +0.041] | 12/40 | 0.055 | 0.013 unadjusted | shown > 0, reported only |
+| 1+16+16 - `sink_window` 33 | W | -0.045 [-0.062, -0.029] | 33/40 | 0.051 | < 0.0001 unadjusted | shown < 0, reported only |
+| 1+28+4 - `sink_window` 33 | W | -0.023 [-0.036, -0.009] | 27/40 | 0.043 | 0.002 unadjusted | shown < 0, reported only |
+
+Reported windows and paths (not part of the rule):
+
+| | W loops | W out-and-back | 34-60 | 34-53 | 34-47 | 38-48 | 48-60 | 49-60 |
+|---|---|---|---|---|---|---|---|---|
+| D1 | -0.022 [-0.059, +0.016] | -0.024 [-0.053, +0.006] | -0.020 [-0.039, +0.001] | -0.017 [-0.037, +0.003] | -0.010 [-0.030, +0.010] | -0.015 [-0.040, +0.010] | -0.030 [-0.055, -0.005] | -0.030 [-0.055, -0.005] |
+| D2 | +0.010 [-0.027, +0.047] | -0.010 [-0.039, +0.020] | -0.001 [-0.021, +0.019] | -0.008 [-0.028, +0.012] | -0.015 [-0.032, +0.003] | -0.016 [-0.038, +0.007] | +0.014 [-0.012, +0.040] | +0.015 [-0.012, +0.041] |
+| D3 | -0.031 [-0.070, +0.008] | -0.015 [-0.043, +0.013] | -0.022 [-0.042, -0.002] | -0.028 [-0.049, -0.007] | -0.032 [-0.050, -0.013] | -0.037 [-0.062, -0.013] | -0.011 [-0.037, +0.015] | -0.010 [-0.035, +0.016] |
+| 1+16+16 - `sink_window` | -0.053 [-0.080, -0.025] | -0.038 [-0.058, -0.019] | -0.041 [-0.055, -0.027] | -0.044 [-0.059, -0.030] | -0.042 [-0.057, -0.027] | -0.052 [-0.071, -0.033] | -0.041 [-0.062, -0.019] | -0.039 [-0.061, -0.018] |
+
+**Decision** (`verdict.csv`): rule verdict **"not told apart"**; split verdict **"not told apart"**. No qualifier.
+- D1 is not shown (p 0.0504, the CI's upper end at +0.0000), not `equivalent` (its CI reaches -0.045), and only 23 of 40 sessions (58%) are closer with 1+2+30, below the 80% of `same direction, not shown`. In the split family the positive control failed: D2 is
+  `equivalent`, so no branch that reads D3 applies, and D3 (28 of 40, Holm p 0.106) is not shown either way. The rule, as fixed, says the spread rule is **not told apart** from `sink_window` at 33, and the window question is **not answered**.
+- `(no room)` doesn't apply: the loops' 1+2+30 over W is at 0.60-0.61 of the cross-seed distance (0.380 against the stand-ins' 0.627-0.629). `(path-dependent)` doesn't apply: no decision row is shown on either path.
+- Not planned: without the 3 most extreme sessions on each side, D1 -0.021, D3 -0.023, D2 0.000 (one side only: D1 -0.011 / -0.033, D3 -0.012 / -0.034). The nominal effects don't hinge on a few sessions; what is wide is the spread.
+- **1+2+30 is the noisy arm** (not planned). The three decision rows all contain it and have session SDs 0.071-0.072, above the 0.045-0.065 the power table assumed (at 0.071 a D1 is found at 80% only from ~0.036). The three reported rows without it have 0.043-0.055.
+  Per session D1, D2 and D3 correlate -0.82 / -0.75 / +0.70: in a session where 1+2+30 drifts far from `full`, all three move with it (e.g. rq2_loop_5: D1 +0.115, D2 -0.166, D3 -0.151; rq2_loop_33: -0.180 / +0.142 / +0.056).
+- **Over time** (per chunk, left panel of `lingbot33.png`; not planned). At chunks 38-41 1+2+30 is further from `full` than `sink_window` (D1 +0.007 to +0.010) and than both longer-window splits (D3 -0.034 to -0.045, D2 -0.028 to -0.031). From chunk 44 on it is ahead of `sink_window` by 0.02-0.04.
+  At 52-60 the splits fall into coverage order: D3 -0.006 to +0.005 (equal coverage, equal fidelity), D2 +0.012 to +0.023. In the reported windows D3 is shown < 0 over 34-47 and 38-48 (unadjusted, -0.032 / -0.037) but not over 48-60 (-0.011).
+- **A candidate reason** (simulated kept sets, not tested). At 33 at most 27 chunks are evicted, gaps tie almost everywhere, and the per-scene tie-breaks of the smallest-gap rule put 1+2+30's evictions anywhere past its 2-chunk window, including recent chunks. Its
+  youngest evicted chunk is 12 / 8 / 6 chunks old at chunks 35 / 38 / 44, and by chunk 60 it has evicted 6.5 of the 16 most recent. 1+16+16, 1+28+4 and `sink_window` never evict any of their last 16. At 9 and 17 1+2+k also evicted recent chunks and was the closest
+  split, but there those evictions bought better coverage than every longer window tested (1.07x for 1+4+12 at 17, 1.31-1.99x for the others); at 33, 1+16+16 has the same coverage without them. Per session, how many recent chunks 1+2+30 evicts varies little (1.0-2.0 of the last 8, mean over W) and doesn't predict D1, D2 or D3
+  (Spearman |r| ≤ 0.08), so this doesn't explain the session noise.
+- **The long-window arms** (reported only, unadjusted). 1+16+16 beats `sink_window` 33 by 0.045 [0.029, 0.062], 33 of 40 sessions, on both paths (-0.053 loops, -0.038 out-and-back) and in every reported window (-0.039 to -0.052): it is the only arm clearly
+  closer to `full` than recency at 33. 1+28+4 - 1+16+16 is +0.023 [+0.005, +0.041]: coverage at 1.58x gives up 50% of 1+16+16's gain over `sink_window` (the coverage model said 55%), but mostly on the loops (+0.041; out-and-back +0.005).
+- **Against stages 23-24** (`budgets.csv`, descriptive). D1 over the 20 chunks from the first eviction: -0.078 at 9, -0.078 at 17, **-0.017 at 33** (not shown); over 38-60: -0.023 / -0.057 / -0.023. `sink_window`'s coverage ratio to the rule is the same at 33 as at
+  9 (5.01x, 4.99x), so the ratio alone doesn't set the rule's gain; at 33 the absolute distances are ~5x smaller (1.57 against 8.58 past chunks over 38-60). Measured against 1+2+30, the coverage model fails at 33: it put 1+28+4 at 55% of D1 (observed 0%) and
+  1+16+16 at 2.5% (observed about -100%: D3 ≈ D1, 1+16+16 is about as far below 1+2+30 as 1+2+30 is below `sink_window`).
+- **Cost** (`cost.csv`): identical in all four arms: KV 117.4 GiB, peak 161.7 GiB, 400.3-401.4 s of chunks per session, 8.33-8.37 s median chunk over 38-60 (at 9: 34.5 GiB, 78.9 GiB, 3.52 s; at 17: 62.1 GiB, 106.5 GiB, 5.13 s).
+
+**Prediction check (mine, before the runs).**
+- D1 -0.065 (-0.10 to -0.03), shown < 0 at 90%: **wrong**, -0.023, outside the range and not shown. Over 34-53 "about -0.078, maybe smaller": **wrong**, -0.017.
+- Levels over W: `sink_window` 0.40 (0.33-0.48): **right**, 0.412. 1+2+30 0.34: **wrong**, 0.390 (level with 1+28+4). `(no room)` doesn't apply: **right** (0.60).
+- D2 +0.035 (+0.015 to +0.055), shown at 70%: **wrong**, +0.000, `equivalent`: the positive control failed. D3 +0.005 (-0.01 to +0.02), `equivalent` at 50%: **wrong**, -0.023 (1+16+16 nominally closer), not shown and not equivalent.
+- Split verdict: "not told apart" had **20%**; my most likely, "coverage, not the window" (30%), didn't happen.
+- Order over W: 1+2+30 ≈ 1+16+16 < 1+28+4 < `sink_window`: **wrong**; observed 1+16+16 (0.367) < 1+2+30 (0.390) = 1+28+4 (0.390) < `sink_window` (0.412).
+- Session SDs 0.045-0.065: **too low** for the rows with 1+2+30 (0.071-0.072), right for those without it (0.043-0.055).
+- What I missed: I carried 1+2+k's lead at 9 and 17 over to 33 as a fixed reference and checked only coverage (distance to the kept set), not where the evictions fall when gaps tie. The coverage model was fitted to splits whose evictions differed in coverage; at 33 that
+  isn't what separates the arms.
+
+**What it means / next.**
+- **RQ3 on LingBot at 33:** the pre-set rule doesn't show the smallest-gap rule (1+2+30) beating `sink_window` (D1 -0.023, p 0.050), and doesn't answer the window question (the positive control D2 is `equivalent`). At 9 and 17, 1+2+k was the closest split and beat
+  recency clearly; at 33 within 61 chunks it is not, and the nominal best arm is 1+16+16 (-0.045 against `sink_window`, reported only). So the "1+2+k" recommendation does not carry to a budget this large relative to the evicted history as stated.
+- A candidate rule, not tested: the **longest recent window that doesn't worsen coverage** (spread slots still reach every other evicted chunk). It is 1+2+k at 9 and 17 among the splits tested (every longer one cost coverage: 1.07x for 1+4+12 at 17, 1.31x or more otherwise; 1+3+k
+  wasn't simulated), and 1+16+16 at 33 within 61 chunks. Whether it beats 1+2+30 here is exactly D3, which wasn't shown (-0.023, p 0.053 unadjusted).
+- Caveats: one seed per scene; fidelity to the same-seed `full`, not quality; 61 chunks are 1.85 times the cache, so only 27 chunks evict; commanded cameras; W's cross-seed distance is a truncated stand-in; the eviction-recency explanation is
+  post hoc, from simulated kept sets, and doesn't explain the per-session noise.
+- Next candidates: (a) a pre-registered test of that candidate rule (1+16+16 at 33) against 1+2+30 and `sink_window` on new sessions: exact references exist only for these 40, so it needs new `full` runs (~704 s each with `host_kv`, ~8 B200-h for 40, plus ~14 B200-h of arms);
+  longer sessions at 33 (more evictions) would cost more again; (b) quality metrics for the recommended rule on both models; (c) a test of the cuDNN hypothesis behind the near-OOM pitfall.
