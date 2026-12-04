@@ -147,3 +147,20 @@ def test_fidelity_score_identical_frames(tmp_path):
         iio.imwrite(keyframe_path(b / "keyframes", c), img if c < 2 else 255 - img)
     out = score_run(a, b)
     assert out["lpips"]["0"] < 1e-6 and out["psnr"]["0"] == float("inf") and out["lpips"]["2"] > 0.1
+
+
+def test_select_runs_globs_and_session_shards(tmp_path):
+    for model, wl, pol, seed in [(m, w, p, s) for m in ("lingbot", "matrixgame") for w in ("a", "b", "c")
+                                 for p in ("full", "sw4") for s in (0, 1)] + [("lingbot", "a", "full", "x")]:
+        d = tmp_path / model / wl / pol / (f"clean-seed{seed}" if seed != "x" else "instrumented-seed0")
+        d.mkdir(parents=True)
+        (d / "DONE").touch()
+    assert len(ev.select_runs(tmp_path, [], None, False)) == 24
+    assert len(ev.select_runs(tmp_path, [], None, True)) == 25
+    sel = ev.select_runs(tmp_path, ["lingbot/*/sw4/*", "matrixgame/a/full/clean-seed0/"], None, False)
+    assert len(sel) == 7 and all(r.parent.name == "sw4" or r.parts[-4:-2] == ("matrixgame", "a") for r in sel)
+    shards = [ev.select_runs(tmp_path, [], f"{i}/5", False) for i in range(5)]
+    assert sorted(r for s in shards for r in s) == ev.select_runs(tmp_path, [], None, False)   # a partition
+    for s in shards:        # both arms of a session in the same shard
+        keys = {ev.session_key(r) for r in s}
+        assert len(s) == 2 * len(keys)

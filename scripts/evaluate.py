@@ -6,12 +6,16 @@
     python scripts/evaluate.py runs/rq2_sweep --scorers camera --jobs 28   # CPU, runs in parallel
     python scripts/evaluate.py runs/rq3_retention --scorers fidelity --ref-root runs/rq2_sweep
     python scripts/evaluate.py runs/rq3_lingbot33_held --scorers wbench          # in wm-wbench, on a GPU
+    python scripts/evaluate.py runs/rq2_sweep --scorers wbench --select 'lingbot/rq2_loop_*/sink_window-sink1-window4/*' --shard 0/4
 
 Scorers: `revisit` (LPIPS per revisit pair, its phase-matched same-gap control pairs, and frame change between
 consecutive chunk-end frames; GPU helps), `camera` (generated camera rotation
 from the video, rotation-only workloads; CPU), `wbench` (WBench tier-1 metrics per chunk, `wm-wbench` env, GPU;
 `--wbench-chunks`, `--wbench-stride`; `wmh/eval/wbench_metrics.py`), `fidelity` (LPIPS / PSNR per chunk to the same session under a reference
 policy: `--ref-root`, `--ref-policy model=tag`, `--ref-seed` or `--ref-seed-offset`; RQ3 phase B, `wmh/eval/fidelity.py`).
+
+`--select GLOB` (repeatable, relative to root) limits the runs; `--shard I/N` scores the I-th of N groups of sessions
+(model, workload, seed): all runs of one session land in the same shard, so paired rows never mix processes or GPUs.
 
 Scores already in eval.json are kept, so a scorer can be added later without recomputing
 the others; --force recomputes only the scorers selected with --scorers.
@@ -91,6 +95,26 @@ def parse_chunks(spec: str | None) -> set[int] | None:
     return set(range(int(a), int(b or a) + 1))
 
 
+def session_key(run: Path) -> tuple[str, str, str]:
+    """(model, workload, seed) of runs/<exp>/<model>/<workload>/<policy>/<mode>-seed<k>."""
+    return run.parent.parent.parent.name, run.parent.parent.name, run.name.rsplit("seed", 1)[-1]
+
+
+def select_runs(root: Path, globs: list[str], shard: str | None, include_instrumented: bool) -> list[Path]:
+    """Finished runs under `root` (matching any of `globs`), only the `shard` "I/N"-th group of sessions."""
+    if globs:
+        runs = sorted({m.parent for g in globs for m in root.glob(g.rstrip("/") + "/DONE")})
+    else:
+        runs = [m.parent for m in sorted(root.rglob("DONE"))]
+    runs = [r for r in runs if include_instrumented or not r.name.startswith("instrumented-")]
+    if shard:
+        i, n = (int(x) for x in shard.split("/"))
+        sessions = sorted({session_key(r) for r in runs})
+        mine = {k for j, k in enumerate(sessions) if j % n == i}
+        runs = [r for r in runs if session_key(r) in mine]
+    return runs
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("root", type=Path)
@@ -106,6 +130,9 @@ def main() -> None:
                     help="fidelity: reference seed = the run's own + this (per-scene seeds, e.g. another session of the same scene)")
     ap.add_argument("--include-instrumented", action="store_true",
                     help="also score instrumented runs (e.g. fidelity of a capture replay to its clean twin)")
+    ap.add_argument("--select", action="append", default=[], metavar="GLOB",
+                    help="only runs matching this glob, relative to root (repeatable)")
+    ap.add_argument("--shard", default=None, metavar="I/N", help="only the I-th of N groups of sessions")
     ap.add_argument("--wbench-chunks", default=None, metavar="A-B",
                     help="wbench: score only chunks A..B (inclusive); default all")
     ap.add_argument("--wbench-stride", type=int, default=1,
@@ -120,8 +147,7 @@ def main() -> None:
     wbench = {"stride": args.wbench_stride, "chunks": parse_chunks(args.wbench_chunks)}
 
     # Instrumented runs share outputs with their clean twin; only score clean ones.
-    runs = [m.parent for m in sorted(args.root.rglob("DONE"))
-            if args.include_instrumented or not m.parent.name.startswith("instrumented-")]
+    runs = select_runs(args.root, args.select, args.shard, args.include_instrumented)
     with ProcessPoolExecutor(args.jobs) as pool:
         score = partial(score_and_write, scorers=args.scorers, force=args.force, ref=ref, wbench=wbench)
         for run, changed in zip(runs, pool.map(score, runs)):

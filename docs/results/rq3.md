@@ -4962,3 +4962,125 @@ Checked on two A100s (40 and 80 GB; LingBot env, the test's bugs shaken out), **
   practice), plus a cheap canary (re-run a fixed VAE probe after any near-OOM chunk or at each `reset()`, compare with the hash taken at load, fail loudly). Disabling cuDNN for the VAE would break
   byte identity with every existing run.
 - To do on B200 (~0.2 B200-h at this size): the same test in `wm-lingbot-b200`; B200 has its own engine set, so the A100 result is the mechanism, not yet the cause of stage 23.
+
+## Step A1: scorer checks and the sensitivity gate (2026-12-04)
+
+Everything from here to **Ran** was written before the A1 jobs were submitted. A1 fixes how A2 is scored (windows, stride, GPUs) and which metrics, with which margins, take part in A2's decisions.
+No LingBot video scored here is in the A2 set (A2's LingBot sessions are stages 23-26's own seeds). **Matrix-Game has no sessions outside A2** (A2 uses its seed-0 sessions, which are `rq2_sweep`'s), so its gate
+videos `sink_window` 1+32 and `full` on the loops are also A2's comparators at 33 (the plan's own `native` vs `full` gate had the same overlap). The gate reads only differences between budgets, never an A2 rule arm, so it can't
+show an A2 contrast; but `gate.csv`'s `large` column is the level of an A2 comparator. The A2 rule is set from the gate's differences, margins and the checks, not from those levels (added after submitting, before any result).
+
+**Changed from the plan.**
+- **Per-anchor terms are saved** (`wbench_terms.npz` next to `eval.json`; `wbench_metrics.load_terms` / `terms_to_chunks`). Any window or a coarser stride can be read from one stride-1 scoring without rescoring, and
+  prefixes can be compared term by term. C2 checks that the offline derivation equals a real windowed / stride-2 scoring.
+- **`evaluate.py --select GLOB --shard I/N`**: a shard holds whole sessions (model, workload, seed), so the two arms of a paired row are always scored in one process on one GPU.
+- **The gate gets a Matrix-Game row with LingBot's yardstick**: `sink_window` 1+4 vs 1+32 on both models (the same 8x budget step), because the margins are taken from it. The plan's Matrix-Game `native` vs `full` is kept, reported.
+  The gate set is scored on every chunk at stride 1, so its windows and stride-2 values come from the terms.
+
+**Checks.**
+- **C1 determinism.** One LingBot video (the A0 smoke video, stage 26's 1+16+16 rq2_loop_102 seed 58) scored twice in one process: per-chunk values, terms and whole-video scores bitwise equal. Against the A0 smoke job (another
+  process, A100-80GB): reported. On an A40: max |difference| of the W means, reported against the margins; A2 pools GPU types only if every decision metric's difference is < margin / 10, else A2 runs on A100s only.
+- **C2 derivation.** The windowed and stride-2 / 4 scorings (LingBot W 38-60 and E 10-29; Matrix-Game out-and-back return 141-239, loop 45-60) equal the stride-1 whole-run terms regrouped (max |difference| ≤ 1e-6;
+  the consistency features are batched, so the batch composition may differ).
+- **C3 identical prefixes**, all 20 loops: LingBot 1+4 vs 1+32 and `full` (38-39 chunks, OOM) vs 1+32; Matrix-Game `native` vs `full`, 1+4 vs 1+32, 1+32 vs `full`. Pass (LingBot): every term whose frames all precede the
+  first differing *decoded* frame is bitwise equal; reported: how many frames before the first eviction the decoded videos start to differ (x264 look-ahead), and the largest per-chunk difference before the first eviction.
+  Matrix-Game: generated frames differ by decode noise between processes, so only the per-chunk difference before the eviction is reported, against the margins.
+- **C4 timing**, A100: LingBot 729 frames (whole, W stride 1 / 2 / 4, E stride 2), Matrix-Game out-and-back `native` 2889 frames (whole, return stride 1 / 2), a Matrix-Game loop (whole, 45-60 stride 1 / 2). Gives A2's cost per
+  configuration.
+
+**Sensitivity gate** (`analysis/rq3_quality.py`, `figures/rq3_quality_gate/`). Data: `rq2_sweep`, seed 0, the 20 loops (no LingBot A2 session; Matrix-Game's, see above).
+- Per session, the mean of a metric's per-chunk values over the decision window: **LingBot 38-60** (A2's W), **Matrix-Game 45-60** (its loop stages' window). Rows, paired over the 20 scenes:
+  **G = `sink_window` 1+4 - 1+32** (decides, each model); N = Matrix-Game `native` - `full` (reported). Other windows reported: `all` 1-60; LingBot E 10-29 (1+32 evicts nothing before 34, so E is 1+4 against full history).
+- Metrics (11): `bg_clip_first`, `bg_clip_adj`, `background_consistency`, `sc_clip_first`, `sc_dinov2_adj`, `subject_consistency`, `imaging_quality`, `aesthetic_quality`, `temporal_flickering`, `motion_smoothness`, `flow_top5`.
+  `dynamic_degree` is reported only (a thresholded count; Matrix-Game is never "dynamic").
+- **A metric passes for a model if G's two-sided paired t-test p, Holm-adjusted over the 11, is < 0.05.** A metric that fails is reported for that model but takes no part in its A2 decisions.
+- **Margin for A2** (per metric and model): **|mean G| / log2(33 / 5)**, the change of one budget doubling if the metric is linear in log2(budget) between 5 and 33 past chunks. A2's `equivalent` will mean "the rule and
+  `sink_window` differ by less than one budget doubling's worth of quality". If C1 shows a cross-GPU or C3 a decode-noise difference above a margin / 10, that is reported with the A2 rule.
+- Reported, not gating: `motion_r`, the per-scene correlation of G on each metric with G on `flow_top5` (a video that moves less looks more consistent; RQ2's pitfall).
+
+**Jobs.** Gate scoring: 10 A100 shards of `evaluate.py runs/rq2_sweep --scorers wbench --select ... --shard i/10` (140 videos: LingBot 1+4, 1+32, `full`; Matrix-Game `native`, 1+4, 1+32, `full`; ~6 A100-h).
+Timing / C1 / C2: `scripts/rq3/wbench_a1.py timing logs/wbench_a1/a100` (A100), `... logs/wbench_a1/a40 --variants L-all` (A40). Then `wbench_a1.py check logs/wbench_a1` (CPU) and the gate analysis.
+
+**After A1:** the A2 rule (rows, primary metrics, multiplicity, readings) is fixed from the passing metrics and their margins, before any A2 video is scored.
+
+**Ran** (2026-12-04, commit 3c334fa + this step's uncommitted changes; ~6.5 A100-h + 0.05 A40-h). Gate array 23926630 (10 A100 shards, 140 videos, 29-52 min each, all `wbench` scores and terms written), timing 23926631 (A100),
+cross-GPU 23926632 (A40); checks `wbench_a1.py check logs/wbench_a1` (`logs/wbench_a1/checks.json`) and `analysis/rq3_quality.py` (`figures/rq3_quality_gate/`) on the login node.
+
+**Checks.**
+- **C1 passes.** Same process: per-chunk values, terms and whole-video scores bitwise equal. Against the A0 smoke job (another process and node, A100-80GB): bitwise equal. A40 vs A100: terms differ (RAFT flow up to 47 px on single pairs,
+  CLIP / MUSIQ / LAION terms up to 1.4e-3), but W means by ≤ 9.3e-5 (`flow_top5` 0.008 px), < 1/100 of every margin below, so **A2 may use A100s and A40s** (shards keep sessions whole anyway).
+- **C2: equal to the regrouped terms within 1.3e-7 (LingBot) and 1.8e-5 (Matrix-Game)**, not the 1e-6 I wrote: the consistency features are extracted in batches, and Matrix-Game's batches change more when the window changes. 1.8e-5 is < 1/1000
+  of every margin, so A2 reads windows and stride from the terms (`rq3_quality._chunk_values`).
+- **C3 passes, 100 of 100 pairs.** LingBot (1+4 vs 1+32, `full` vs 1+32; 20 sessions each): every term before the first differing decoded frame equal (to 1e-16: `*_first` terms of a 38-chunk and a 61-chunk video sum in another order;
+  tolerance 1e-12). **The x264 look-ahead reaches 15-39 frames (≤ 3.3 chunks) before the first eviction**; every chunk before that is identical (chunks 1-30 of `full` vs 1+32: ≤ 1e-16). Matrix-Game: decoded frames differ from frame 0-400 on (decode noise
+  between processes; their eviction is at chunk 2 / 6 / 34); `sink_window` 1+32 vs `full` over chunks 1-30, the noise in a session's window mean is ≤ 0.28 of the margin for the first-frame metrics (`bg_clip_first` max 8.8e-3, mean 7e-4),
+  ≤ 0.03 for imaging / aesthetic, and zero-mean: it widens Matrix-Game's CIs a little, it doesn't shift them.
+- **C4 timing.** The A100 timing job shared node udc-an36-7 with two gate shards (CPU-bound preprocessing), so its absolute times are 2-4x inflated (the same video took 646 s, then 319 s; on the A40 alone 169 s; A0's A100 142 s).
+  Usable: the gate shards' throughput, **0.18 A100-s per frame at stride 1** (A0: 0.19), and the anchor counts: stride 2 halves the four heavy metrics (85% of the time). Per video at stride 2: LingBot whole ~87 s, Matrix-Game loop whole ~75 s,
+  Matrix-Game out-and-back return leg (141-239) ~100 s.
+- **Stride 2 doesn't change the gate.** From the terms, the G rows of the four thinned metrics move by ≤ 0.0015 at stride 2 (≤ 1/10 of a margin; same CIs and p); stride 4 moves Matrix-Game imaging by 0.005. A2 uses stride 2.
+
+**Gate** (`gate.csv`; G = `sink_window` 1+4 - 1+32 per scene over W, 20 loops; `small` / `large` = the arms' means; p Holm-adjusted over the 11):
+
+| model | metric | 1+4 | 1+32 | G [95% CI] | dz | p (Holm) | motion_r | passes | margin |
+|---|---|---|---|---|---|---|---|---|---|
+| LingBot | `bg_clip_first` | 0.791 | 0.743 | +0.048 [+0.026, +0.069] | 1.04 | 0.002 | 0.21 | yes | 0.0175 |
+| LingBot | `sc_clip_first` | 0.799 | 0.766 | +0.033 [+0.014, +0.053] | 0.80 | 0.016 | 0.21 | yes | 0.0122 |
+| LingBot | `background_consistency` | 0.875 | 0.850 | +0.025 [+0.012, +0.038] | 0.92 | 0.006 | 0.15 | yes | 0.0091 |
+| LingBot | `subject_consistency` | 0.857 | 0.831 | +0.026 [+0.011, +0.040] | 0.83 | 0.013 | -0.05 | yes | 0.0095 |
+| LingBot | `imaging_quality` | 0.616 | 0.581 | +0.035 [+0.012, +0.059] | 0.70 | 0.038 | -0.13 | yes | 0.0130 |
+| LingBot | `aesthetic_quality` | 0.550 | 0.534 | +0.016 [-0.009, +0.040] | 0.30 | 0.79 | 0.11 | no | - |
+| LingBot | `temporal_flickering` | 0.914 | 0.927 | -0.013 [-0.023, -0.003] | -0.60 | 0.087 | 0.16 | no | - |
+| LingBot | `bg_clip_adj`, `sc_dinov2_adj`, `motion_smoothness`, `flow_top5` | | | +0.002, +0.019, -0.003, +3.6 px | ≤ 0.54 | ≥ 0.13 | | no | - |
+| Matrix-Game | `bg_clip_first` | 0.692 | 0.605 | +0.087 [+0.048, +0.126] | 1.05 | 6e-4 | -0.28 | yes | 0.0320 |
+| Matrix-Game | `sc_clip_first` | 0.694 | 0.608 | +0.086 [+0.050, +0.123] | 1.10 | 5e-4 | -0.36 | yes | 0.0318 |
+| Matrix-Game | `imaging_quality` | 0.542 | 0.476 | +0.065 [+0.027, +0.104] | 0.79 | 0.007 | 0.15 | yes | 0.0241 |
+| Matrix-Game | `aesthetic_quality` | 0.402 | 0.280 | +0.123 [+0.087, +0.158] | 1.62 | 6e-6 | -0.44 | yes | 0.0450 |
+| Matrix-Game | `bg_clip_adj` / `sc_dinov2_adj` | 0.945 / 0.846 | 0.986 / 0.950 | -0.041 / -0.104 | -2.2 / -1.8 | < 2e-6 | -0.57 / -0.71 | yes (motion) | 0.015 / 0.038 |
+| Matrix-Game | `temporal_flickering` / `motion_smoothness` | 0.942 / 0.958 | 0.982 / 0.985 | -0.040 / -0.028 | -1.6 / -1.3 | < 7e-5 | -0.69 / -0.69 | yes (motion) | 0.015 / 0.010 |
+| Matrix-Game | `flow_top5` | 18.2 px | 1.4 px | +16.8 [+12.6, +21.0] | 1.86 | 9e-7 | - | yes | 6.2 |
+| Matrix-Game | `background_consistency` / `subject_consistency` | | | +0.023 / -0.009 | 0.52 / -0.14 | 0.06 / 0.53 | | no | - |
+
+- **The metrics see the budget, in the same direction in both models: with 8x more cache, the late video drifts further from the opening view (`*_clip_first` -0.03 to -0.09) and scores lower on per-frame quality (MUSIQ -0.035 / -0.065).**
+  LingBot: 5 of 11 pass, all first-frame similarities and their composites plus `imaging_quality`; nothing frame-to-frame (adjacent terms, flicker, smoothness, flow) moves, and no passing metric tracks motion (|motion_r| ≤ 0.21).
+  In LingBot the two arms coincide up to chunk ~33 and part when 1+32 starts evicting (E = 10-29, 1+4 against full history: every |G| ≤ 0.009, none shown; `gate_curves.png`), so this is a late-session effect of the larger cache, not of evicting early.
+- **Matrix-Game with a large cache goes still.** `flow_top5` 1.4 px at 1+32 against 18 px at 1+4 (and `full` 2.7 vs `native` 21), the RQ2 finding ("more cache, the video changes less"), here with WBench's own flow. Its adjacent-frame metrics follow the stillness
+  (motion_r -0.57 to -0.71): they pass, but they measure motion, not quality. Its first-frame and per-frame metrics don't track motion (|motion_r| ≤ 0.44) and fall with the cache all the same: the still frames are drifted and degraded.
+- N (`native` - `full`, Matrix-Game, reported): imaging +0.112, aesthetic +0.123, flow +18.7 px, all shown; first-frame similarity -0.027 (not shown) and adjacent terms negative: `native` drifts as far but stays sharp and moving.
+- RQ2 tie-in: in both models the larger cache is the lower-quality video late in the session; for LingBot this sits beside RQ2's "more cache, worse camera following" (a loop that follows its commands returns to the opening view, so part of `*_first` is camera following).
+
+## A2 rule (2026-12-04, fixed after A1, before any A2 video is scored)
+
+**Question.** At equal KV budget, does the 1+2+k spread rule (stages 14-26) cost or gain WBench quality against `sink_window`, and where are both against `full`? Fidelity said the rule is closer to `full`; the gate says, in both models, that
+more cache is *lower* late-session quality. So the answer could go either way: the rule keeps older context (like a larger cache) but also sits closer to `full`, the lowest-quality video of the gate.
+
+**Set** (`analysis/rq3_quality.py`, `A2_ARMS`; existing videos only, 0 B200-h):
+- LingBot, W = 38-60, unit = scene: **9** = stage 24's 40 sessions (1+2+6 vs `sink_window` 1+8); **17** = stage 23's 40 (1+2+14 vs 1+16); **33** = stage 25's 40 + stage 26's batch-1 40 (1+2+30 vs 1+32; **added**: stage 25's sessions have their 61-chunk
+  `full`, so 33 gets two sessions per scene for 80 more videos, as stage 26's design). `full` of the same session (`rq3_lingbot61` / `rq3_lingbot61_held`). 400 videos.
+- Matrix-Game, seed 0, unit = scene: the 20 loops over **45-60** and the 20 out-and-back scenes over the return leg **141-239**; **9** = 1+2+6, **17** = 1+4+12 on the loops (**changed**: 1+2+14 was never run on the loops; stage 13's 1+4+12 is the loops'
+  closest split at 17) and 1+2+14 on the out-and-back scenes, **33** = 1+2+30; against `sink_window` 1+8 / 1+16 / 1+32 and `full`. 280 videos, of which the 40 loop `sink_window` 1+32 / `full` were scored by the gate.
+- Every value is read from the saved terms at stride 2 (`A2_STRIDE`), whatever stride a run was scored at.
+
+**Metrics** (from the gate; margins = `gate.csv`):
+- **Primary, both models: `bg_clip_first`** (drift from the opening view; LingBot margin 0.0175, Matrix-Game 0.0320) **and `imaging_quality`** (per-frame MUSIQ; 0.0130 / 0.0241). Both pass in both models, neither tracks motion, and using the same two
+  keeps the models comparable (Matrix-Game's `sc_clip_first` and `aesthetic_quality` have larger dz but are secondary).
+- Secondary (gate-passing, |motion_r| < 0.5; unadjusted p, reported): LingBot `sc_clip_first`, `background_consistency`, `subject_consistency`; Matrix-Game `sc_clip_first`, `aesthetic_quality`. Not used: everything that failed the gate, and
+  Matrix-Game's adjacent-frame metrics (motion proxies there). Check: `flow_top5`.
+
+**Rows and readings.** Per model and budget, paired over scenes: **R = rule - `sink_window`** (decides, primary metrics), F_rule = rule - `full`, F_sw = `sink_window` - `full` (reported; Matrix-Game also per shape). **Holm over a model's 6 R rows**
+(2 metrics x 3 budgets). Reading: Holm p < 0.05 -> `shown` and its sign; else CI inside ±margin -> `equivalent`; else |mean| ≥ margin and ≥ 80% of scenes on its side -> `same direction, not shown`; else `no difference shown`.
+Verdicts per model and budget: `quality_verdict` from `imaging_quality` ("the rule has higher frame quality" / "the rule costs frame quality" / "no frame-quality difference (within one budget doubling)" / "not told apart"), `drift_verdict`
+from `bg_clip_first` ("stays closer to" / "drifts further from the opening view" / "no drift difference" / "not told apart"); a shown verdict gets "(motion differs)" if R on `flow_top5` has p < 0.05.
+
+**Gates** (before reading): every row has 40 units; LingBot `wbench_a1.py prefix` passes on every rule / `sink_window` / `full` pair of a session (terms equal before the first differing decoded frame); all of A2 scored with stride ≤ 2 on A100 / A40.
+
+**Sensitivity** (approximate: G's scene SDs, which include an 8x budget step, so likely an overestimate for R). n = 40: CI half-width LingBot 0.015 (`bg_clip_first`) / 0.016 (imaging) against margins 0.0175 / 0.0130, Matrix-Game 0.027 / 0.027
+against 0.032 / 0.024: `equivalent` is reachable for drift in both and borderline for imaging. Shown at Holm-6 with 80%: ~0.028 / 0.030 (LingBot), ~0.049 (Matrix-Game), i.e. 1.6-2 margins.
+
+**Scoring** (not run; ~16 A100-h, ~2-4x that on a CPU-contended node; 20 shards, ~1-2 h wall). In `wm-wbench`, `scripts/slurm/gpu_cmd.sbatch` with `--gres=gpu:a100:1` (or a40), one array per root, `--shard $SLURM_ARRAY_TASK_ID/N`, all with
+`--scorers wbench --wbench-stride 2` (one `--select` per policy tag: Python's glob has no braces, the braces below are shorthand):
+- LingBot, whole videos: `rq3_lingbot9` (`--select 'lingbot/*/coverage-k6-per_sceneTrue-sink1-spreadgap-window2/clean-seed*' --select 'lingbot/*/sink_window-sink1-window8/clean-seed*'`), `rq3_lingbot61` (`full`, `coverage-k14-...-window2`,
+  `sink_window-sink1-window16`), `rq3_lingbot33` and `rq3_lingbot33_held` (`coverage-k30-per_sceneTrue-...-window2`, `sink_window-sink1-window32`), `rq3_lingbot61_held` (`full`).
+- Matrix-Game loops, whole: `rq3_retention` (`matrixgame/rq2_loop_*/coverage-k{6,30}-...-window2/clean-seed0`, `coverage-k12-...-window4`), `rq2_sweep` (`matrixgame/rq2_loop_*/sink_window-sink1-window{8,16}/clean-seed0`).
+- Matrix-Game out-and-back, `--wbench-chunks 141-239`: `rq3_retention_oab` (`matrixgame/*/coverage-k{6,14,30}-...-window2/clean-seed0`, `sink_window-sink1-window{8,16,32}`, `full`), `rq2_sweep` (`matrixgame/rq2_oab_*/{full,sink_window-sink1-window{8,16,32}}/clean-seed0`).
+Then the LingBot prefix gates, `make_figures.py --only rq3_quality_a2`.

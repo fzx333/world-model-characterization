@@ -32,6 +32,10 @@ px at 512 short side), `n_anchors`.
 Cost knobs: `stride` scores only every stride-th anchor of the four heavy metrics (MUSIQ, CLIP-L, AMT, RAFT), `chunks`
 only the chunks listed (frames they need from earlier chunks are decoded too).
 
+Per-anchor terms: `score_run` also writes `wbench_terms.npz` next to eval.json (`<metric>__idx` anchor frames,
+`<metric>__val` terms; `terms_to_chunks` regroups them), so other windows, a coarser stride or term-level comparisons
+between runs need no rescoring (RQ3 (a) step A1).
+
 The pure functions (steps, anchors, grouping) need numpy only; torch, WBench and its weights are imported in `score_run`.
 """
 
@@ -268,9 +272,10 @@ def score_frames(frames: dict[int, object], n_frames: int, fps: float, frames_to
     """Per-chunk WBench terms for one session's frames (see the module docstring for the output)."""
     step = steps(fps)
     plan = {m: anchors(m, n_frames, step[m], frames_total, chunks, stride) for m in METRICS}
-    timing, out, rebuilt = {}, {}, {}
+    timing, out, rebuilt, terms = {}, {}, {}, {}
 
     def put(name, idx, vals, period=None, start=None):
+        terms[name] = (np.asarray(idx, dtype=np.int64), np.asarray(vals, dtype=np.float64))
         out[name] = group_by_chunk(idx, vals, frames_total)
         if period is not None:
             rebuilt[name] = from_terms(idx, vals, period, n_frames, start)
@@ -317,7 +322,7 @@ def score_frames(frames: dict[int, object], n_frames: int, fps: float, frames_to
     put("dynamic_degree", idx, (mags > thres).astype(float) if len(mags) else mags)
     timing["dynamic_degree"] = time.perf_counter() - t
 
-    result = {"chunks": out, "video_from_terms": rebuilt,
+    result = {"chunks": out, "video_from_terms": rebuilt, "terms": terms,
               "meta": {"fps": fps, "n_frames": n_frames, "steps": step, "stride": stride,
                        "chunks": None if chunks is None else sorted(chunks), "flow_threshold": thres,
                        "subject_masks": False, "time_s": timing}}
@@ -329,8 +334,9 @@ def score_frames(frames: dict[int, object], n_frames: int, fps: float, frames_to
 
 
 def score_run(run_dir: Path, chunks: set[int] | None = None, stride: int = 1, whole_video: bool = True,
-              device: str | None = None) -> dict:
-    """Score `run_dir/video.mp4` per chunk (chunk boundaries from trace.jsonl's frames_total)."""
+              device: str | None = None, save_terms: bool = True) -> dict:
+    """Score `run_dir/video.mp4` per chunk (chunk boundaries from trace.jsonl's frames_total); with `save_terms` the
+    per-anchor terms go to `run_dir/wbench_terms.npz` (not into the returned dict, which is what eval.json stores)."""
     import torch
 
     run_dir = Path(run_dir)
@@ -355,9 +361,49 @@ def score_run(run_dir: Path, chunks: set[int] | None = None, stride: int = 1, wh
 
     result = score_frames(frames, n_frames, fps, frames_total, models, chunks, stride, whole_video)
     result["meta"]["time_s"].update(load_models=t_load, decode=t_decode)
+    terms = result.pop("terms")
+    if save_terms:
+        save_terms_npz(run_dir / TERMS_FILE, terms)
+        result["meta"]["terms_file"] = TERMS_FILE
     result["meta"].update(device=device, gpu=torch.cuda.get_device_name() if device == "cuda" else None,
                           torch=torch.__version__, weights=WEIGHTS_REVISION, wbench=_wbench_commit())
     return result
+
+
+TERMS_FILE = "wbench_terms.npz"
+
+
+def save_terms_npz(path: Path, terms: dict[str, tuple[np.ndarray, np.ndarray]]) -> None:
+    np.savez(path, **{f"{m}__{k}": a for m, (idx, val) in terms.items() for k, a in (("idx", idx), ("val", val))})
+
+
+def load_terms(path: Path) -> dict[str, tuple[np.ndarray, np.ndarray]]:
+    """{metric: (anchor frames, terms)} from a `wbench_terms.npz` (or a run directory holding one)."""
+    path = Path(path)
+    if path.is_dir():
+        path = path / TERMS_FILE
+    with np.load(path) as z:
+        names = sorted({k.rsplit("__", 1)[0] for k in z.files})
+        return {m: (z[f"{m}__idx"], z[f"{m}__val"]) for m in names}
+
+
+def terms_to_chunks(terms: dict[str, tuple[np.ndarray, np.ndarray]], frames_total: list[int],
+                    chunks: set[int] | None = None, stride: int = 1) -> dict[str, dict[str, float]]:
+    """Per-chunk means from saved terms, as `score_run` with these `chunks` / `stride` would give them (`stride`
+    thins the heavy metrics and their derived terms to anchors at multiples of `stride`)."""
+    heavy = set(HEAVY) | {"flow_top5"}
+    out = {}
+    for m, (idx, val) in terms.items():
+        keep = np.ones(len(idx), dtype=bool)
+        if chunks is not None:
+            keep &= np.isin(chunk_of(idx, frames_total), sorted(chunks))
+        if stride > 1 and m in heavy:
+            keep &= idx % stride == 0
+        out[m] = group_by_chunk(idx[keep], val[keep], frames_total)
+        if m == "background_consistency":
+            ch = chunk_of(idx[keep], frames_total)
+            out["n_anchors"] = {str(int(c)): int(np.sum(ch == c)) for c in np.unique(ch)}
+    return out
 
 
 def _wbench_commit() -> str | None:

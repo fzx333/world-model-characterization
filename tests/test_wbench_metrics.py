@@ -129,6 +129,16 @@ def test_chunk_subset_and_stride():
     assert r["chunks"]["bg_clip_first"] == {k: full["chunks"]["bg_clip_first"][k] for k in ("2", "3")}
 
 
+def test_saved_terms_regroup_to_any_window_and_stride(tmp_path):
+    full = wb.score_frames(_video(45, 4), 45, 16.0, FT, FakeModels(), whole_video=False)
+    wb.save_terms_npz(tmp_path / wb.TERMS_FILE, full["terms"])
+    terms = wb.load_terms(tmp_path)
+    assert wb.terms_to_chunks(terms, FT) == full["chunks"]
+    for chunks, stride in (({2, 3}, 2), (None, 2), ({1}, 3)):
+        r = wb.score_frames(_video(45, 4), 45, 16.0, FT, FakeModels(), chunks=chunks, stride=stride, whole_video=False)
+        assert wb.terms_to_chunks(terms, FT, chunks, stride) == r["chunks"], (chunks, stride)
+
+
 # ---------------------------------------------------------------- evaluate.py / analysis wiring
 
 spec = importlib.util.spec_from_file_location("evaluate", PROJECT_ROOT / "scripts" / "evaluate.py")
@@ -224,3 +234,5 @@ def test_real_models_rebuild_wbench_scores(tmp_path):
             assert v == pytest.approx(r["video"][m], abs=2e-4), m
     again = wb.score_run(run)
     assert again["chunks"] == r["chunks"]                     # deterministic within a process
+    assert (run / wb.TERMS_FILE).exists() and "terms" not in r
+    assert wb.terms_to_chunks(wb.load_terms(run), [9, 21, 33]) == r["chunks"]

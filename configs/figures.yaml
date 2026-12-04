@@ -169,6 +169,19 @@ figures:
     runs: runs/rq3_lingbot33_held   # the `full` root (rq3_lingbot61_held) and stage 23/25 runs aren't fingerprinted: --force
     out: figures/rq3_lingbot33_held
 
+  - name: rq3_quality_gate
+    script: rq3_quality          # RQ3 (a) step A1: WBench tier-1 sensitivity gate (sink_window 1+4 vs 1+32, Matrix-Game native vs full), margins for A2
+    runs: runs/rq2_sweep
+    out: figures/rq3_quality_gate
+
+  - name: rq3_quality_a2
+    script: rq3_quality          # RQ3 (a) step A2: 1+2+k vs sink_window at 9 / 17 / 33, WBench tier-1 (stride 2 from the terms); margins from rq3_quality_gate
+    runs: runs                   # reads rq3_lingbot*, rq3_retention*, rq2_sweep; not fingerprinted beyond this root: --force
+    out: figures/rq3_quality_a2
+    options:
+      part: a2
+      gate: figures/rq3_quality_gate/gate.csv
+
   - name: cam_bias
     script: camera_bias          # turn gain by direction, original vs mirrored image
     runs: runs/cam_bias

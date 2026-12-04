@@ -67,6 +67,9 @@ scores runs in parallel.
 - Tests: `tests/test_wbench_metrics.py` (plumbing with numpy stand-ins, any env; the real-model test needs a GPU, or
   `WBENCH_CPU_TEST=1`: ~7 min on the login node's CPU, 4.2 GB RSS). Run on GPU:
   `sbatch --partition=gpu --gres=gpu:a100:1 --account=lavalab --mem=64G --export=ALL,ENV=wm-wbench scripts/slurm/gpu_cmd.sbatch python scripts/evaluate.py <root> --scorers wbench`.
+- Sharded scoring (2026-12-04): `--array=0-N-1 ... bash -c "python scripts/evaluate.py <root> --scorers wbench --select '<glob>' --shard \$SLURM_ARRAY_TASK_ID/N"`
+  (a shard holds whole sessions). Per-anchor terms land in `wbench_terms.npz` next to `eval.json`. A40s give the same window means as A100s to
+  ~1e-4 and were as fast; the scorer is partly CPU-bound (PIL preprocessing), so shards on a busy node run 2-4x slower.
 
 ## WBench (2026-10-24)
 
