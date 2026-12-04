@@ -1,0 +1,2 @@
+stage,gates_ok,D1,H,R,T,rule_verdict,window_verdict,tie_verdict
+interim,True,shown < 0,no difference shown,shown < 0,equivalent,the spread rule beats sink_window at 33 (stopped at 40),1+16+16 and 1+2+30 not told apart; 1+16+16 beats sink_window (stopped at 40),the tie-break doesn't matter at 33 (within ±0.03) (stopped at 40)

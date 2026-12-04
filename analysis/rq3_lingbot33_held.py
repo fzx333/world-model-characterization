@@ -455,7 +455,7 @@ def cost_table(runs: Path, full_runs: Path) -> pd.DataFrame:
     for root, tags in ((full_runs, {"full": FULL}), (runs, TAGS)):
         t = load_traces(root)
         for a, tag in tags.items():
-            g = t[(t.policy == tag) & [batch_of(w, s) is not None for w, s in zip(t.workload, t.seed)]] if len(t) else t
+            g = t[(t.policy == tag) & np.array([batch_of(w, s) is not None for w, s in zip(t.workload, t.seed)])] if len(t) else t
             if len(g):
                 host = g["host_kv_bytes"].max() / style.GIB if "host_kv_bytes" in g and g.host_kv_bytes.notna().any() else 0.0
                 rows.append({"arm": LABELS.get(a, a), "runs": g.groupby(["workload", "seed"]).ngroups,

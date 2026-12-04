@@ -1,0 +1,3 @@
+window,pair,shape,scenes,cross_seed_lpips,1+2+30_level,level_over_cross_seed
+W,"held full - rq3_lingbot61 full, seed offset 40",all,40,0.5887,0.3630,0.6165
+W,"held full - rq3_lingbot61 full, seed offset 40",loops,20,0.5988,0.3592,0.5998

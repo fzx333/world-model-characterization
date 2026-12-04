@@ -411,16 +411,18 @@ Results so far (all three models, B200):
   (-0.045, 33/40); 1+2+30 is the noisy arm (SD 0.071) and, post hoc, evicts recent chunks when gaps tie. The "1+2+k" recommendation doesn't carry to 33 as stated
   ([rq3](results/rq3.md#phase-b-stage-25-lingbot-at-33-1230--11616--1284-vs-sink_window-132-b200-2026-12-02), `figures/rq3_lingbot33/`)
 
-In progress:
-- RQ3 phase B stage 26, LingBot at 33 on held-out sessions (new seeds, new 61-chunk `full`s): 1+16+16 (the longest window at no coverage cost) vs 1+2+30 and `sink_window` 33, plus 1+2+30 with ties to the oldest
-  (same coverage, 1+16+16's recent run, no window parameter); two sessions a scene in two batches with a futility look; plan and rule committed, timing job gates pass (`full` 740 s a run, arm 436 s), batch 1 (~29 B200-h) submitted
+- RQ3 phase B stage 26, LingBot at 33 on 40 held-out sessions (new seeds, new 61-chunk `full`s; 201 runs, 29.3 B200-h; stopped at the interim, batch 2 not run): **1+2+30 beats `sink_window` 33** (-0.039 [-0.064, -0.013]);
+  the longest window at no coverage cost, 1+16+16, **doesn't beat 1+2+30** (+0.009, not shown; beats `sink_window` -0.029); ties to the oldest ≡ random ties (+0.002, equivalent). Stage 25's candidate dropped, its "doesn't carry to 33"
+  withdrawn: 1+2+k holds at 9-33. Exact cross-seed distance 0.599 (loops, 38-60), below the stand-ins
   ([rq3](results/rq3.md#phase-b-stage-26-the-longest-recent-window-at-no-coverage-cost-lingbot-at-33-on-held-out-sessions-b200-2026-12-02), `figures/rq3_lingbot33_held/`)
+
+In progress:
 - H100 (CS cluster): upstream demo + parity test queued as of 2026-10-21, not yet run there.
 
 TODO (stubs raise `NotImplementedError`):
-- RQ3 phase B, next ([candidates](results/rq3.md#phase-b-stage-25-lingbot-at-33-1230--11616--1284-vs-sink_window-132-b200-2026-12-02)):
+- RQ3 phase B, next ([candidates](results/rq3.md#phase-b-stage-26-the-longest-recent-window-at-no-coverage-cost-lingbot-at-33-on-held-out-sessions-b200-2026-12-02)):
   ~~a second seed at 9~~ (stage 16; a 3rd / 4th seed would size only 1+2+6 vs 1+4+4); ~~the window at 33~~ (stage 17); ~~a fidelity
-  model over every phase B cell~~ (stage 18); ~~the blind test of its predictions, 1+2+22 vs 1+8+16 at 25~~ (stage 19; more seeds there would size the seed effect); a path that never revisits (needs new `full` references); per-scene draws at budget 9 readmit (the stage 8 R3 baseline at 9 is still shared schedules); ~~LingBot at budget 17~~ (stage 20); ~~a LingBot `full` reference past chunk 37~~ (stages 22-23); ~~the window / k split on LingBot~~ (stages 21, 23); ~~LingBot at 9~~ (stage 24); ~~LingBot at 33~~ (stage 25: not told apart); the longest window at no coverage cost, 1+16+16 at 33, on new sessions (stage 26, in progress); quality metrics for the recommended rule. Pre-/post-run tools: `scripts/rq3/`
+  model over every phase B cell~~ (stage 18); ~~the blind test of its predictions, 1+2+22 vs 1+8+16 at 25~~ (stage 19; more seeds there would size the seed effect); a path that never revisits (needs new `full` references); per-scene draws at budget 9 readmit (the stage 8 R3 baseline at 9 is still shared schedules); ~~LingBot at budget 17~~ (stage 20); ~~a LingBot `full` reference past chunk 37~~ (stages 22-23); ~~the window / k split on LingBot~~ (stages 21, 23); ~~LingBot at 9~~ (stage 24); ~~LingBot at 33~~ (stage 25: not told apart); ~~the longest window at no coverage cost, 1+16+16 at 33, on new sessions~~ (stage 26: not better than 1+2+30); longer sessions at 33 (needs `full` past chunk 60); quality metrics for the recommended rule. Pre-/post-run tools: `scripts/rq3/`
 - Third-person (orbit) camera paths for WBench cases
 - `eval/wbench_metrics.py` (WBench needs SAM2 / MegaSAM / Depth-Anything weights and a VLM API
   key for some metrics; decide which consistency metrics we need before wiring them)

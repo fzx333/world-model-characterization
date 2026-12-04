@@ -4779,3 +4779,74 @@ intersection-union test, which needs none):
 
 Caveats: the scenes are stage 25's (only seeds, tie-breaks and references are new); one budget; 61 chunks are 1.85 times the cache (27 evictions at most); fidelity to the same-seed `full`, not quality; commanded cameras; the oldest-tie arm is
 one schedule for all scenes.
+
+**Ran (batch 1).** Timing job 23816565 (commit e7234a8, clean tree); sweep at commit d8cc576 (clean tree): `full` shards 23818923-26 (1.93-2.40 h each, `--mem=256G`), arm shards 23818927-34 (2.40-2.50 h each), 2026-12-02 22:35 to 2026-12-03 04:48,
+`--fail-on-oom`; scoring 23818935 (9 min, `afterok`: 160 arms against their session's new `full`, 40 new `full`s against stage 23's of the same scene). All 13 jobs exited 0, no OOM; `test_lingbot_stream.py` (10 passed) in all 4 `full` shards,
+`test_lingbot_evict.py` (2 passed) in all 8 arm shards. **29.25 B200-h** with the timing job and scoring (estimate 28.9).
+
+**Gates: all 24 pass** (`checks.csv`), read before any outcome, plus the shard tests (logs) and `git status` (only new files in `figures/rq3_lingbot33_held/`; its pre-run CSVs and the stage 20-25 sets unchanged).
+- 41 of 41 `full` runs complete with 61 chunks; the regression **61 of 61 keyframes byte-identical to `rq3_lingbot61`'s**; `full` attends to every past chunk and has host K/V at all 1320 chunks ≥ 28; every session starts at ≤ 43.5 GiB.
+- 160 of 160 arm runs complete; **chunks 0-33 of every arm byte-identical to its session's new `full`** (5440 of 5440 keyframes); LPIPS 0 at chunks ≤ 33 and > 0 at 34 in all 160; traced kept sets = simulated (4 x 40 sessions); no arm K/V in host
+  memory (9760 chunks); every arm peaks at 161.7 GiB (16.6 GiB headroom); all 40 scenes have all four arms in W.
+
+**Interim** (`interim.csv`): batch 1 over W, **H +0.009, T +0.002: both ≥ 0, so the stage stops at 40 sessions** by the pre-set rule. Batch 2 is not run (28.6 B200-h not spent; its seeds were never added to the configs), and the verdicts are read on
+the 40 batch-1 sessions with "(stopped at 40)".
+
+**Results** (`figures/rq3_lingbot33_held/`; LPIPS to the same-seed new 61-chunk `full`, per session the mean over the window, t 95% CI, 40 held-out sessions, one per scene).
+
+| arm | 1+2+30 | 1+2+30 oldest-tie | 1+16+16 | `sink_window` 1+32 |
+|---|---|---|---|---|
+| W (38-60) | **0.363** | 0.365 | 0.372 | 0.401 |
+
+| row | contrast | first closer | SD | p | reading |
+|---|---|---|---|---|---|
+| **D1: 1+2+30 - `sink_window` 33** (decides) | **-0.039 [-0.064, -0.013]** | 27/40 | 0.078 | 0.0035 | shown < 0 |
+| **H: 1+16+16 - 1+2+30** (decides) | **+0.009 [-0.022, +0.040]** | 17/40 | 0.097 | 0.55 | no difference shown |
+| **R: 1+16+16 - `sink_window` 33** (decides) | **-0.029 [-0.051, -0.007]** | 27/40 | 0.070 | 0.012 | shown < 0 |
+| **T: 1+2+30 oldest-tie - 1+2+30** (decides) | **+0.002 [-0.022, +0.026]** | 20/40 | 0.074 | 0.86 | equivalent |
+| 1+2+30 oldest-tie - 1+16+16 | -0.007 [-0.030, +0.016] | 23/40 | 0.071 | 0.52 | reported only |
+| 1+2+30 oldest-tie - `sink_window` 33 | -0.036 [-0.056, -0.017] | 29/40 | 0.061 | 0.0005 | reported only |
+
+Reported windows, paths and the pool with stage 25 (not part of the rule; first closer after the CI):
+
+| | 34-47 | 38-48 | 48-60 | W loops | W out-and-back | W with stage 25 (2 sessions a scene) |
+|---|---|---|---|---|---|---|
+| D1 | -0.027 [-0.048, -0.007] 26 | -0.041 [-0.067, -0.014] 27 | -0.038 [-0.067, -0.009] 30 | -0.034 [-0.064, -0.003] 15/20 | -0.043 [-0.086, -0.001] 12/20 | **-0.031 [-0.048, -0.013]** 25 |
+| H | -0.012 [-0.040, +0.017] 24 | -0.009 [-0.044, +0.026] 24 | +0.025 [-0.006, +0.056] 14 | -0.016 [-0.058, +0.026] 11/20 | +0.035 [-0.012, +0.082] 6/20 | **-0.007 [-0.026, +0.013]** 21, equivalent |
+| R | -0.039 [-0.063, -0.015] 30 | -0.050 [-0.080, -0.019] 27 | -0.013 [-0.032, +0.006] 24 | -0.050 [-0.085, -0.015] 15/20 | -0.009 [-0.036, +0.019] 12/20 | -0.037 [-0.052, -0.023] 32 |
+| T | -0.003 [-0.023, +0.017] 22 | -0.001 [-0.025, +0.023] 20 | +0.005 [-0.021, +0.030] 19 | -0.013 [-0.048, +0.022] 10/20 | +0.017 [-0.017, +0.051] 10/20 | - |
+
+**Decision** (`verdict.csv`): rule **"the spread rule beats sink_window at 33 (stopped at 40)"**; window **"1+16+16 and 1+2+30 not told apart; 1+16+16 beats sink_window (stopped at 40)"**; tie-break **"the tie-break doesn't matter at 33 (within ±0.03)
+(stopped at 40)"**. No qualifier.
+- `(no room)` doesn't apply: the loops' 1+2+30 is at 0.60 of the exact cross-seed distance (0.359 against 0.599). `(path-dependent)` doesn't apply: no decision row is shown in opposite directions on the two paths (H is +0.035 on out-and-back,
+  -0.016 on the loops, neither shown).
+- **Stage 25's candidate doesn't hold up on new sessions.** H, -0.023 in stage 25, is +0.009 here (17 of 40 scenes closer with 1+16+16). The window question is not answered at 40 sessions: H's CI reaches +0.040, so it isn't `equivalent`. Not planned:
+  pooled with stage 25's sessions (two a scene) H is -0.007 [-0.026, +0.013], inside ±0.03; descriptive only, since stage 25 is where H was picked.
+- **The tie-break doesn't matter** (T `equivalent`, +0.002, CI within ±0.022). Ties to the oldest keep a recent run of 25.5 chunks over 34-47 and 12 over 48-60 against 1+2+30's 8.0 and 3.5, and the two stay within 0.005 in every reported window. So
+  stage 25's post-hoc reason (random ties evict recent chunks and that costs) is not supported: at equal coverage, which recent chunks survive doesn't matter at 33.
+- **D1 is now shown** (-0.039, p 0.004): on held-out sessions the 1+2+30 rule beats `sink_window` 33, as at 9 and 17. With stage 25's sessions pooled (not planned) it is -0.031 [-0.048, -0.013]. Stage 25's "not told apart" (-0.023, p 0.050) was at the
+  edge, not a contrary result.
+- **Over time** (left panel of `lingbot33_held.png`, not planned). All three spread arms leave `sink_window` together until about chunk 47 (-0.05 to -0.06 at 43-47). 1+16+16 is ahead early (34-41), then from chunk 50 it falls back towards `sink_window`
+  (R -0.013 over 48-60, not shown), while 1+2+30 and the oldest-tie arm stay at -0.03 to -0.04 to chunk 60 (D1 -0.038 over 48-60). Post hoc: late in the session 1+16+16 reaches history with 16 slots, the other two with 30, at almost the same
+  distance to the kept set (1.023x over 48-60). This fits stage 17's reading on Matrix-Game (late fidelity follows the spread-slot count), but this design wasn't built to test it.
+- **Session SDs are larger than planned**: H 0.097 (0.072 assumed), R 0.070 (0.051), D1 0.078, T 0.074. Per scene, H, T and D1 correlate (H-T +0.68, H-D1 -0.70, T-D1 -0.68): 1+2+30 is still the noisy arm, as in stage 25. Without the 3 most extreme
+  scenes on each side: H +0.007, T +0.004, D1 -0.032, R -0.022 (not planned); the largest |H| are rq3_oab_158 (+0.356), rq2_loop_102 (-0.244), rq3_oab_71 (+0.181).
+- **The exact cross-seed distance** (`ceiling.csv`; new `full` against stage 23's `full` of the same scene, W): **0.589 over all 40 scenes, 0.599 over the loops**. That is below stage 23's truncated stand-ins (0.627-0.629), so they were not the floor
+  stage 23 called them; the `(no room)` readings of stages 23-25 used the stand-ins and none changes with 0.599 (the closest, stage 24's L, was at 0.95 against them and would be 0.99-1.00 here; it qualified nothing there).
+- **Cost** (`cost.csv`): the four arms are identical (KV 117.4 GiB, peak 161.7 GiB, 400.3-401.5 s of chunks, 8.33-8.37 s median chunk over 38-60); the oldest-tie arm costs the same as the others. `full`: 675.6 s of chunks, 146.5 GiB peak, 113.9 GiB host.
+
+**Prediction check (mine, before the runs).**
+- H -0.010 (-0.030 to +0.010): **inside the range at its edge**, +0.009; not shown (I gave shown < 0 25%), not `equivalent` (40%). T -0.010 (-0.030 to +0.010): **right**, +0.002, `equivalent` (35%).
+- R -0.035 (-0.055 to -0.015), shown at 90%: **right**, -0.029, shown. D1 -0.025 (-0.050 to 0.000), shown at 55%: **right**, -0.039, shown.
+- Interim stop at 15%: **it stopped**; I underrated how likely the null was for H and T together. Window verdict: the stopped outcome had 12%. Tie verdict `equivalent` 35%: **right**. Rule verdict "beats sink_window" 55%: **right**.
+- Levels: `sink_window` 0.41: **right** (0.401); 1+2+30 0.385: **too high** (0.363, the closest arm); 1+16+16 and oldest-tie 0.375: close (0.372 / 0.365).
+- Exact cross-seed distance 0.64 (0.61-0.68): **wrong, lower**, 0.599 (I took the stand-ins for a floor). Session SDs: right for T and D1 (0.074, 0.078 against 0.06-0.075), too low for H (0.097) and R (0.070 against 0.05).
+
+**What it means / next.**
+- **RQ3 on LingBot, 9 to 33:** sink + 2 recent chunks + smallest-gap spread (1+2+k) beats `sink_window` at 9, 17 and, on held-out sessions, 33 (-0.039 over 38-60). At 33, neither a longer window at equal coverage (1+16+16) nor a
+  tie-break that keeps more recent chunks beats it: the window at no coverage cost buys nothing shown (+0.009), and the tie-break doesn't matter (equivalent). **The 1+2+k recommendation stands, and stage 25's "doesn't carry to 33" is withdrawn:**
+  that stage's D1 was at the edge (p 0.050), and new sessions show it. The candidate rule is dropped.
+- Caveats: stopped at 40 sessions, one per scene (H isn't bounded: its CI reaches +0.040); the scenes are stage 25's; 61 chunks are 1.85 times the cache (27 evictions); fidelity to the same-seed `full`, not quality; commanded cameras; the late
+  fall-back of 1+16+16 is post hoc.
+- Next candidates: (a) quality metrics for the recommended rule on both models (WBench); (b) a test of the cuDNN hypothesis behind the near-OOM pitfall; (c) longer sessions at 33 (more evictions than 27, where 1+16+16's late fall-back and
+  the slot-count reading could be tested), which needs `full` references past chunk 60 (host K/V grows ~3.45 GiB a chunk: ~230 GiB at 100 chunks, so `--mem` ≥ 320G and ~40 min a session; not costed).

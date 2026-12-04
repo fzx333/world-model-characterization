@@ -1,0 +1,25 @@
+check,n,n_expected,value,limit,ok
+"full runs complete, 61 chunks (incl. the regression)",41,41,0.0000,0.0000,True
+"regression keyframes differing from rq3_lingbot61's full, 0-60",61,61,0.0000,0.0000,True
+full: chunks not attending to every past chunk,40,40,0.0000,0.0000,True
+full: chunks >= 28 without host K/V,1320,1320,0.0000,0.0000,True
+full sessions starting above 43.5 GiB allocated (a leaked session),40,40,0.0000,0.0000,True
+"arm runs complete, 61 chunks",160,160,0.0000,0.0000,True
+"keyframes of chunks 0-33 differing from the held-out full, 1+16+16",1360,1360,0.0000,0.0000,True
+"keyframes of chunks 0-33 differing from the held-out full, 1+2+30",1360,1360,0.0000,0.0000,True
+"keyframes of chunks 0-33 differing from the held-out full, 1+2+30 oldest-tie",1360,1360,0.0000,0.0000,True
+"keyframes of chunks 0-33 differing from the held-out full, sink_window 1+32",1360,1360,0.0000,0.0000,True
+"max LPIPS to full, chunks <= 33, 1+16+16",1360,1360,0.0000,0.0000,True
+"max LPIPS to full, chunks <= 33, 1+2+30",1360,1360,0.0000,0.0000,True
+"max LPIPS to full, chunks <= 33, 1+2+30 oldest-tie",1360,1360,0.0000,0.0000,True
+"max LPIPS to full, chunks <= 33, sink_window 1+32",1360,1360,0.0000,0.0000,True
+sessions and arms whose chunk 34 still equals full,160,160,0.0000,0.0000,True
+"sessions with all four arms, W",40,40,0.0000,0.0000,True
+rows of window W,3680,3680,0.0000,0.0000,True
+"chunks whose traced kept set differs from the simulation, 1+16+16",40,40,0.0000,0.0000,True
+"chunks whose traced kept set differs from the simulation, 1+2+30",40,40,0.0000,0.0000,True
+"chunks whose traced kept set differs from the simulation, 1+2+30 oldest-tie",40,40,0.0000,0.0000,True
+"chunks whose traced kept set differs from the simulation, sink_window 1+32",40,40,0.0000,0.0000,True
+arm chunks with K/V in host memory,9760,9760,0.0000,0.0000,True
+arm runs whose peak comes within 8 GiB of the GPU's memory,160,160,0.0000,0.0000,True
+arm sessions starting above 43.5 GiB allocated (a leaked session),160,160,0.0000,0.0000,True
