@@ -5,10 +5,12 @@
     python scripts/evaluate.py runs/rq2_sweep --force             # recompute existing scores
     python scripts/evaluate.py runs/rq2_sweep --scorers camera --jobs 28   # CPU, runs in parallel
     python scripts/evaluate.py runs/rq3_retention --scorers fidelity --ref-root runs/rq2_sweep
+    python scripts/evaluate.py runs/rq3_lingbot33_held --scorers wbench          # in wm-wbench, on a GPU
 
 Scorers: `revisit` (LPIPS per revisit pair, its phase-matched same-gap control pairs, and frame change between
 consecutive chunk-end frames; GPU helps), `camera` (generated camera rotation
-from the video, rotation-only workloads; CPU), `wbench`, `fidelity` (LPIPS / PSNR per chunk to the same session under a reference
+from the video, rotation-only workloads; CPU), `wbench` (WBench tier-1 metrics per chunk, `wm-wbench` env, GPU;
+`--wbench-chunks`, `--wbench-stride`; `wmh/eval/wbench_metrics.py`), `fidelity` (LPIPS / PSNR per chunk to the same session under a reference
 policy: `--ref-root`, `--ref-policy model=tag`, `--ref-seed` or `--ref-seed-offset`; RQ3 phase B, `wmh/eval/fidelity.py`).
 
 Scores already in eval.json are kept, so a scorer can be added later without recomputing
@@ -32,15 +34,16 @@ RESULT_KEYS = {"revisit": ("revisit_lpips", "revisit_control", "frame_change"), 
                "wbench": ("wbench",), "fidelity": ("fidelity",)}
 
 
-def evaluate(run: Path, scorers: list[str], done: dict, ref: dict | None = None) -> dict:
+def evaluate(run: Path, scorers: list[str], done: dict, ref: dict | None = None, wbench: dict | None = None) -> dict:
     """`ref` (fidelity): {"root": Path, "policy": {model: policy tag}, "seed": int | None, "seed_offset": int | None}; the
-    reference seed is `seed` if given, else the run's own seed plus `seed_offset` (default 0)."""
+    reference seed is `seed` if given, else the run's own seed plus `seed_offset` (default 0). `wbench`: keyword
+    arguments for `wbench_metrics.score_run` (`chunks`, `stride`)."""
     cfg = load_yaml(run / "config.yaml")
     workload = Workload.load(workload_path(cfg["workload"]["name"]))
     result = dict(done)
     if "wbench" in scorers and "wbench" not in result:
         from wmh.eval.wbench_metrics import score_run
-        result["wbench"] = score_run(run)
+        result["wbench"] = score_run(run, **(wbench or {}))
     if "revisit" in scorers and not all(k in result for k in RESULT_KEYS["revisit"]) and workload.revisit_pairs:
         from wmh.eval.revisit import score_run
         result.update(score_run(run, workload.revisit_pairs, workload.poses))
@@ -63,7 +66,8 @@ def evaluate(run: Path, scorers: list[str], done: dict, ref: dict | None = None)
     return result
 
 
-def score_and_write(run: Path, scorers: list[str], force: bool, ref: dict | None = None) -> bool:
+def score_and_write(run: Path, scorers: list[str], force: bool, ref: dict | None = None,
+                    wbench: dict | None = None) -> bool:
     out = run / "eval.json"
     done = {}
     if out.exists():
@@ -71,12 +75,20 @@ def score_and_write(run: Path, scorers: list[str], force: bool, ref: dict | None
             done = json.load(f)
     stale = {k for s in scorers for k in RESULT_KEYS[s]} if force else set()
     keep = {k: v for k, v in done.items() if k not in stale}
-    result = evaluate(run, scorers, keep, ref)
+    result = evaluate(run, scorers, keep, ref, wbench)
     if result == done:
         return False
     with open(out, "w") as f:
         json.dump(result, f, indent=2)
     return True
+
+
+def parse_chunks(spec: str | None) -> set[int] | None:
+    """"38-60" -> {38, ..., 60}; "5" -> {5}; None -> None (all chunks)."""
+    if spec is None:
+        return None
+    a, _, b = spec.partition("-")
+    return set(range(int(a), int(b or a) + 1))
 
 
 def main() -> None:
@@ -94,6 +106,10 @@ def main() -> None:
                     help="fidelity: reference seed = the run's own + this (per-scene seeds, e.g. another session of the same scene)")
     ap.add_argument("--include-instrumented", action="store_true",
                     help="also score instrumented runs (e.g. fidelity of a capture replay to its clean twin)")
+    ap.add_argument("--wbench-chunks", default=None, metavar="A-B",
+                    help="wbench: score only chunks A..B (inclusive); default all")
+    ap.add_argument("--wbench-stride", type=int, default=1,
+                    help="wbench: score every n-th anchor frame of the heavy metrics (MUSIQ, CLIP-L, AMT, RAFT)")
     args = ap.parse_args()
     from wmh.eval.fidelity import REF_POLICY
     if args.ref_seed is not None and args.ref_seed_offset is not None:
@@ -101,11 +117,13 @@ def main() -> None:
     ref = {"root": args.ref_root, "seed": args.ref_seed, "seed_offset": args.ref_seed_offset,
            "policy": {**REF_POLICY, **dict(p.split("=", 1) for p in args.ref_policy)}}
 
+    wbench = {"stride": args.wbench_stride, "chunks": parse_chunks(args.wbench_chunks)}
+
     # Instrumented runs share outputs with their clean twin; only score clean ones.
     runs = [m.parent for m in sorted(args.root.rglob("DONE"))
             if args.include_instrumented or not m.parent.name.startswith("instrumented-")]
     with ProcessPoolExecutor(args.jobs) as pool:
-        score = partial(score_and_write, scorers=args.scorers, force=args.force, ref=ref)
+        score = partial(score_and_write, scorers=args.scorers, force=args.force, ref=ref, wbench=wbench)
         for run, changed in zip(runs, pool.map(score, runs)):
             if changed:
                 print(f"scored {run}", flush=True)

@@ -42,11 +42,31 @@ on the CPU). Load takes ~30 s on B200 nodes.
 
 ## Eval env
 
-`wm-eval` (`envs/eval.yml`) holds only torch 2.7.1+cu128 + lpips + imageio + headless OpenCV for
-now; WBench's scorer deps are added once we pick metrics. AlexNet weights are cached in
-`~/.cache/torch` (compute nodes may lack internet). `evaluate.py --scorers revisit|camera|wbench`
+`wm-eval` (`envs/eval.yml`) holds only torch 2.7.1+cu128 + lpips + imageio + headless OpenCV; it produced every
+revisit / camera / fidelity number and stays as it is (WBench's metrics live in `wm-wbench`, below). AlexNet weights are
+cached in `~/.cache/torch` (compute nodes may lack internet). `evaluate.py --scorers revisit|camera|wbench|fidelity`
 keeps scores already in `eval.json`; `--force` re-scores only the selected scorers; `--jobs N`
 scores runs in parallel.
+
+## WBench tier-1 metrics (2026-12-03)
+
+- `wm-wbench` (`envs/wbench.yml`): a superset of `wm-eval` (same torch 2.7.1+cu128, lpips, imageio, OpenCV) plus
+  pyiqa 0.1.15, transformers 4.51.3, omegaconf, easydict. pyiqa 0.1.15 is the newest that allows transformers 4.x
+  (0.1.16+ needs >= 5; WBench asks < 4.52); it brings `openai-clip` 1.0.1 (OpenAI's CLIP on PyPI, the `clip` module
+  WBench imports), so CLIP isn't installed again from git. `setuptools<81`: openai-clip imports `pkg_resources`. A
+  dependency also pulls full `opencv-python` at the same version as the headless one (harmless). `pip check` clean.
+- Weights: only the 7 tier-1 folders of `meituan-longcat/WBench-weights` @ 1c5fde9 (2.4 GB of 110) in
+  `data/checkpoints/wbench/` (command in `third_party/README.md`); CLIP files match OpenAI's SHA-256. Nested
+  submodules: only `third_party/WBench/third_party/{amt,RAFT}`, at WBench's pins.
+- Two things differ from WBench's own install (torch 2.4): from torch 2.6 `torch.load` defaults to `weights_only=True`,
+  and AMT-S's checkpoint pickles a `typing.OrderedDict`; `wbench_metrics` allow-lists exactly that type (nothing else
+  in the tier-1 weights needs it). And WBench's `dynamic_degree` silently falls back to Farneback flow if RAFT doesn't
+  load; `wbench_metrics` raises instead.
+- Works offline: the CPU test ran with every proxy pointed at a dead port and `HF_HUB_OFFLINE=1` (torch.hub finds the
+  DINOv2 code in `torch_hub/`, pyiqa its MUSIQ checkpoint in `pyiqa/`).
+- Tests: `tests/test_wbench_metrics.py` (plumbing with numpy stand-ins, any env; the real-model test needs a GPU, or
+  `WBENCH_CPU_TEST=1`: ~7 min on the login node's CPU, 4.2 GB RSS). Run on GPU:
+  `sbatch --partition=gpu --gres=gpu:a100:1 --account=lavalab --mem=64G --export=ALL,ENV=wm-wbench scripts/slurm/gpu_cmd.sbatch python scripts/evaluate.py <root> --scorers wbench`.
 
 ## WBench (2026-10-24)
 

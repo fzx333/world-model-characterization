@@ -15,7 +15,7 @@ git submodule add https://github.com/meituan-longcat/WBench.git third_party/WBen
 | lingbot-world  | LingBot-World-Fast | a43bec7 (2026-07-09) | v1 repo, now unmaintained upstream (successor: lingbot-world-v2); kept because it is the Fast model the proposal names |
 | Matrix-Game    | Matrix-Game 2.0    | 51913b2 (2026-10-29) | monorepo (Matrix-Game 1-4); we use `Matrix-Game-2/`, whose code last changed 2025-08-18 (1db138f). MIT |
 | HY-World       | HY-World 1.5       | 1588e13 (2026-06-10) | Tencent-Hunyuan/HY-WorldPlay (WorldPlay). We use the HunyuanVideo-1.5 AR pipeline (`hyvideo/`), not the WAN-5B one (`wan/`). Tencent Hunyuan Community License |
-| WBench         | WBench             | 01cd5fc (2026-10-21) | code for scorers (eval env) and the navigation key table `wbench_loader` mirrors; MIT. Don't init its nested submodules unless the eval env needs them |
+| WBench         | WBench             | 01cd5fc (2026-10-21) | code for scorers (eval env) and the navigation key table `wbench_loader` mirrors; MIT. Nested submodules: only `third_party/{amt,RAFT}` are initialised (tier-1 metrics, WBench's own pins 70f988f / 2888e15); leave SAM2, MegaSAM, DA3, HPSv3, TransNetV2 uninitialised |
 
 ## LingBot-World-Fast
 
@@ -53,6 +53,23 @@ hf download meituan-longcat/WBench --repo-type dataset --revision bb6dee5a674cc5
 ```
 
 `wmh/workloads/wbench_loader.py` reads `data/wbench/cases/case_<id>.json`.
+
+## WBench tier-1 weights
+
+Only the folders the tier-1 metrics read (~2.4 GB of the 110 GB repo), pinned, to `data/checkpoints/wbench/`
+(`WBENCH_WEIGHTS_DIR`; `wmh/eval/wbench_metrics.py` sets it):
+
+```python
+from huggingface_hub import snapshot_download
+snapshot_download("meituan-longcat/WBench-weights", revision="1c5fde9aed33c2659a620e244d0151b7741e237d",
+                  local_dir="data/checkpoints/wbench", max_workers=2,
+                  allow_patterns=[f"{d}/*" for d in ["clip", "clip-vit-base-patch16", "torch_hub", "aesthetic", "pyiqa", "raft", "amt"]]
+                                 + ["LICENSE_NOTICE.md", "README.md"],
+                  ignore_patterns=["*.pyc", "*/__pycache__/*", "*.ipynb", "*.png"])
+```
+
+`torch_hub/` holds the DINOv2 hub code as well as its weights, so `torch.hub.load` works offline.
+Initialise the two nested submodules the metrics import: `git -C third_party/WBench submodule update --init third_party/amt third_party/RAFT`.
 
 ## Matrix-Game 2.0
 

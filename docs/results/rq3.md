@@ -4911,3 +4911,54 @@ fidelity. If (c) is run, 241 (the return leg) is the version that asks a new que
 - The hypothesis predicts: below some F the output changes; it **stays** changed after the filler is freed; a fresh process without pressure is back to the reference. If no F changes it, the VAE isn't the cause (next: the DiT's own convolutions or the text encoder).
 - If confirmed, the guard: run each conv shape once at `load()` (plans cached before memory fills), then repeat the sequence: the output should be unchanged, or fail with a clean OOM, never silently differ. End to end (+~1 B200-h): replay stage 23's
   failing sequence (`full` rq2_loop_5, a forced near-OOM, then rq2_loop_72's 1+2+14) with the guard, against stage 20's keyframes.
+
+## A0 done: WBench tier-1 scorer and the cuDNN test (2026-12-03)
+
+Step A0 of plan (a), and `tests/test_lingbot_cudnn.py` for (b). No B200 time; ~0.4 A100-h of checks (jobs 23882737, 23883026, 23883730). `analysis/rq3_quality.py` is not written yet:
+it is easier to write once A1 has fixed the metrics and margins.
+
+**Setup** ([setup](../setup.md#wbench-tier-1-metrics-2026-12-03)): `wm-wbench` (`envs/wbench.yml`, a superset of `wm-eval`; pyiqa 0.1.15 is the newest that allows WBench's transformers < 4.52),
+the 7 tier-1 weight folders (2.4 GB of the 110 GB repo, pinned @ 1c5fde9) in `data/checkpoints/wbench/`, and only WBench's `amt` / `RAFT` submodules. Two changes from WBench's own install, both outside `third_party/`:
+AMT-S's checkpoint needs `typing.OrderedDict` allow-listed under torch ≥ 2.6's `weights_only` loading, and a RAFT that fails to load raises instead of WBench's silent fall-back to Farneback flow. Loads offline.
+
+**How the per-chunk scores are defined** (`wmh/eval/wbench_metrics.py`; this refines "per chunk" in the plan):
+- Each metric is a mean of per-frame / per-pair / per-triple terms, computed **densely at WBench's own time step**: every frame i is an anchor, paired with i - s (triple: i - 2s, i - s, i),
+  where s is WBench's sampling rate for that metric in frames (LingBot 16 fps: 8 for the consistency / per-frame-quality metrics, 2 for flickering, motion smoothness and dynamic degree;
+  Matrix-Game 12 fps: 6 / 1 / 1 / 2). First-frame terms compare with frame 0 of the session.
+- A term counts in the chunk of its **latest** frame, so chunk c's value depends only on frames up to the end of c: arms with identical frames up to their first eviction get identical values there.
+- **Built-in check:** restricted to anchors at multiples of s, the terms are exactly WBench's whole-video formula on its sampled frames. Each run stores WBench's own score (`video`, its code and
+  sampling) and the rebuilt one (`video_from_terms`). On the smoke videos they agree to ≤ 1.6e-7 for all six metrics that can be rebuilt (dynamic degree is a thresholded count with an early stop).
+- Components are kept apart: `bg_clip_first` (CLIP-B/32 to the first frame, the proposed primary "scene drift" row), `bg_clip_adj`, `sc_dinov2_adj`, `sc_clip_first`, and the WBench
+  combinations `background_consistency` / `subject_consistency` (no SAM2 masks: whole frames, so not comparable with the leaderboard's subject score).
+  `dynamic_degree` per chunk is the fraction of pairs over WBench's flow threshold; `flow_top5` is the flow itself.
+- Output: `eval.json["wbench"] = {chunks: {metric: {"<c>": v}}, video, video_from_terms, meta}`; `analysis.load.load_wbench` gives one row per (run, chunk).
+  `evaluate.py --scorers wbench [--wbench-chunks A-B] [--wbench-stride N]`.
+
+**Smoke, A100** (one LingBot session, one Matrix-Game out-and-back `full`; output in `/scratch/fjy3ws/wbench_smoke/`, not in the runs' `eval.json`):
+
+| video | frames | scoring | of which RAFT / AMT / MUSIQ+CLIP-L / whole-video | `bg_clip_first` chunk 0 / 20 / last | mean `dynamic_degree` |
+|---|---|---|---|---|---|
+| LingBot rq2_loop_102, 1+16+16 seed 58 | 729 | 142 s (+16 s model load, once per process) | 59 / 23 / 23 / 18 s | 0.958 / 0.834 / 0.690 | 0.87 |
+| Matrix-Game rq3_oab_101 `full` | 2889 | 548 s | 205 / 73 / 89 / 140 s | 0.996 / 0.838 / 0.605 | 0.003 |
+
+- **A2 cost is higher than the plan's 3-10 GPU-h:** ~0.19 A100-s per frame, ~740k frames in the A2 set → ~39 A100-h if every chunk is scored. Restricted to the stages' windows
+  (`--wbench-chunks`; earlier frames that pairs reach back to are decoded too) ~15 A100-h; with `--wbench-stride 2` on the heavy metrics ~10. A1 should fix the windows and the stride (does stride 2 change the rows?).
+- Matrix-Game's chunks are almost never "dynamic" by WBench's threshold (top-5% flow under its 8.25 px threshold at 352 px short side), so for Matrix-Game the RQ2-pitfall check has to use `flow_top5`, not `dynamic_degree`.
+- **For A1's identical-prefix check:** the videos are x264 with look-ahead (rate control / B-frames see up to ~40 frames ahead), so two arms' *decoded* frames may differ a few chunks *before*
+  their first eviction even when the generated frames are identical. Compare up to ~4 chunks before the first eviction, or check how far back the difference reaches.
+
+**(b) `tests/test_lingbot_cudnn.py`**: VAE only, through the adapter's own `_encode_condition` / `_decode` (rq2_loop_5, first 4 chunks: every conv shape of a session). Reference probe; then for each free-memory level
+(the plan's 16..0.5 GiB plus a finer grid around the probe's peak) a filler, probe (`under`), free + `empty_cache`, probe again (`after`); CUDA kernel names per probe via the profiler; fresh-process controls.
+Asserted: under pressure the reference or a clean OOM, after release the reference. Report in `logs/lingbot_cudnn_<job>.json`. Changed from the plan: no warm-up guard is built in (see below), and
+kernel names replace `CUDNN_LOGLEVEL_DBG` as the engine evidence (the cuDNN log can still be switched on in the job's environment).
+
+Checked on two A100s (40 and 80 GB; LingBot env, the test's bugs shaken out), **not the B200 experiment**, though the result is already informative:
+- Levels 16 down to 7.15 GiB (the probe's peak is 7.65): same output, same kernels. 4 GiB: other kernels (a TF32 implicit GEMM), same output, and the kernels stay after release (plans are cached per process).
+- **2 / 1 / 0.5 GiB: the probe OOMs, and afterwards the same process gives another output for good:** max 1 grey level on 0.87% of the pixels, conditioning latents off by up to 2.8e-3, new kernels
+  (cuDNN fp32 Winograd, FFT). That is stage 23's signature (≤ 1 grey level on 0.9%).
+- **Fresh-process controls: the same pressure in a cold process also OOMs, but afterwards it gives the reference** (and with no filler a fresh process reproduces it). So the switch needs
+  plans that were already cached: when a cached plan's workspace can't be allocated, another plan runs and is cached in its place.
+- Consequence for the plan's guard: warming the plans at `load()` is the precondition, not a guard. Candidates instead: keep `--fail-on-oom` and one OOM-free process per shard (current
+  practice), plus a cheap canary (re-run a fixed VAE probe after any near-OOM chunk or at each `reset()`, compare with the hash taken at load, fail loudly). Disabling cuDNN for the VAE would break
+  byte identity with every existing run.
+- To do on B200 (~0.2 B200-h at this size): the same test in `wm-lingbot-b200`; B200 has its own engine set, so the A100 result is the mechanism, not yet the cause of stage 23.

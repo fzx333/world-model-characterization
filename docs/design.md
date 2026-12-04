@@ -148,7 +148,7 @@ negative for non-chunk keys (HY-World text = -1). Trace: `extra.attn_mass{phase:
 - **Pre-OOM chunks are allocator effects.** Chunk time jumps in the last few chunks before an OOM
   as reserved memory nears capacity (`kv_alloc` too); don't read that as attention cost.
 - **After a near-OOM, a LingBot process no longer reproduces.** Sessions that follow an OOM (or a peak within ~2 GiB of capacity) in the same process differ from chunk 0, even though memory was freed
-  (RQ3 stage 23; probably a cuDNN algorithm fallback in the VAE). One run per process is safe; for sharded sweeps use `run.py --fail-on-oom` and check that sessions reproduce known keyframes. An OOM run is DONE and its job exits 0
+  (RQ3 stage 23). On A100 the VAE does exactly this: after an OOM a process whose cuDNN plans were already cached keeps a fallback plan (other kernels, ≤ 1 grey level on 0.9% of pixels); a cold process doesn't, so warming plans at load is no guard (B200 not yet tested; `tests/test_lingbot_cudnn.py`). One run per process is safe; for sharded sweeps use `run.py --fail-on-oom` and check that sessions reproduce known keyframes. An OOM run is DONE and its job exits 0
   without that flag, so `afterok` doesn't catch it.
 - **`host_kv` runs are references, not timings.** Their chunk time includes PCIe copies and (first session of a process) page-locking; `kv_bytes` is the GPU part only (`extra.host_kv_bytes` is the rest).
 - **Don't mix H100 and B200 timings** in one figure; `meta.json` records the GPU.
@@ -416,6 +416,13 @@ Results so far (all three models, B200):
   withdrawn: 1+2+k holds at 9-33. Exact cross-seed distance 0.599 (loops, 38-60), below the stand-ins
   ([rq3](results/rq3.md#phase-b-stage-26-the-longest-recent-window-at-no-coverage-cost-lingbot-at-33-on-held-out-sessions-b200-2026-12-02), `figures/rq3_lingbot33_held/`)
 
+- RQ3 (a) quality, step A0 (no B200): `wm-wbench` env (`envs/wbench.yml`), WBench tier-1 weights (2.4 GB, pinned) and its AMT / RAFT
+  submodules; `wmh/eval/wbench_metrics.py` scores 7 tier-1 metrics **per chunk** (dense terms at WBench's own time step, each in the chunk
+  of its latest frame) plus WBench's whole-video scores, which the per-chunk terms rebuild exactly; `evaluate.py --scorers wbench`
+  (`--wbench-chunks`, `--wbench-stride`), `load.load_wbench`, `tests/test_wbench_metrics.py`. smoke on A100: ~0.19 s/frame, so A2 is ~39 A100-h unrestricted, ~10-15 with windows / stride.
+  `tests/test_lingbot_cudnn.py` for (b): on A100 an OOM in a warm process switches the VAE to a cached fallback plan for good (stage 23's
+  signature), a cold one doesn't; not yet run on B200 ([rq3](results/rq3.md#a0-done-wbench-tier-1-scorer-and-the-cudnn-test-2026-12-03), [setup](setup.md#wbench-tier-1-metrics-2026-12-03))
+
 In progress:
 - H100 (CS cluster): upstream demo + parity test queued as of 2026-10-21, not yet run there.
 
@@ -424,8 +431,8 @@ TODO (stubs raise `NotImplementedError`):
   ~~a second seed at 9~~ (stage 16; a 3rd / 4th seed would size only 1+2+6 vs 1+4+4); ~~the window at 33~~ (stage 17); ~~a fidelity
   model over every phase B cell~~ (stage 18); ~~the blind test of its predictions, 1+2+22 vs 1+8+16 at 25~~ (stage 19; more seeds there would size the seed effect); a path that never revisits (needs new `full` references); per-scene draws at budget 9 readmit (the stage 8 R3 baseline at 9 is still shared schedules); ~~LingBot at budget 17~~ (stage 20); ~~a LingBot `full` reference past chunk 37~~ (stages 22-23); ~~the window / k split on LingBot~~ (stages 21, 23); ~~LingBot at 9~~ (stage 24); ~~LingBot at 33~~ (stage 25: not told apart); ~~the longest window at no coverage cost, 1+16+16 at 33, on new sessions~~ (stage 26: not better than 1+2+30); longer sessions at 33 (only the 20 out-and-back scenes are longer than 61; ~36 B200-h at 121 chunks, ~113 at 241, the return leg); quality metrics for the recommended rule (WBench tier 1, no generation, 0 B200-h); the cuDNN near-OOM test (~0.5 B200-h). Costed, order (a) quality + (b) cuDNN, then decide (c): [plan](results/rq3.md#after-stage-26-what-the-three-next-candidates-need-and-cost-2026-12-03-plan-not-run). Pre-/post-run tools: `scripts/rq3/`
 - Third-person (orbit) camera paths for WBench cases
-- `eval/wbench_metrics.py` (WBench needs SAM2 / MegaSAM / Depth-Anything weights and a VLM API
-  key for some metrics; decide which consistency metrics we need before wiring them)
+- WBench tiers 2-3 (`spatial_consistency` / reconstruction need MegaSAM / DA3 / DreamSim; VLM metrics need an external API
+  key); tier 1 is done, see Status
 - Pose estimation for translation loops (e.g. MegaSAM), so their revisit pairs can be aligned too
 
 Placeholders to fill:

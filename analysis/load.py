@@ -67,14 +67,16 @@ def load_traces(root: str | Path, include_partial: bool = False, warmup_chunks: 
 
 
 def load_evals(root: str | Path) -> pd.DataFrame:
-    """One row per scored run. Per-pair revisit scores and per-chunk fidelity are left out; see
-    load_revisit / load_fidelity."""
+    """One row per scored run. Per-pair revisit scores and per-chunk fidelity / WBench scores are left out; see
+    load_revisit / load_fidelity / load_wbench. WBench's own whole-video scores are kept (`wbench.video.<metric>`)."""
     rows = []
     for ev in sorted(Path(root).rglob("eval.json")):
         with open(ev) as f:
             scores = json.load(f)
         for k in ("revisit_lpips", "revisit_control", "frame_change", "fidelity"):
             scores.pop(k, None)
+        if "wbench" in scores:
+            scores["wbench"] = {"video": scores["wbench"].get("video", {})}
         flat = pd.json_normalize(scores).iloc[0].to_dict() if scores else {}
         rows.append({**_run_columns(ev.parent), **flat})
     return pd.DataFrame(rows)
@@ -120,6 +122,22 @@ def load_fidelity(root: str | Path) -> pd.DataFrame:
             for c, v in sc["lpips"].items():
                 rows.append({**run, "ref": ref, "ref_policy": ref_policy, "ref_seed": ref_seed, "chunk": int(c),
                              "lpips": v, "psnr": sc["psnr"][c]})
+    return pd.DataFrame(rows)
+
+
+def load_wbench(root: str | Path) -> pd.DataFrame:
+    """One row per (run, chunk) of the `wbench` scorer (WBench tier-1 metrics per chunk, `wmh/eval/wbench_metrics.py`):
+    run columns + chunk + one column per per-chunk metric (NaN where a metric has no anchor in that chunk)."""
+    rows = []
+    for ev in sorted(Path(root).rglob("eval.json")):
+        with open(ev) as f:
+            wb = json.load(f).get("wbench")
+        if not wb:
+            continue
+        run = _run_columns(ev.parent)
+        per = wb["chunks"]
+        for c in sorted({int(c) for m in per.values() for c in m}):
+            rows.append({**run, "chunk": c, **{m: per[m].get(str(c), float("nan")) for m in per}})
     return pd.DataFrame(rows)
 
 
