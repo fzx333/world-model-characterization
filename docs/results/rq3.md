@@ -4850,3 +4850,64 @@ Reported windows, paths and the pool with stage 25 (not part of the rule; first 
   fall-back of 1+16+16 is post hoc.
 - Next candidates: (a) quality metrics for the recommended rule on both models (WBench); (b) a test of the cuDNN hypothesis behind the near-OOM pitfall; (c) longer sessions at 33 (more evictions than 27, where 1+16+16's late fall-back and
   the slot-count reading could be tested), which needs `full` references past chunk 60 (host K/V grows ~3.45 GiB a chunk: ~230 GiB at 100 chunks, so `--mem` ≥ 320G and ~40 min a session; not costed).
+
+## After stage 26: what the three next candidates need and cost (2026-12-03, plan, not run)
+
+Stage 26's candidates: (a) WBench quality metrics for the 1+2+k rule on LingBot and Matrix-Game, (b) a test of the cuDNN hypothesis behind the near-OOM pitfall, (c) longer sessions at 33. Costed before any runs; nothing here is fixed yet.
+
+**What each needs** (checked 2026-12-03):
+- **(a) Quality.** No new generation: every arm's `video.mp4` exists (LingBot stages 20-26, 61 chunks, 729 frames at 16 fps; Matrix-Game `rq3_retention*` and `rq2_sweep`, 729 frames on the loops and 2889 on out-and-back, 12 fps).
+  `wmh/eval/wbench_metrics.py` is a stub; WBench (`third_party/WBench` @ 01cd5fc) has the metric code, but its nested submodules (AMT, RAFT, SAM2, MegaSAM, DA3, HPSv3, TransNetV2) aren't initialised, there are no weights, and `wm-eval` has only
+  torch + lpips. Three tiers by what they need:
+  - tier 1, small weights (~3 GB) and pip installs only: `subject_consistency` (DINOv2-B adjacent + CLIP-B/16 to the first frame; without SAM2 masks it uses whole frames), `background_consistency` (CLIP-B/32), `imaging_quality` (MUSIQ, pyiqa),
+    `aesthetic_quality` (CLIP-L/14 + LAION head), `temporal_flickering` (none), `motion_smoothness` (AMT-S), `dynamic_degree` (RAFT). AMT and RAFT need only their two nested submodules initialised (WBench's own pins, no edits).
+  - tier 2, heavy installs: `spatial_consistency` (MegaSAM poses: lietorch, torch-scatter, compiled extensions; + DreamSim), `reconstruction_consistency` / geometric (Depth-Anything-3). They overlap with what revisit LPIPS and the camera scorer
+    already measure; not proposed now.
+  - tier 3, VLM metrics: need an external API key (Doubao) and would send our frames to a third-party service. Not proposed.
+  WBench scores whole videos; here arms share their frames up to the first eviction, so a whole-video score dilutes the difference. Scores have to be per chunk, read over the stages' windows (LingBot W = 38-60; Matrix-Game as its stages).
+- **(b) cuDNN.** Nothing in `wmh/` or upstream sets cuDNN flags, so PyTorch's defaults apply: heuristic algorithm choice (no benchmark), and when the first choice's workspace can't be allocated, the next one is tried and the plan is cached for the
+  process. That fits stage 23 (a near-OOM process differs from chunk 0 onwards in every later session, also after memory was freed). It can be tested on the VAE alone, without the 14B DiT, in one short job.
+- **(c) Longer sessions at 33.** Only the 20 out-and-back scenes are longer than 61 chunks (241); the loops are 61, and a longer loop workload would change the noise from chunk 0, so the loops can't be extended. The noise is drawn for the
+  whole workload and `max_chunks` truncates, so an out-and-back run to N > 61 must reproduce stages 23/26's 61-chunk `full`s and arms byte for byte up to 60 (a free gate). The path: out 41-140, return 141-240, so chunks 61-140 are more
+  outbound (more evictions only) and only N = 241 reaches the return leg, where Matrix-Game's gain was largest (stage 14: -0.237 at 33). Costs, from the stage 26 `full` trace (chunk time 0.539 n - 6.32 s past chunk 30, G = 28) and the arm at
+  33 (8.35 s a chunk):
+
+| N | evictions at 33 | `full` per session | host K/V (`--mem`) | `full` GPU peak | arm per session | 20 sessions, `full` + 3 arms |
+|---|---|---|---|---|---|---|
+| 61 (now) | 27 | 0.21 h | 114 GiB (256G) | 146 GiB | 0.12 h | - |
+| 121 | 87 | 0.92 h | 321 GiB (~390G) | 152 GiB | 0.26 h | ~36 B200-h |
+| 181 | 147 | 2.2 h | 528 GiB (~630G) | 157 GiB | 0.40 h | ~70 B200-h |
+| 241 | 207 | 4.0 h | 735 GiB (~870G) | 163 GiB | 0.54 h | ~113 B200-h |
+
+  B200 nodes have 2 TB for 8 GPUs, so at 241 at most two `full` jobs fit on a node. 20 scenes is half of stages 23-26's 40; a second seed per scene (stage 23's and stage 26's seeds both have 61-chunk prefixes to check against) doubles the cost.
+  Risk: with 3-8x the evictions, every arm may approach the cross-seed distance (0.59-0.60 over 38-60), leaving `(no room)`.
+
+**Comparison.**
+
+| | question | B200-h | other cost | value |
+|---|---|---|---|---|
+| (a) quality, tier 1 | does the rule's fidelity gain come with a quality cost or gain over `sink_window`, and how far are both from `full`? | 0 | ~1 day of setup; scoring ~3-10 GPU-h on A100/A40 (to be measured) | lifts the caveat every stage carries ("fidelity, not quality"); the proposal's WBench metrics |
+| (b) cuDNN | is the near-OOM non-reproduction a cached cuDNN fallback, and does warming the plans at load fix it? | ~0.5 (+1 end to end) | a GPU test, ~half a day | turns a pitfall into a known cause with a guard; de-risks (c), which runs closer to memory limits |
+| (c) at 121 / 241 | does 1+2+30 hold with 3-8x the evictions / on LingBot's return leg? | ~36 / ~113 (20 sessions) | large `--mem`; days of queue | the only one that adds an RQ3 fidelity result; 20 scenes, risk of `(no room)` |
+
+**Recommended order: (a) first, (b) alongside it, (c) decided after (a).** (a) answers the open caveat of all 26 stages at no B200 cost; (b) is cheap and independent; whether (c) is worth 36-113 B200-h depends on whether the rule changes anything but
+fidelity. If (c) is run, 241 (the return leg) is the version that asks a new question; 121 only adds evictions.
+
+**Plan for (a)** (rule and margins fixed after A1, before the main set is scored):
+- **A0, setup (no GPU).** A separate env `wm-wbench` (`envs/wbench.yml`: `wm-eval`'s torch + WBench's tier-1 requirements, `transformers<4.52`), so `wm-eval`, which produced every fidelity number, stays as it is. Initialise only `third_party/WBench/third_party/{amt,RAFT}`;
+  weights to `data/checkpoints/wbench/` (`WBENCH_WEIGHTS_DIR`), downloaded on the login node. `wbench_metrics.score_run`: decode `video.mp4` and call WBench's metric classes per chunk (per-frame metrics on the chunk's frames; first-frame similarity
+  per chunk; adjacent-frame terms within and across chunks), plus WBench's whole-video score for comparison with its leaderboard; results under `eval.json["wbench"]`. `evaluate.py --scorers wbench`, a plumbing test with no GPU, and
+  `analysis/rq3_quality.py` with a `configs/figures.yaml` entry.
+- **A1, one GPU job (A100/A40, ~1 h).** Timing for the cost of A2; determinism (one video scored twice gives identical values); identical prefixes (two arms of one session give equal per-chunk values up to the first eviction; Matrix-Game within decode noise);
+  and **a sensitivity gate on data outside the decision set**: LingBot `rq2_sweep` `sink_window` 1+4 vs 1+32 (seed 0, 20 loops) and Matrix-Game `rq2_sweep` `native` vs `full`. A metric that doesn't separate those beyond session noise is reported but takes no part in the decisions.
+  The equivalence margins come from those ranges.
+- **A2, the main set (~600 videos).** LingBot: stage 23/24 sessions (`full`, 1+2+6, `sink_window` 9, 1+2+14, `sink_window` 17: 200) and stage 26's (`full`, 1+2+30, `sink_window` 33: 120). Matrix-Game seed 0: loops and out-and-back x (`full`, 1+2+6 / 14 / 30,
+  `sink_window` 9 / 17 / 33): 280. Rows per model and budget: rule - `sink_window` and each - `full`, per metric over the stage's window, paired by session. Proposed primary rows: first-frame CLIP similarity (scene drift) and `background_consistency`;
+  `imaging_quality` / `aesthetic_quality` as non-inferiority guards; `dynamic_degree` as a check, since a video that moves less looks more consistent (the pitfall from RQ2).
+
+**Plan for (b)** (`tests/test_lingbot_cudnn.py`, GPU, `wm-lingbot-b200`; VAE only):
+- One process: encode rq2_loop_5's conditioning and decode a fixed latent (reference hashes). Then for free memory F in {16, 8, 4, 2, 1, 0.5} GiB (a filler tensor), encode/decode again, free the filler, `empty_cache()`, and encode/decode once more;
+  cuDNN's chosen engines logged (`CUDNN_LOGLEVEL_DBG=3`). A fresh process with the same filler as a control.
+- The hypothesis predicts: below some F the output changes; it **stays** changed after the filler is freed; a fresh process without pressure is back to the reference. If no F changes it, the VAE isn't the cause (next: the DiT's own convolutions or the text encoder).
+- If confirmed, the guard: run each conv shape once at `load()` (plans cached before memory fills), then repeat the sequence: the output should be unchanged, or fail with a clean OOM, never silently differ. End to end (+~1 B200-h): replay stage 23's
+  failing sequence (`full` rq2_loop_5, a forced near-OOM, then rq2_loop_72's 1+2+14) with the guard, against stage 20's keyframes.
